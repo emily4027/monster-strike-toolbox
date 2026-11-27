@@ -12,6 +12,7 @@
    卡片內的強調色跟著各工具的代表色走 */
 .tool-card {
     --ms-accent: var(--card-color, #4f5bd5);
+    cursor: pointer;
     position: relative;
     display: flex;
     flex-direction: column;
@@ -30,7 +31,30 @@
     border-color: color-mix(in srgb, var(--ms-accent) 40%, var(--ms-border));
     box-shadow: var(--ms-shadow-lg);
 }
-.tool-card:focus-visible { outline: none; box-shadow: var(--ms-focus), var(--ms-shadow-md); }
+.tool-card:focus-within { box-shadow: var(--ms-focus), var(--ms-shadow-md); }
+.tool-card a:focus-visible { outline: none; }
+
+/* 主連結在標題裡，::after 撐滿整張卡片，點卡片任何地方都開主工具 */
+.card-main-link { color: inherit; text-decoration: none; }
+.card-main-link::after { content: ""; position: absolute; inset: 0; }
+
+/* 附屬工具小入口：浮在撐滿的連結之上，可單獨點擊 */
+.card-subtools { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: var(--ms-sp-2); }
+.card-subtools[hidden] { display: none; }
+.card-subtool {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 var(--ms-sp-3);
+    border: 1px solid var(--ms-border);
+    border-radius: var(--ms-r-pill);
+    background: var(--ms-surface-2);
+    color: var(--ms-text);
+    font-size: var(--ms-fs-sm);
+    text-decoration: none;
+}
+.card-subtool:hover { border-color: var(--ms-accent); color: var(--ms-accent); }
+.card-subtool:focus-visible { outline: none; box-shadow: var(--ms-focus); }
 
 /* 卡片頂端一條代表色，取代原本的裝飾圓圈 */
 .card-decoration {

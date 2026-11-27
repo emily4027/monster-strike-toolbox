@@ -90,6 +90,42 @@ test('選單：清單全部無效時回傳空字串', () => {
     assert.equal(buildToolboxMenuHtml([{ id: 'x', name: 'a', url: 'ftp://a' }], { toolId: 'x' }).html, '');
 });
 
+// ---- 附屬工具 ----
+const SUB_TOOLS = [
+    { id: 'fruit', name: '果實', url: 'https://x.test/fruit/', emoji: '🍏' },
+    { id: 'gacha', name: '抽卡', url: 'https://x.test/gacha/', emoji: '📊' },
+    { id: 'bond', name: '羈絆', url: 'https://x.test/bond/', emoji: '🤝' },
+    { id: 'gacha-data', name: '轉蛋資料庫', url: 'https://x.test/gd/', emoji: '🗂️', parent: 'gacha' },
+];
+
+test('選單：附屬工具排在主工具正後方並加 toolbox-sub', () => {
+    const { html } = buildToolboxMenuHtml(SUB_TOOLS, { toolId: 'fruit' });
+    const names = [...html.matchAll(/>([^<]+)</g)].map((m) => m[1]);
+    assert.deepEqual(names, ['🍏 果實 (現行)', '📊 抽卡', '🗂️ 轉蛋資料庫', '🤝 羈絆']);
+    assert.match(html, /class="toolbox-item toolbox-sub">🗂️/);
+    assert.doesNotMatch(html, /toolbox-sub">📊/);
+});
+
+test('選單：兩種 itemClass 都加 toolbox-sub', () => {
+    const { html } = buildToolboxMenuHtml(SUB_TOOLS, { toolId: 'fruit', itemClass: 'toolbox-link', activeAsDiv: true });
+    assert.match(html, /class="toolbox-link toolbox-sub">🗂️/);
+});
+
+test('選單：parent 不存在就當一般項目、維持原位', () => {
+    const tools = [SUB_TOOLS[3], SUB_TOOLS[0]];
+    const { html } = buildToolboxMenuHtml(tools, { toolId: 'fruit' });
+    assert.doesNotMatch(html, /toolbox-sub/);
+    assert.ok(html.indexOf('轉蛋資料庫') < html.indexOf('果實'));
+});
+
+test('選單：現行工具是附屬工具時 active 且保有縮排 class', () => {
+    const { html, hasCurrent } = buildToolboxMenuHtml(SUB_TOOLS, { toolId: 'gacha-data' });
+    assert.equal(hasCurrent, true);
+    assert.match(html, /class="toolbox-item toolbox-sub active">🗂️ 轉蛋資料庫 \(現行\)<\/a>/);
+    const div = buildToolboxMenuHtml(SUB_TOOLS, { toolId: 'gacha-data', itemClass: 'toolbox-link', activeAsDiv: true }).html;
+    assert.match(div, /<div class="toolbox-link toolbox-sub active">🗂️ 轉蛋資料庫<\/div>/);
+});
+
 // 簡易 DOM stub：只支援 renderToolboxMenu 用到的 classList / querySelector / innerHTML
 function makeList(className, homeHtml, activeHtml) {
     return {

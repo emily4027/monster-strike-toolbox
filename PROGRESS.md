@@ -14,16 +14,18 @@
 | 本機存檔命名 `ms.<工具>.<項目>`（2026-11-27 使用者核准） | 各工具 `store` 自動加前綴 | 全部 | 多工具共用的用 `ms.shared.<項目>`；搬移只複製、舊 key 保留；`gachaRecords` 暫維持原名，第 4 件 shared.js 時改 `ms.shared.gachaRecords`；bond、gacha-data 尚未改 |
 | 共用 Firebase 與工具函式 `/monster-strike-toolbox/shared/firebase.js`（唯一一份設定）、`shared/shared.js`（`MSShared.loadToolboxMenu`／`waitFor`／`PATHS` Firestore 路徑）（2026-11-28 使用者核准漸進版） | toolbox | 全部 | 一律根相對路徑；改 API 要先經主對話、5 個工具都實測才 push；各工具保留「shared.js 沒載入」的備援（含路徑字串） |
 | 管理員名單 Firestore `admins/{uid}` | 共用 | gacha、gacha-data | 存在即為管理員 |
+| Firestore 安全規則 `firestore.rules`（toolbox，2026-11-28 從主控台抄下） | Firebase 主控台（正本） | 全部 | 使用者只讀寫自己的 uid、`shared/*` 只有管理員可寫、`admins/*` 前端不能寫；改規則時主控台與 repo 副本同步 |
+| 附屬工具 `tools.js` 的 `parent` 欄位（toolbox 1.5.0） | toolbox | 首頁卡片、5 個工具懸浮選單 | 有 parent 的掛在主工具卡片下緣、選單縮排（`toolbox-sub`）；各工具 HTML 內建備援連結要同步補 |
 | 共用 CSS `theme.css`（Claude 版，2026-11-27 使用者核准） | toolbox | 全部（線上引用 `https://emily4027.github.io/monster-strike-toolbox/theme.css`） | 各工具只覆寫 `--ms-accent`；改 theme.css 要先經主對話、5 個工具都看過畫面才 push；壞了 revert |
 
 ## 元件狀態
 | 元件 | 狀態 | 目前工作 | 依賴 | 回滾方式 | 更新日 |
 |---|---|---|---|---|---|
-| toolbox 工具箱 1.4.0 | 上線 | 無 | Firebase | `git revert` 壞掉的 commit 後 push，GitHub Pages 自動重新部署 | 2026-11-27 |
-| gacha 抽蛋統計 1.9.5 | 上線 | 無 | toolbox 登入、gacha-data 名冊／活動 | 同上；使用者資料用「下載／載入備份」JSON 還原 | 2026-11-27 |
-| fruit-assign 果實分配 1.10.4 | 上線 | 無 | toolbox 登入與 tools.js、gacha-data 名稱修正 | 同上；存檔衝突自動下載 JSON 備份，可「載入備份」還原 | 2026-11-27 |
-| gacha-data 轉蛋資料庫 | 測試版（未發布） | 無 | 官網公告（爬蟲每日 GitHub Actions） | 程式與 json：`git revert` 後 push；爬蟲壞掉先停用 workflow；Firestore 共用資料：爬蟲每日備份到 `backup/firestore/`，用 `scraper/restore.js` 還原 | 2026-11-27 |
-| bond 羈絆場次 | 測試版（未連進工具箱） | 今天一起打流程 | toolbox 登入 | `git revert` 後 push；使用者資料用 JSON 下載／載入還原 | 2026-11-27 |
+| toolbox 工具箱 1.5.0 | 上線 | 無 | Firebase | `git revert` 壞掉的 commit 後 push，GitHub Pages 自動重新部署；對照用 tag `v<版本>` | 2026-11-28 |
+| gacha 抽蛋統計 1.9.6 | 上線 | 無 | toolbox 登入、gacha-data 名冊／活動 | 同上；使用者資料用「下載／載入備份」JSON 還原 | 2026-11-28 |
+| fruit-assign 果實分配 1.10.5 | 上線 | 無 | toolbox 登入與 tools.js、gacha-data 名稱修正 | 同上；存檔衝突自動下載 JSON 備份，可「載入備份」還原 | 2026-11-28 |
+| gacha-data 轉蛋資料庫 | 準備上線（首頁已掛在抽卡統計底下） | 上線前必修（gacha-data Session，Opus）：還原腳本測試＋比較模式實跑、README 上線檢查表、測試版文案→1.0.0（等主對話通知才 push） | 官網公告（爬蟲每日 GitHub Actions） | 程式與 json：`git revert` 後 push；爬蟲壞掉先停用 workflow；Firestore 共用資料：爬蟲每日備份到 `backup/firestore/`，用 `scraper/restore.js` 還原 | 2026-11-28 |
+| bond 羈絆場次 1.0.0 | 上線 | 無 | toolbox 登入 | `git revert` 後 push；使用者資料用 JSON 下載／載入還原（登出、載入備份前會自動下載備份） | 2026-11-28 |
 
 ## 分工與成本門檻（2026-11-27 使用者確認）
 - 常駐 Session：只開 **gacha-data**（爬蟲、Firestore 共用資料、管理員流程），對話名「Monster Strike｜元件：gacha-data」（Opus，2026-11-27 開）。
@@ -48,6 +50,7 @@
 - 角色頁「編輯模式」按鈕在 #user-info 裡，未登入時 ?previewAdmin 看不到（舊問題，gacha-data Session 回報）；名稱修正面板與管理員存檔這次未實測。
 - ~~要不要每次發版打 tag~~（2026-11-28 使用者決定：只打上線的 toolbox、gacha、fruit-assign，見下方發版規則）。
 - ~~各工具改用 shared.js 後未實際登入測試~~（2026-11-28 線上實測讀取正常，見完成紀錄）；寫入（存檔、匯入、管理員存檔）仍未實測，等下次實際使用時留意。
+- 可上線後再補（2026-11-28 上線前審查）：bond 雲端連線失敗不自動重試、同瀏覽器多分頁互相覆蓋、載入雲端時衝突筆數沒顯示；gacha-data 爬蟲 push 遇衝突不重試、卡池 PR 開著時合併角色可能讓 pools.json 出現名冊沒有的編號（之後每天寫回失敗）。
 
 ## 發版規則（2026-11-28 使用者核准）
 - 上線工具（toolbox、gacha、fruit-assign）每次版本號 push 時，同步打附註 tag `v<版本>` 並推上去，免再問；CHANGELOG 標題同時寫上發布日期（不留「未發布」）。
@@ -57,6 +60,7 @@
 ## 完成紀錄（最近 10 筆，舊的移到 docs/HISTORY.md）
 | 日期 | 內容 | 支柱 |
 |---|---|---|
+| 2026-11-28 | bond 1.0.0 正式上線（修合併後隊伍／歷史重複、非手動登出與載入備份前自動備份；37 測試）；toolbox 1.5.0 首頁與選單支援附屬工具，加入羈絆與轉蛋資料庫（21 測試）、存 firestore.rules；gacha 1.9.6、fruit-assign 1.10.5 備援選單補連結；本機實測首頁 3 卡片、子入口點擊、各工具選單縮排、手機寬與淺色；Firestore 規則主控台確認無漏洞 | 支柱 1、3 |
 | 2026-11-28 | 線上登入實測（只讀不寫）：工具箱顯示登入名；gacha 雲端就緒、397 筆；fruit-assign 4 存檔、69 角色；bond 雲端就緒、隊友名單；gacha-data 163 場活動、管理員身分；角色頁登入後「編輯模式」可見；各頁除 Google 登入彈窗的 COOP 警告外無錯誤 | 支柱 1、3 |
 | 2026-11-28 | 補 tag：toolbox v1.4.0（79ec01f）、gacha v1.9.5（20b5a05）、fruit-assign v1.10.4（b8b6b37，順手把 CHANGELOG 1.10.2～1.10.4 的「未發布」補上日期）；刪空資料夾 `.worktrees\toolbox-style-gpt` | 支柱 1 |
 | 2026-11-28 | #7＋#10 共用 shared.js（漸進版）：toolbox 1.4.0（79ec01f）新增 shared/firebase.js、shared/shared.js；bond（329f3f9）、gacha 1.9.5（20b5a05）、fruit-assign 1.10.4（43f3ad2）、gacha-data（9356174）改用，刪各自的 Firebase 設定、選單、等待輪詢；路徑對照新舊相同；各工具本機實測選單、全域、登入按鈕、無錯誤；未實際登入 | 支柱 3 |
@@ -66,4 +70,3 @@
 | 2026-11-27 | gacha-data 刪掉重複銜接段（547e9f5），改用 theme.css 1.3.1；兩頁深淺色實測、115 測試全過 | 支柱 3 |
 | 2026-11-27 | 銜接層搬進 theme.css：toolbox 1.3.1（fd9ee57）、gacha 1.9.1（3bb127e）、fruit-assign 1.10.1（bee4852）、bond（5763379）；各工具刪重複段、深色模式補漏；淺色逐像素比對相同 | 支柱 3 |
 | 2026-11-27 | gacha-data 套用共用風格（35ab9e1）＋修深色模式寫死白底（c5a7a8e）；115 測試全過、管理員表單未實際存檔 | 支柱 3 |
-| 2026-11-27 | 共用風格套用：toolbox 1.3.0（fe1a845）、gacha 1.9.0（a0da234、ff56891）、fruit-assign 1.10.0（422aac0、e49b27e）、bond（b2be23c）；各自本機實測＋深淺色截圖 | 支柱 3 |

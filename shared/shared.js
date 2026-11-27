@@ -73,6 +73,20 @@
             && typeof t.url === 'string' && /^https:\/\//.test(t.url));
     }
 
+    // 附屬工具（有 parent 且主工具在清單裡）排到主工具正後方並標記 __sub；
+    // parent 不存在就維持原位、當一般項目。回傳新陣列，不改動原資料
+    function orderSubTools(valid) {
+        const ids = new Set(valid.map((t) => t.id));
+        const isSub = (t) => !!t.parent && t.parent !== t.id && ids.has(t.parent);
+        const out = [];
+        valid.forEach((t) => {
+            if (isSub(t)) return;
+            out.push(t);
+            valid.filter((s) => isSub(s) && s.parent === t.id).forEach((s) => out.push(Object.assign({}, s, { __sub: true })));
+        });
+        return out;
+    }
+
     // 純函式：依工具清單產生連結 HTML（不含 .toolbox-home）。
     // options.toolId       現行工具 id
     // options.itemClass    連結 class，預設 'toolbox-item'（fruit 用 'toolbox-link'）
@@ -85,7 +99,7 @@
         const activeAsDiv = !!options.activeAsDiv;
         const currentLabel = options.currentLabel !== undefined
             ? options.currentLabel : (activeAsDiv ? '' : ' (現行)');
-        const valid = filterValidTools(tools);
+        const valid = orderSubTools(filterValidTools(tools));
         let hasCurrent = valid.some((t) => t.id === options.toolId);
         if (valid.length && !hasCurrent && options.fallbackTool) {
             valid.push(options.fallbackTool);
@@ -94,10 +108,11 @@
 
         const html = valid.map((t) => {
             const active = t.id === options.toolId;
+            const subClass = t.__sub ? ' toolbox-sub' : '';
             const emoji = typeof t.emoji === 'string' && t.emoji ? t.emoji + ' ' : '';
             const label = escapeHtml(emoji + t.name + (active ? currentLabel : ''));
-            if (active && activeAsDiv) return `<div class="${itemClass} active">${label}</div>`;
-            return `<a href="${escapeHtml(t.url)}" class="${itemClass}${active ? ' active' : ''}">${label}</a>`;
+            if (active && activeAsDiv) return `<div class="${itemClass}${subClass} active">${label}</div>`;
+            return `<a href="${escapeHtml(t.url)}" class="${itemClass}${subClass}${active ? ' active' : ''}">${label}</a>`;
         }).join('');
         return { html, hasCurrent };
     }

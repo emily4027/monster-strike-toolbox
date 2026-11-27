@@ -6,15 +6,33 @@ document.addEventListener('DOMContentLoaded', () => {
     const cardGrid = document.getElementById('card-grid');
     const cardTemplate = document.getElementById('tool-card-template');
 
-    (window.MS_TOOLS || []).forEach(tool => {
+    const allTools = window.MS_TOOLS || [];
+    const toolIds = new Set(allTools.map(t => t.id));
+    // 有 parent 且主工具存在的是附屬工具：不產生獨立卡片；parent 找不到就當一般卡片
+    const isSubTool = t => !!t.parent && toolIds.has(t.parent);
+
+    allTools.filter(t => !isSubTool(t)).forEach(tool => {
         const card = cardTemplate.content.firstElementChild.cloneNode(true);
-        card.href = tool.url;
+        card.querySelector('.card-main-link').href = tool.url;
         card.classList.add(`card-${tool.id}`);
         card.style.setProperty('--card-color', tool.color);
         card.style.setProperty('--card-bg', tool.bg);
         card.querySelector('.emoji').textContent = tool.emoji;
-        card.querySelector('h2').textContent = tool.name;
+        card.querySelector('.card-main-link').textContent = tool.name;
         card.querySelector('p').textContent = tool.description;
+        // 附屬工具：卡片下緣的小入口（在 <a> 之外，點它開附屬工具網址）
+        const subs = allTools.filter(t => isSubTool(t) && t.parent === tool.id);
+        if (subs.length) {
+            const subBox = card.querySelector('.card-subtools');
+            subs.forEach(sub => {
+                const link = document.createElement('a');
+                link.className = 'card-subtool';
+                link.href = sub.url;
+                link.textContent = `${sub.emoji ? sub.emoji + ' ' : ''}${sub.name}`;
+                subBox.appendChild(link);
+            });
+            subBox.hidden = false;
+        }
         cardGrid.appendChild(card);
     });
 

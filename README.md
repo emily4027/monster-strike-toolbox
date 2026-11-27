@@ -66,8 +66,11 @@ python -m http.server 8000     # 然後開啟 http://localhost:8000
     emoji: '🎯',                // 卡片圖示
     color: '#ff9800',           // 主題色：裝飾圓圈、按鈕 hover 底色
     bg: '#fff3e0',              // 淺色底：圖示背景
+    // parent: 'gacha',         // （選填）附屬工具：填主工具 id，不產生獨立卡片，掛在主工具卡片下
 },
 ```
+
+附屬工具（有 `parent`）會顯示成主工具卡片下緣的小入口，懸浮選單裡排在主工具正後方並縮排；`parent` 找不到時當一般工具。
 
 卡片樣式、配色與 3D 傾斜效果都會自動套用，不需要修改 `index.html`、`style.css` 或 `script.js`。若某張卡片需要特別的樣式，可以在 `style.css` 用 `.card-xxx` 個別調整。
 

@@ -571,6 +571,8 @@
     max-width: none;
     white-space: nowrap;
 }
+.ms-float .toolbox-item.toolbox-sub { min-height: 34px; padding-left: var(--ms-sp-6, 28px); font-size: calc(var(--ms-fs-sm) * 0.92); color: var(--ms-text-muted); }
+.ms-float .toolbox-link.toolbox-sub, .toolbox-link.toolbox-sub { padding-left: var(--ms-sp-6, 28px); font-size: calc(var(--ms-fs-sm, 13px) * 0.92); color: var(--ms-text-muted); }
 .ms-float .toolbox-item:hover { background: var(--ms-surface-2); color: var(--ms-text); }
 .ms-float .toolbox-item.active { background: var(--ms-accent-soft); color: var(--ms-accent); font-weight: 700; }
 @media (max-width: 767.98px) {

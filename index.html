@@ -48,19 +48,21 @@
 
         <!-- 工具卡片模板 -->
         <template id="tool-card-template">
-            <a class="tool-card">
+            <!-- 卡片是 div：主連結在 h2 裡、用 ::after 撐滿整張卡片，附屬入口才不會變成巢狀 <a> -->
+            <div class="tool-card">
                 <div class="card-decoration"></div>
                 <div class="icon-wrapper">
                     <span class="emoji"></span>
                 </div>
                 <div class="card-content">
-                    <h2></h2>
+                    <h2><a class="card-main-link"></a></h2>
                     <p></p>
                     <div class="card-footer">
                         <span class="btn-go">前往使用</span>
                     </div>
+                    <div class="card-subtools" hidden></div>
                 </div>
-            </a>
+            </div>
         </template>
 
         <footer class="main-footer ms-footer">

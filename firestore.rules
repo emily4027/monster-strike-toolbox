@@ -1,0 +1,26 @@
+// Firestore 安全規則（ms-toolbox-web）
+// 正本在 Firebase 主控台；本檔是 2026-11-28 從主控台抄下的副本，改規則時兩邊同步更新。
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 既有：每位使用者只能讀寫自己的資料
+    match /artifacts/{appId}/users/{userId}/{document=**} {
+      allow read, write: if request.auth != null
+                         && request.auth.uid == userId;
+    }
+
+    // 新增：活動清單，所有人可讀，只有管理員可寫
+    match /shared/{docId} {
+      allow read: if true;
+      allow write: if request.auth != null
+                   && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // 新增：管理員名單，只能讀自己的那一份，前端不能寫
+    match /admins/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+  }
+}

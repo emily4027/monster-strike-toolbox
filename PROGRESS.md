@@ -12,15 +12,16 @@
 | 角色名冊 `characters.json`／`pools.json`、Firestore `shared/roster`、`shared/characters`；名稱解析 `pools.js`（`splitCharacterName`／`baseCharacterName`／`fixCharacterName`） | gacha-data | gacha 角色按鈕、fruit-assign 匯入 | 名稱修正一處改、各工具跟著用；取消修正不會改回紀錄，出錯靠每日備份還原 |
 | 活動清單 Firestore `shared/events`（備援 `monster-strike-gacha/events.json`） | gacha-data（爬蟲＋管理員） | gacha、gacha-data 行事曆 | 爬蟲只新增不重複 |
 | 本機存檔命名 `ms.<工具>.<項目>`（2026-11-27 使用者核准） | 各工具 `store` 自動加前綴 | 全部 | 多工具共用的用 `ms.shared.<項目>`；搬移只複製、舊 key 保留；`gachaRecords` 暫維持原名，第 4 件 shared.js 時改 `ms.shared.gachaRecords`；bond、gacha-data 尚未改 |
+| 共用 Firebase 與工具函式 `/monster-strike-toolbox/shared/firebase.js`（唯一一份設定）、`shared/shared.js`（`MSShared.loadToolboxMenu`／`waitFor`／`PATHS` Firestore 路徑）（2026-11-28 使用者核准漸進版） | toolbox | 全部 | 一律根相對路徑；改 API 要先經主對話、5 個工具都實測才 push；各工具保留「shared.js 沒載入」的備援（含路徑字串） |
 | 管理員名單 Firestore `admins/{uid}` | 共用 | gacha、gacha-data | 存在即為管理員 |
 | 共用 CSS `theme.css`（Claude 版，2026-11-27 使用者核准） | toolbox | 全部（線上引用 `https://emily4027.github.io/monster-strike-toolbox/theme.css`） | 各工具只覆寫 `--ms-accent`；改 theme.css 要先經主對話、5 個工具都看過畫面才 push；壞了 revert |
 
 ## 元件狀態
 | 元件 | 狀態 | 目前工作 | 依賴 | 回滾方式 | 更新日 |
 |---|---|---|---|---|---|
-| toolbox 工具箱 1.3.1 | 上線 | 無 | Firebase | `git revert` 壞掉的 commit 後 push，GitHub Pages 自動重新部署 | 2026-11-27 |
-| gacha 抽蛋統計 1.9.4 | 上線 | 無 | toolbox 登入、gacha-data 名冊／活動 | 同上；使用者資料用「下載／載入備份」JSON 還原 | 2026-11-27 |
-| fruit-assign 果實分配 1.10.3 | 上線 | 無 | toolbox 登入與 tools.js、gacha-data 名稱修正 | 同上；存檔衝突自動下載 JSON 備份，可「載入備份」還原 | 2026-11-27 |
+| toolbox 工具箱 1.4.0 | 上線 | 無 | Firebase | `git revert` 壞掉的 commit 後 push，GitHub Pages 自動重新部署 | 2026-11-27 |
+| gacha 抽蛋統計 1.9.5 | 上線 | 無 | toolbox 登入、gacha-data 名冊／活動 | 同上；使用者資料用「下載／載入備份」JSON 還原 | 2026-11-27 |
+| fruit-assign 果實分配 1.10.4 | 上線 | 無 | toolbox 登入與 tools.js、gacha-data 名稱修正 | 同上；存檔衝突自動下載 JSON 備份，可「載入備份」還原 | 2026-11-27 |
 | gacha-data 轉蛋資料庫 | 測試版（未發布） | 無 | 官網公告（爬蟲每日 GitHub Actions） | 程式與 json：`git revert` 後 push；爬蟲壞掉先停用 workflow；Firestore 共用資料：爬蟲每日備份到 `backup/firestore/`，用 `scraper/restore.js` 還原 | 2026-11-27 |
 | bond 羈絆場次 | 測試版（未連進工具箱） | 今天一起打流程 | toolbox 登入 | `git revert` 後 push；使用者資料用 JSON 下載／載入還原 | 2026-11-27 |
 
@@ -42,7 +43,7 @@
 | 對話太長要換班 | 原對話給開場提示詞；新對話開工先讀本檔 |
 
 ## 待決事項
-- 優化剩餘 4 項（碰資料讀寫／登入，由主對話排程；細節見 docs/devnotes/2026-11-27-代碼與畫面盤點.md 第 6～9 列），建議順序：~~① #9 本機存檔加前綴~~（2026-11-27 完成）~~② #6 重複抓取~~（2026-11-27 縮小做完成：實測 pools.json 已靠 ETag 回 304，不做版本號）~~③ #8 名稱解析規則統一~~（2026-11-28 完成）④ #7 共用 shared.js（可併 #10 Firestore 路徑常數，共用介面、量最大）。
+- 優化剩餘 4 項（碰資料讀寫／登入，由主對話排程；細節見 docs/devnotes/2026-11-27-代碼與畫面盤點.md 第 6～9 列），建議順序：~~① #9 本機存檔加前綴~~（2026-11-27 完成）~~② #6 重複抓取~~（2026-11-27 縮小做完成：實測 pools.json 已靠 ETag 回 304，不做版本號）~~③ #8 名稱解析規則統一~~（2026-11-28 完成）~~④ #7 共用 shared.js＋#10 路徑常數~~（2026-11-28 漸進版完成；登入按鈕與登入後同步仍留各工具）。
 - 空資料夾 `.worktrees\toolbox-style-gpt` 被佔用，關掉本機預覽後手動刪。
 - 角色頁「編輯模式」按鈕在 #user-info 裡，未登入時 ?previewAdmin 看不到（舊問題，gacha-data Session 回報）；名稱修正面板與管理員存檔這次未實測。
 - 5 個 repo 都沒有 tag，回滾只能靠 `git revert`。要不要每次發版打 tag？
@@ -50,6 +51,7 @@
 ## 完成紀錄（最近 10 筆，舊的移到 docs/HISTORY.md）
 | 日期 | 內容 | 支柱 |
 |---|---|---|
+| 2026-11-28 | #7＋#10 共用 shared.js（漸進版）：toolbox 1.4.0（79ec01f）新增 shared/firebase.js、shared/shared.js；bond（329f3f9）、gacha 1.9.5（20b5a05）、fruit-assign 1.10.4（43f3ad2）、gacha-data（9356174）改用，刪各自的 Firebase 設定、選單、等待輪詢；路徑對照新舊相同；各工具本機實測選單、全域、登入按鈕、無錯誤；未實際登入 | 支柱 3 |
 | 2026-11-28 | #8 名稱解析規則統一：gacha-data pools.js 新增共用函式（62dc133，118 測試）；gacha 1.9.4（0cb58a4）、fruit-assign 1.10.3（cacd2ed，對照舊實作 22 例）改用並刪副本；fruit 的 baseNameOf／stripTag 屬自身註記功能保留；瀏覽器實測兩工具載入 pools.js、修正結果正確、無錯誤；fruit 未登入實際匯入 | 支柱 1、3 |
 | 2026-11-27 | gacha 1.9.3（75f73a8）：開頁先用上次雲端活動清單快取 `ms.gacha.eventsCache`，events.json 改備援、不擋畫面；pools.json 實測已 304，不做版本號（使用者選縮小做）；43 測試全過，瀏覽器實測無快取／有快取／快取壞掉三種情況 | 支柱 2 |
 | 2026-11-27 | 本機存檔加前綴 `ms.<工具>.`＋舊資料搬移（舊 key 保留）：fruit-assign 1.10.2（55be1ee）、gacha 1.9.2（19c95d3）；測試 6／41 全過；瀏覽器用舊版建資料再開新版，資料、多存檔、gachaRecords 都正常 | 支柱 1 |
@@ -59,4 +61,3 @@
 | 2026-11-27 | 共用風格套用：toolbox 1.3.0（fe1a845）、gacha 1.9.0（a0da234、ff56891）、fruit-assign 1.10.0（422aac0、e49b27e）、bond（b2be23c）；各自本機實測＋深淺色截圖 | 支柱 3 |
 | 2026-11-27 | 使用者選定 Claude 版共用風格、核准共用 theme.css；刪除未選上的 `style-gpt`（106d0e3） | 支柱 3 |
 | 2026-11-27 | 代碼小修：gacha 1.8.2（b0efbf6）、fruit-assign 1.9.2（9e8abab，首次上傳改 transaction，未登入實測）、bond（966d189）；localStorage 保護、錯誤提示、開頁加速 | 支柱 1、2 |
-| 2026-11-27 | gacha-data：卡池比對時，名稱只是別的卡池名稱一部分的不算（新娘 5、學院 2～6 等；115 測試全過、真實公告實測） | 支柱 1 |

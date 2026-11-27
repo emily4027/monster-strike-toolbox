@@ -3,6 +3,12 @@
 本專案所有重大變更都會記錄於此文件。
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [1.3.1] - 2026-11-27
+
+### 變更 (Changed)
+- `theme.css` 加上「銜接層」：Bootstrap 表單、表格（含 `table-light`）、清單、視窗、按鈕，懸浮工具箱選單、雲端狀態燈接到共用變數；用 `hidden` 屬性切換的登入區不會被共用樣式蓋掉。原本 gacha、bond、gacha-data 各寫一份，現在只留這一份。
+- 抽卡統計的活動類型篩選按鈕保留各自的分類顏色。
+
 ## [1.3.0] - 2026-11-27
 
 ### 新增 (Added)

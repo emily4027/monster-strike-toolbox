@@ -5,7 +5,7 @@
 > 目前階段：**1（自用）**。每列 ≤ 150 字，細節放 [docs/DETAILS.md](docs/DETAILS.md)；舊完成紀錄在 [docs/HISTORY.md](docs/HISTORY.md)。
 
 ## 介面約定
-- 全表在 [docs/INTERFACES.md](docs/INTERFACES.md)（10 項：Firebase 登入、tools.js／parent、名冊與屬性表、活動清單、本機存檔命名、shared.js、管理員名單、Firestore 規則、theme.css）。改共用介面要先經主對話。
+- 全表在 [docs/INTERFACES.md](docs/INTERFACES.md)（Firebase 登入、tools.js／parent、名冊與屬性表、活動清單、存檔命名、shared.js、管理員、Firestore 規則、theme.css）。改共用介面要先經主對話。
 
 ## 元件狀態
 | 元件 | 負責對話 | 狀態 | 目前工作 | 依賴 | 回滾 | 更新日 |

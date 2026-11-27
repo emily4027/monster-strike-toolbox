@@ -44,3 +44,19 @@
 | 2026-11-28 | 線上登入實測（只讀不寫）：工具箱顯示登入名；gacha 雲端就緒、397 筆；fruit-assign 4 存檔、69 角色；bond 雲端就緒、隊友名單；gacha-data 163 場活動、管理員身分；角色頁登入後「編輯模式」可見；各頁除 Google 登入彈窗的 COOP 警告外無錯誤 | 支柱 1、3 |
 | 2026-11-28 | 補 tag：toolbox v1.4.0（79ec01f）、gacha v1.9.5（20b5a05）、fruit-assign v1.10.4（b8b6b37，順手把 CHANGELOG 1.10.2～1.10.4 的「未發布」補上日期）；刪空資料夾 `.worktrees\toolbox-style-gpt` | 支柱 1 |
 | 2026-11-28 | #7＋#10 共用 shared.js（漸進版）：toolbox 1.4.0（79ec01f）新增 shared/firebase.js、shared/shared.js；bond（329f3f9）、gacha 1.9.5（20b5a05）、fruit-assign 1.10.4（43f3ad2）、gacha-data（9356174）改用，刪各自的 Firebase 設定、選單、等待輪詢；路徑對照新舊相同；各工具本機實測選單、全域、登入按鈕、無錯誤；未實際登入 | 支柱 3 |
+
+## 原文：有事找誰
+| 情況 | 找誰 |
+|---|---|
+| 轉蛋資料庫、爬蟲、卡池／活動清單、角色名冊、Firestore 共用資料 | gacha-data Session |
+| 畫面風格、代碼優化 | 該工具所屬 Session；改 theme.css 等共用介面先經主對話 |
+| bond 的問題或新功能 | bond Session |
+| toolbox、gacha、fruit-assign 的問題或新功能 | 主對話開該工具的元件 Session 交辦 |
+| 跨工具、改共用介面（登入、名冊格式、tools.js）、要開新 Session、改分工或規則 | 主對話 |
+| 分不清歸誰 | 主對話（它判斷後轉交）；知道是哪個工具就直接到該元件 Session 回報（目前 2 個元件 Session，不開客服） |
+| 對話太長要換班 | 原對話給開場提示詞；新對話開工先讀本檔 |
+
+## 原文：發版規則（2026-11-28 使用者核准）
+- 5 個工具都已上線（2026-11-28 起 bond、gacha-data 也是 1.0.0）：每次版本號 push 時，同步打附註 tag `v<版本>` 並推上去，免再問；CHANGELOG 標題同時寫上發布日期（不留「未發布」）。
+- 新工具未連進工具箱前是測試版、不打 tag；連進工具箱定 1.0.0 時開始打。
+- 回滾：`git revert <壞掉的 commit>` 後 push；要對照上一版用 `git diff v<上一版> HEAD`。

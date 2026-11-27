@@ -24,7 +24,7 @@
 | toolbox 工具箱 1.5.0 | 上線 | 無 | Firebase | `git revert` 壞掉的 commit 後 push，GitHub Pages 自動重新部署；對照用 tag `v<版本>` | 2026-11-28 |
 | gacha 抽蛋統計 1.9.6 | 上線 | 無 | toolbox 登入、gacha-data 名冊／活動 | 同上；使用者資料用「下載／載入備份」JSON 還原 | 2026-11-28 |
 | fruit-assign 果實分配 1.10.5 | 上線 | 無 | toolbox 登入與 tools.js、gacha-data 名稱修正 | 同上；存檔衝突自動下載 JSON 備份，可「載入備份」還原 | 2026-11-28 |
-| gacha-data 轉蛋資料庫 1.0.1 | 上線（首頁掛在抽卡統計底下） | 無 | 官網公告（爬蟲每日 GitHub Actions） | 程式與 json：`git revert` 後 push；爬蟲壞掉先停用 workflow；Firestore 共用資料：爬蟲每日備份到 `backup/firestore/`，先用 Actions「備份比較（只讀）」確認，再在本機用 `scraper/restore.js --yes` 還原 | 2026-11-28 |
+| gacha-data 轉蛋資料庫 1.1.0 | 上線（首頁掛在抽卡統計底下） | 無 | 官網公告（爬蟲每日 GitHub Actions） | 程式與 json：`git revert` 後 push；爬蟲壞掉先停用 workflow；Firestore 共用資料：爬蟲每日備份到 `backup/firestore/`，先用 Actions「備份比較（只讀）」確認，再在本機用 `scraper/restore.js --yes` 還原 | 2026-11-28 |
 | bond 羈絆場次 1.0.1 | 上線 | 無 | toolbox 登入 | `git revert` 後 push；使用者資料用 JSON 下載／載入還原（登出、載入備份前會自動下載備份） | 2026-11-28 |
 
 ## 分工與成本門檻（2026-11-27 使用者確認，2026-11-28 改：主對話只指派）
@@ -65,6 +65,7 @@
 ## 完成紀錄（最近 10 筆，舊的移到 docs/HISTORY.md）
 | 日期 | 內容 | 支柱 |
 |---|---|---|
+| 2026-11-28 | gacha-data 1.1.0（使用者直接在 gacha-data Session 提出；6c6fd6a，tag v1.1.0，129 測試）：新系列轉蛋只收限定角色（α／期間限定段落／名冊標限定），常駐不收並在 PR 標出；拿掉「銀河冒險 II」卡池，鄭和、伊能忠敬、瓦斯科・達伽馬標常駐，抽卡統計不再出現這 3 隻按鈕；既有 28 期季節卡池 84 隻不變 | 支柱 1 |
 | 2026-11-28 | bond 1.0.1（bond Session，564dd5d，tag v1.0.1，40 測試）：雲端載入失敗於網路恢復時自動重試（也補存之前失敗的修改）、多分頁改資料時停止寫入並提示重新整理、載入合併顯示衝突筆數；本機兩分頁實測多分頁偵測、無錯誤；登入後真斷網重連、衝突提示畫面未實測 | 支柱 1 |
 | 2026-11-28 | gacha-data 1.0.1（1abd031，tag v1.0.1，125 測試）：爬蟲 push 前 `pull --rebase --autostash`；卡池孤兒編號改成找回名稱或從卡池拿掉並 ::warning::，不再讓寫回失敗；poolsToIds 去重。正式資料跑 fold 輸出不變；真實孤兒與正式 rebase 情境未實際遇到 | 支柱 1 |
 | 2026-11-28 | gacha-data 1.0.0 正式上線（gacha-data Session：36de8c2 還原腳本測試＋寫入檢查、上線檢查表、改名自動加別名、選單補羈絆；1c34f95 版本號；tag v1.0.0；123 測試；正式資料比較模式 3 份一致，未跑 --yes）；線上確認頁面、選單縮排、無錯誤。5 個工具全部上線 | 支柱 1、3 |
@@ -74,4 +75,3 @@
 | 2026-11-28 | #7＋#10 共用 shared.js（漸進版）：toolbox 1.4.0（79ec01f）新增 shared/firebase.js、shared/shared.js；bond（329f3f9）、gacha 1.9.5（20b5a05）、fruit-assign 1.10.4（43f3ad2）、gacha-data（9356174）改用，刪各自的 Firebase 設定、選單、等待輪詢；路徑對照新舊相同；各工具本機實測選單、全域、登入按鈕、無錯誤；未實際登入 | 支柱 3 |
 | 2026-11-28 | #8 名稱解析規則統一：gacha-data pools.js 新增共用函式（62dc133，118 測試）；gacha 1.9.4（0cb58a4）、fruit-assign 1.10.3（cacd2ed，對照舊實作 22 例）改用並刪副本；fruit 的 baseNameOf／stripTag 屬自身註記功能保留；瀏覽器實測兩工具載入 pools.js、修正結果正確、無錯誤；fruit 未登入實際匯入 | 支柱 1、3 |
 | 2026-11-27 | gacha 1.9.3（75f73a8）：開頁先用上次雲端活動清單快取 `ms.gacha.eventsCache`，events.json 改備援、不擋畫面；pools.json 實測已 304，不做版本號（使用者選縮小做）；43 測試全過，瀏覽器實測無快取／有快取／快取壞掉三種情況 | 支柱 2 |
-| 2026-11-27 | 本機存檔加前綴 `ms.<工具>.`＋舊資料搬移（舊 key 保留）：fruit-assign 1.10.2（55be1ee）、gacha 1.9.2（19c95d3）；測試 6／41 全過；瀏覽器用舊版建資料再開新版，資料、多存檔、gachaRecords 都正常 | 支柱 1 |

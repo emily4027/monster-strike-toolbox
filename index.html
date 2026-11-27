@@ -10,48 +10,37 @@
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
     <!-- 🎯 新增：Bootstrap Icons (用於登入/登出圖示) -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="theme.css">
     <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="ms-page ms-has-dock">
 
-    <!-- 背景裝飾 -->
-    <div class="bg-decoration"></div>
+    <div class="container ms-shell">
+        <header class="main-header ms-header">
+            <div class="ms-header-icon" aria-hidden="true">🧰</div>
+            <h1 class="ms-title">怪物彈珠工具箱</h1>
+            <p class="ms-subtitle">抽卡、果實、羈絆，一個地方管好</p>
 
-    <!-- 🎯 新增：Github 專案角落連結 -->
-    <a href="https://github.com/emily4027/monster-strike-toolbox" target="_blank" class="github-link" title="前往 Github 專案原始碼">
-        <i class="bi bi-github"></i>
-    </a>
-
-    <div class="container">
-        <header class="main-header">
-            <div class="logo-badge">TOOLBOX</div>
-            <h1>怪物彈珠工具箱</h1>
-            <p>Monster Strike Utilities</p>
-
-            <!-- 🎯 Google 登入區塊 (置中於 Header 內) -->
-            <div id="auth-container">
-                <!-- 修正：加入 type="button" 避免意外提交 -->
-                <button type="button" id="google-login-btn" class="auth-btn login" style="display: none;">
-                    <i class="bi bi-google"></i> 登入
+            <!-- Google 登入區塊（id 由 script.js 控制，勿改） -->
+            <div id="auth-container" class="ms-auth">
+                <button type="button" id="google-login-btn" class="auth-btn login ms-login-btn" style="display: none;">
+                    <i class="bi bi-google"></i> 用 Google 登入
                 </button>
-                
-                <!-- 🎯 重新設計的登入後資訊區塊 -->
-                <!-- 用 button 讓鍵盤 (Tab + Enter) 也能操作登出 -->
-                <button type="button" id="user-info" style="display: none;" title="點擊登出">
-                    <img id="user-photo" alt="使用者頭像" hidden>
-                    <i id="user-photo-fallback" class="bi bi-person-circle user-photo-fallback" aria-hidden="true"></i>
+
+                <!-- 已登入：點擊登出（用 button 讓鍵盤也能操作） -->
+                <button type="button" id="user-info" class="ms-user-chip" style="display: none;" title="點擊登出">
+                    <img id="user-photo" class="ms-avatar" alt="使用者頭像" hidden>
+                    <i id="user-photo-fallback" class="bi bi-person-circle user-photo-fallback ms-avatar-fallback" aria-hidden="true"></i>
                     <span id="user-display-name"></span>
-                    <i class="bi bi-chevron-down dropdown-arrow" aria-hidden="true"></i>
+                    <i class="bi bi-box-arrow-right dropdown-arrow" aria-hidden="true"></i>
                 </button>
-            </div>
-            
-            <!-- 🎯 補回：隱私權提示 (預設隱藏，由 JS 控制顯示) -->
-            <p id="privacy-note" class="privacy-note" style="display: none;">
-                <i id="privacy-note-icon" class="bi bi-info-circle-fill"></i>
-                <span id="privacy-note-text">登入僅用於雲端儲存您的工具資料，電子郵件不會公開。</span>
-            </p>
-            <!-- 🎯 結束 -->
 
+                <!-- 隱私權提示（預設隱藏，由 JS 控制顯示） -->
+                <p id="privacy-note" class="privacy-note ms-note" style="display: none;">
+                    <i id="privacy-note-icon" class="bi bi-info-circle-fill"></i>
+                    <span id="privacy-note-text">登入僅用於雲端儲存您的工具資料，電子郵件不會公開。</span>
+                </p>
+            </div>
         </header>
 
         <!-- 工具卡片由 script.js 依 tools.js 的清單產生，新增工具請改 tools.js -->
@@ -74,10 +63,17 @@
             </a>
         </template>
 
-        <footer class="main-footer">
+        <footer class="main-footer ms-footer">
             <p>&copy; <span id="copyright-year">2025</span> Monster Strike Toolbox</p>
         </footer>
     </div>
+
+    <!-- 浮動連結：手機為底部固定列，桌機在右下角 -->
+    <nav class="ms-float" aria-label="其他連結">
+        <a href="https://github.com/emily4027/monster-strike-toolbox" target="_blank" rel="noopener" title="前往 Github 專案原始碼">
+            <i class="bi bi-github" aria-hidden="true"></i> GitHub
+        </a>
+    </nav>
 
     <!-- 🎯 引入 Firebase SDK -->
     <script type="module">

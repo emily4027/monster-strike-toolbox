@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>共用風格示範（Claude 版）</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="theme.css">
+    <style>
+        /* 示範頁專用：強調色切換 */
+        .demo-accents { display: flex; flex-wrap: wrap; gap: var(--ms-sp-2); justify-content: center; }
+        .demo-swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--ms-surface); box-shadow: 0 0 0 1px var(--ms-border-strong); cursor: pointer; padding: 0; }
+        .demo-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ms-text); }
+        .demo-grid { display: grid; gap: var(--ms-sp-4); grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+        .demo-grid > .ms-card { margin-bottom: 0; }
+    </style>
+</head>
+<body class="ms-page ms-has-dock">
+<div class="ms-shell">
+    <header class="ms-header">
+        <div class="ms-header-icon" aria-hidden="true">📊</div>
+        <h1 class="ms-title">怪物彈珠抽蛋統計工具</h1>
+        <p class="ms-subtitle">共用風格示範：頁首、登入、按鈕、表單、卡片、表格、浮動列</p>
+        <div class="ms-header-links">
+            <a href="#">🗂️ 轉蛋資料庫</a><a href="#">📅 行事曆</a><a href="#">📖 角色</a>
+        </div>
+        <div class="ms-auth">
+            <span class="ms-auth-status"><span class="ms-dot"></span>未登入（資料存在這台裝置）</span>
+            <button type="button" class="ms-login-btn"><i class="bi bi-google"></i> 用 Google 登入</button>
+            <span class="ms-auth-status"><span class="ms-dot is-online"></span>已同步雲端</span>
+            <button type="button" class="ms-user-chip">
+                <i class="bi bi-person-circle ms-avatar-fallback"></i> 小明 <i class="bi bi-box-arrow-right"></i>
+            </button>
+        </div>
+        <div class="ms-btn-row" style="justify-content:center;margin-top:var(--ms-sp-3)">
+            <button type="button" class="ms-btn ms-btn-sm" id="theme-toggle"><i class="bi bi-circle-half"></i> 切換深淺色</button>
+        </div>
+        <div class="demo-accents" role="group" aria-label="各工具強調色">
+            <button class="demo-swatch" style="background:#4f5bd5" data-accent="#4f5bd5" title="抽蛋統計（靛藍）" aria-pressed="true"></button>
+            <button class="demo-swatch" style="background:#2e9d4f" data-accent="#2e9d4f" title="果實分配（綠）" aria-pressed="false"></button>
+            <button class="demo-swatch" style="background:#d6336c" data-accent="#d6336c" title="羈絆場次（玫瑰）" aria-pressed="false"></button>
+            <button class="demo-swatch" style="background:#e8710a" data-accent="#e8710a" title="轉蛋資料庫（橘）" aria-pressed="false"></button>
+        </div>
+    </header>
+
+    <div class="demo-grid">
+        <section class="ms-card">
+            <div class="ms-card-head">
+                <h2 class="ms-card-title"><i class="bi bi-pencil-square"></i> 紀錄編輯</h2>
+                <button type="button" class="ms-btn ms-btn-sm ms-btn-ghost"><i class="bi bi-question-circle"></i> 格式說明</button>
+            </div>
+            <div class="ms-form-grid">
+                <label class="ms-field"><span class="ms-label">日期</span><input class="ms-input" type="date" value="2026-11-27"></label>
+                <label class="ms-field"><span class="ms-label">帳號</span>
+                    <select class="ms-select"><option>主帳</option><option>副帳</option></select></label>
+                <label class="ms-field"><span class="ms-label">投入抽數</span><input class="ms-input" type="number" placeholder="例如：90"></label>
+                <label class="ms-field"><span class="ms-label">停用欄位</span><input class="ms-input" disabled value="不能修改"></label>
+            </div>
+            <label class="ms-field" style="margin-top:var(--ms-sp-3)"><span class="ms-label">獲得角色</span>
+                <input class="ms-input" placeholder="例如：虹夏*3、麒麟兒 x2">
+                <span class="ms-help">儲存時自動整理：亞森 x2 → 亞森*2</span></label>
+            <div class="ms-btn-row" style="margin-top:var(--ms-sp-4)">
+                <button type="button" class="ms-btn ms-btn-primary"><i class="bi bi-check2"></i> 儲存紀錄</button>
+                <button type="button" class="ms-btn">取消</button>
+            </div>
+        </section>
+
+        <section class="ms-card">
+            <div class="ms-card-head">
+                <h2 class="ms-card-title"><i class="bi bi-hdd"></i> 按鈕與資料管理</h2>
+            </div>
+            <div class="ms-btn-row">
+                <button type="button" class="ms-btn ms-btn-primary">主要</button>
+                <button type="button" class="ms-btn">次要</button>
+                <button type="button" class="ms-btn ms-btn-ghost">文字</button>
+                <button type="button" class="ms-btn ms-btn-danger"><i class="bi bi-trash"></i> 危險</button>
+                <button type="button" class="ms-btn" disabled>停用</button>
+            </div>
+            <div class="ms-btn-row" style="margin-top:var(--ms-sp-3)">
+                <button type="button" class="ms-btn ms-btn-sm ms-btn-primary">小主要</button>
+                <button type="button" class="ms-btn ms-btn-sm">小次要</button>
+                <button type="button" class="ms-btn ms-btn-sm ms-btn-danger">小危險</button>
+            </div>
+            <p class="ms-help" style="margin:var(--ms-sp-4) 0 var(--ms-sp-2)">資料管理：一般操作在前，危險操作分開放、用外框紅色</p>
+            <div class="ms-btn-row">
+                <button type="button" class="ms-btn"><i class="bi bi-download"></i> 下載備份</button>
+                <button type="button" class="ms-btn"><i class="bi bi-folder2-open"></i> 載入備份</button>
+                <button type="button" class="ms-btn ms-btn-danger" style="margin-left:auto"><i class="bi bi-trash"></i> 初始化資料</button>
+            </div>
+            <p style="margin:var(--ms-sp-4) 0 0"><span class="ms-tag">本家</span> <span class="ms-tag">進行中</span></p>
+        </section>
+    </div>
+
+    <section class="ms-card" style="margin-top:var(--ms-sp-4)">
+        <div class="ms-card-head">
+            <h2 class="ms-card-title"><i class="bi bi-table"></i> 歷史紀錄</h2>
+            <span class="ms-help">共 3 筆</span>
+        </div>
+        <div class="ms-table-wrap">
+            <table class="ms-table">
+                <thead><tr><th>日期</th><th>活動</th><th>帳號</th><th class="ms-num">抽數</th><th>獲得角色</th></tr></thead>
+                <tbody>
+                    <tr><td>2026-11-25</td><td>火焰之星</td><td>主帳</td><td class="ms-num">90</td><td>亞森*2、尼奧</td></tr>
+                    <tr><td>2026-11-21</td><td>水之遊宴</td><td>副帳</td><td class="ms-num">30</td><td>杏子</td></tr>
+                    <tr><td>2026-11-15</td><td>無職轉生～到了異世界就拿出真本事～</td><td>主帳</td><td class="ms-num">120</td><td>洛琪希*3</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="ms-empty">沒有資料時顯示這種空狀態</div>
+    </section>
+
+    <footer class="ms-footer">共用風格示範頁（Claude 版）。手機上底部的浮動列不會蓋住內容。</footer>
+</div>
+
+<nav class="ms-float" aria-label="其他連結">
+    <a href="#"><i class="bi bi-github"></i> GitHub</a>
+    <button type="button"><i class="bi bi-arrow-counterclockwise"></i> 復原</button>
+    <a href="#" class="is-main"><i class="bi bi-tools"></i> 工具箱</a>
+</nav>
+
+<script>
+    // 純畫面：深淺色與強調色切換
+    document.getElementById('theme-toggle').addEventListener('click', () => {
+        const root = document.documentElement;
+        const dark = root.dataset.theme
+            ? root.dataset.theme === 'dark'
+            : matchMedia('(prefers-color-scheme: dark)').matches;
+        root.dataset.theme = dark ? 'light' : 'dark';
+    });
+    document.querySelectorAll('.demo-swatch').forEach((btn) => btn.addEventListener('click', () => {
+        document.documentElement.style.setProperty('--ms-accent', btn.dataset.accent);
+        document.querySelectorAll('.demo-swatch').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+    }));
+</script>
+</body>
+</html>

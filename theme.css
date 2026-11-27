@@ -1,0 +1,472 @@
+/* =====================================================================
+   怪物彈珠工具組 共用風格（Claude 版）
+   設計說明：
+   1. 方向「清爽卡片」：冷灰白底＋白色圓角卡片＋柔和陰影，資訊靠留白分組，不靠框線。
+   2. 中性色（文字、背景、邊框、危險色）五個工具共用；只有強調色 --ms-accent 各工具自訂，
+      主要按鈕、頁首圖示、卡片標題底線、焦點框都吃強調色，換工具時一眼認得出、操作方式又一樣。
+   3. 預設強調色用靛藍 #4f5bd5：在白底與深色底都夠對比，也跟現有抽蛋統計的靛紫相近，改動感最小。
+   4. 手機上的浮動按鈕（GitHub、工具箱、復原）改成底部固定列並替頁面留出空間，不再蓋住內容。
+   5. 深色模式跟隨系統，也可用 html[data-theme="dark"|"light"] 手動切換。
+   用法：在 Bootstrap（若有）之後、工具自己的 style.css 之前載入；類別一律 ms- 開頭，不和 Bootstrap 衝突。
+   ===================================================================== */
+
+:root {
+    /* 強調色：各工具在自己的 style.css 覆寫這兩個即可 */
+    --ms-accent: #4f5bd5;
+    --ms-accent-contrast: #ffffff;
+    --ms-accent-soft: color-mix(in srgb, var(--ms-accent) 12%, transparent);
+
+    /* 中性色 */
+    --ms-bg: #f4f6fb;
+    --ms-bg-grad: linear-gradient(160deg, #f7f8fc 0%, #e9edf6 100%);
+    --ms-surface: #ffffff;
+    --ms-surface-2: #f6f7fb;
+    --ms-text: #1f2633;
+    --ms-text-muted: #5f6b7d;
+    --ms-text-faint: #8a95a6;
+    --ms-border: #e2e6ee;
+    --ms-border-strong: #cdd3de;
+
+    /* 狀態色 */
+    --ms-success: #1f9d55;
+    --ms-warning: #c98a00;
+    --ms-danger: #d64545;
+    --ms-danger-soft: color-mix(in srgb, var(--ms-danger) 10%, transparent);
+    --ms-info: #2f7fd8;
+
+    /* 字級（手機基準，桌機放大標題） */
+    --ms-font: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+    --ms-fs-xs: 12px;
+    --ms-fs-sm: 13px;
+    --ms-fs-md: 15px;
+    --ms-fs-lg: 18px;
+    --ms-fs-xl: 22px;
+    --ms-fs-title: clamp(24px, 6vw, 34px);
+
+    /* 間距（4 的倍數） */
+    --ms-sp-1: 4px;
+    --ms-sp-2: 8px;
+    --ms-sp-3: 12px;
+    --ms-sp-4: 16px;
+    --ms-sp-5: 24px;
+    --ms-sp-6: 32px;
+
+    /* 圓角 */
+    --ms-r-sm: 8px;
+    --ms-r-md: 10px;
+    --ms-r-lg: 16px;
+    --ms-r-pill: 999px;
+
+    /* 陰影 */
+    --ms-shadow-sm: 0 1px 2px rgba(20, 30, 50, 0.06);
+    --ms-shadow-md: 0 4px 16px rgba(20, 30, 50, 0.07), 0 1px 3px rgba(20, 30, 50, 0.05);
+    --ms-shadow-lg: 0 12px 32px rgba(20, 30, 50, 0.12);
+
+    --ms-focus: 0 0 0 3px color-mix(in srgb, var(--ms-accent) 35%, transparent);
+    --ms-dock-h: 0px; /* 手機底部浮動列高度，有浮動列時由 .ms-has-dock 設定 */
+    color-scheme: light;
+}
+
+/* 深色模式：系統設定，或手動指定 */
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --ms-accent: #8b95f0;
+        --ms-accent-contrast: #11152a;
+        --ms-bg: #10141c;
+        --ms-bg-grad: linear-gradient(160deg, #121722 0%, #0d1118 100%);
+        --ms-surface: #19202b;
+        --ms-surface-2: #212937;
+        --ms-text: #e6e9ef;
+        --ms-text-muted: #a3adbd;
+        --ms-text-faint: #7b8697;
+        --ms-border: #2b3442;
+        --ms-border-strong: #3a4556;
+        --ms-success: #4cc47e;
+        --ms-warning: #e0b040;
+        --ms-danger: #ef6b6b;
+        --ms-info: #6aa8ef;
+        --ms-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+        --ms-shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35);
+        --ms-shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
+        color-scheme: dark;
+    }
+}
+:root[data-theme="dark"] {
+    --ms-accent: #8b95f0;
+    --ms-accent-contrast: #11152a;
+    --ms-bg: #10141c;
+    --ms-bg-grad: linear-gradient(160deg, #121722 0%, #0d1118 100%);
+    --ms-surface: #19202b;
+    --ms-surface-2: #212937;
+    --ms-text: #e6e9ef;
+    --ms-text-muted: #a3adbd;
+    --ms-text-faint: #7b8697;
+    --ms-border: #2b3442;
+    --ms-border-strong: #3a4556;
+    --ms-success: #4cc47e;
+    --ms-warning: #e0b040;
+    --ms-danger: #ef6b6b;
+    --ms-info: #6aa8ef;
+    --ms-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --ms-shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35);
+    --ms-shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
+    color-scheme: dark;
+}
+
+/* ---------- 頁面底 ---------- */
+.ms-page {
+    margin: 0;
+    min-height: 100vh;
+    font-family: var(--ms-font);
+    font-size: var(--ms-fs-md);
+    line-height: 1.6;
+    color: var(--ms-text);
+    background: var(--ms-bg);
+    background-image: var(--ms-bg-grad);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+}
+.ms-shell {
+    width: 100%;
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: var(--ms-sp-5) var(--ms-sp-4) calc(var(--ms-sp-6) + var(--ms-dock-h));
+    box-sizing: border-box;
+}
+
+/* ---------- 頁首 ---------- */
+.ms-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: var(--ms-sp-2);
+    margin-bottom: var(--ms-sp-5);
+}
+.ms-header-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: var(--ms-r-lg);
+    display: grid;
+    place-items: center;
+    font-size: 28px;
+    background: var(--ms-accent-soft);
+    color: var(--ms-accent);
+}
+.ms-title {
+    margin: 0;
+    font-size: var(--ms-fs-title);
+    font-weight: 900;
+    letter-spacing: 0.01em;
+    line-height: 1.25;
+    color: var(--ms-text);
+    text-wrap: balance; /* 手機折行時不留孤字 */
+}
+.ms-subtitle {
+    margin: 0;
+    font-size: var(--ms-fs-md);
+    color: var(--ms-text-muted);
+    text-wrap: balance;
+}
+.ms-header-links {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--ms-sp-1) var(--ms-sp-3);
+    font-size: var(--ms-fs-sm);
+}
+.ms-header-links a { color: var(--ms-accent); text-decoration: none; font-weight: 500; }
+.ms-header-links a:hover { text-decoration: underline; }
+
+/* ---------- 登入區 ---------- */
+.ms-auth {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--ms-sp-2);
+    margin-top: var(--ms-sp-2);
+}
+.ms-auth-status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ms-sp-2);
+    font-size: var(--ms-fs-sm);
+    color: var(--ms-text-muted);
+}
+.ms-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ms-text-faint);
+    flex: none;
+}
+.ms-dot.is-online { background: var(--ms-success); }
+.ms-dot.is-saving { background: var(--ms-warning); }
+.ms-dot.is-error { background: var(--ms-danger); }
+
+.ms-login-btn,
+.ms-user-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ms-sp-2);
+    min-height: 40px;
+    padding: 0 var(--ms-sp-4);
+    border-radius: var(--ms-r-pill);
+    border: 1px solid var(--ms-border);
+    background: var(--ms-surface);
+    color: var(--ms-text);
+    font: 500 var(--ms-fs-md) / 1 var(--ms-font);
+    box-shadow: var(--ms-shadow-sm);
+    cursor: pointer;
+    transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.ms-login-btn:hover:not(:disabled),
+.ms-user-chip:hover {
+    border-color: var(--ms-border-strong);
+    box-shadow: var(--ms-shadow-md);
+}
+.ms-login-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.ms-user-chip { padding-left: 4px; }
+.ms-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex: none;
+}
+.ms-avatar-fallback { font-size: 30px; line-height: 1; color: var(--ms-text-faint); }
+.ms-avatar[hidden], .ms-avatar-fallback[hidden] { display: none; }
+.ms-note {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: var(--ms-sp-2);
+    margin: 0;
+    max-width: 36em;
+    font-size: var(--ms-fs-sm);
+    color: var(--ms-text-faint);
+    text-align: left;
+}
+.ms-note.is-error { color: var(--ms-danger); }
+
+/* ---------- 按鈕 ---------- */
+.ms-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--ms-sp-2);
+    min-height: 40px;
+    padding: 0 var(--ms-sp-4);
+    border-radius: var(--ms-r-md);
+    border: 1px solid var(--ms-border-strong);
+    background: var(--ms-surface);
+    color: var(--ms-text);
+    font: 500 var(--ms-fs-md) / 1.2 var(--ms-font);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s, filter 0.15s;
+}
+.ms-btn:hover:not(:disabled) { background: var(--ms-surface-2); }
+.ms-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.ms-btn-primary {
+    background: var(--ms-accent);
+    border-color: var(--ms-accent);
+    color: var(--ms-accent-contrast);
+    font-weight: 700;
+}
+.ms-btn-primary:hover:not(:disabled) { background: var(--ms-accent); filter: brightness(1.08); }
+/* 危險操作：平時是淡紅外框，避免和一般按鈕一樣搶眼又容易誤按 */
+.ms-btn-danger {
+    background: transparent;
+    border-color: color-mix(in srgb, var(--ms-danger) 45%, transparent);
+    color: var(--ms-danger);
+}
+.ms-btn-danger:hover:not(:disabled) { background: var(--ms-danger-soft); }
+.ms-btn-ghost { border-color: transparent; background: transparent; color: var(--ms-text-muted); }
+.ms-btn-ghost:hover:not(:disabled) { background: var(--ms-surface-2); color: var(--ms-text); }
+.ms-btn-sm { min-height: 32px; padding: 0 var(--ms-sp-3); font-size: var(--ms-fs-sm); border-radius: var(--ms-r-sm); }
+.ms-btn-block { width: 100%; }
+.ms-btn-row { display: flex; flex-wrap: wrap; gap: var(--ms-sp-2); align-items: center; }
+
+/* 共用焦點樣式 */
+.ms-btn:focus-visible,
+.ms-login-btn:focus-visible,
+.ms-user-chip:focus-visible,
+.ms-input:focus-visible,
+.ms-select:focus-visible,
+.ms-float a:focus-visible,
+.ms-float button:focus-visible {
+    outline: none;
+    box-shadow: var(--ms-focus);
+}
+
+/* ---------- 表單 ---------- */
+.ms-field { display: flex; flex-direction: column; gap: var(--ms-sp-1); min-width: 0; }
+.ms-label { font-size: var(--ms-fs-sm); font-weight: 700; color: var(--ms-text-muted); }
+.ms-input,
+.ms-select {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 40px;
+    padding: var(--ms-sp-2) var(--ms-sp-3);
+    border-radius: var(--ms-r-md);
+    border: 1px solid var(--ms-border-strong);
+    background: var(--ms-surface);
+    color: var(--ms-text);
+    font: 400 var(--ms-fs-md) / 1.4 var(--ms-font);
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+.ms-input::placeholder { color: var(--ms-text-faint); }
+.ms-input:focus, .ms-select:focus { border-color: var(--ms-accent); outline: none; box-shadow: var(--ms-focus); }
+.ms-input:disabled, .ms-select:disabled { background: var(--ms-surface-2); color: var(--ms-text-faint); }
+.ms-help { font-size: var(--ms-fs-xs); color: var(--ms-text-faint); }
+.ms-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: var(--ms-sp-3) var(--ms-sp-4);
+}
+
+/* ---------- 卡片 ---------- */
+.ms-card {
+    background: var(--ms-surface);
+    border: 1px solid var(--ms-border);
+    border-radius: var(--ms-r-lg);
+    box-shadow: var(--ms-shadow-md);
+    padding: var(--ms-sp-4);
+    margin-bottom: var(--ms-sp-4);
+}
+.ms-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--ms-sp-2);
+    margin: calc(-1 * var(--ms-sp-1)) 0 var(--ms-sp-4);
+    padding-bottom: var(--ms-sp-3);
+    border-bottom: 1px solid var(--ms-border);
+}
+.ms-card-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ms-sp-2);
+    margin: 0;
+    font-size: var(--ms-fs-lg);
+    font-weight: 700;
+    color: var(--ms-text);
+}
+.ms-card-title > i,
+.ms-card-title > .ms-emoji { color: var(--ms-accent); }
+.ms-empty {
+    padding: var(--ms-sp-5) var(--ms-sp-4);
+    text-align: center;
+    color: var(--ms-text-faint);
+    font-size: var(--ms-fs-sm);
+}
+@media (min-width: 768px) {
+    .ms-card { padding: var(--ms-sp-5); }
+}
+
+/* ---------- 表格 ---------- */
+.ms-table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--ms-border);
+    border-radius: var(--ms-r-md);
+}
+.ms-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--ms-fs-sm);
+    color: var(--ms-text);
+}
+.ms-table th,
+.ms-table td {
+    padding: var(--ms-sp-2) var(--ms-sp-3);
+    text-align: left;
+    border-bottom: 1px solid var(--ms-border);
+    white-space: nowrap;
+}
+.ms-table thead th {
+    position: sticky;
+    top: 0;
+    background: var(--ms-surface-2);
+    color: var(--ms-text-muted);
+    font-weight: 700;
+    font-size: var(--ms-fs-xs);
+    letter-spacing: 0.03em;
+}
+.ms-table tbody tr:last-child td { border-bottom: none; }
+.ms-table tbody tr:hover td { background: var(--ms-accent-soft); }
+.ms-table .ms-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---------- 標籤 ---------- */
+.ms-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ms-sp-1);
+    padding: 2px var(--ms-sp-2);
+    border-radius: var(--ms-r-pill);
+    font-size: var(--ms-fs-xs);
+    font-weight: 700;
+    background: var(--ms-accent-soft);
+    color: var(--ms-accent);
+}
+
+/* ---------- 浮動按鈕（GitHub、工具箱、復原等） ----------
+   手機：底部固定一列，頁面底部預留同高空間（body 加 .ms-has-dock），不蓋內容。
+   桌機：右下角直排。 */
+.ms-float {
+    position: fixed;
+    z-index: 1030;
+    display: flex;
+    gap: var(--ms-sp-2);
+}
+.ms-float a,
+.ms-float button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--ms-sp-2);
+    min-height: 40px;
+    padding: 0 var(--ms-sp-4);
+    border-radius: var(--ms-r-pill);
+    border: 1px solid var(--ms-border);
+    background: var(--ms-surface);
+    color: var(--ms-text);
+    font: 500 var(--ms-fs-sm) / 1 var(--ms-font);
+    text-decoration: none;
+    box-shadow: var(--ms-shadow-md);
+    cursor: pointer;
+}
+.ms-float .is-main { background: var(--ms-text); color: var(--ms-surface); border-color: var(--ms-text); }
+@media (max-width: 767.98px) {
+    .ms-has-dock { --ms-dock-h: 64px; }
+    .ms-float {
+        left: 0;
+        right: 0;
+        bottom: 0;
+        justify-content: center;
+        padding: var(--ms-sp-2) var(--ms-sp-3) calc(var(--ms-sp-2) + env(safe-area-inset-bottom));
+        background: color-mix(in srgb, var(--ms-surface) 88%, transparent);
+        backdrop-filter: blur(10px);
+        border-top: 1px solid var(--ms-border);
+    }
+    .ms-float a, .ms-float button { flex: 1 1 0; max-width: 200px; box-shadow: none; }
+}
+@media (min-width: 768px) {
+    .ms-float { right: var(--ms-sp-5); bottom: var(--ms-sp-5); flex-direction: column; align-items: flex-end; }
+}
+
+/* ---------- 頁尾 ---------- */
+.ms-footer {
+    margin-top: var(--ms-sp-6);
+    text-align: center;
+    font-size: var(--ms-fs-xs);
+    color: var(--ms-text-faint);
+}
+.ms-footer a { color: inherit; }
+
+/* 尊重「減少動態效果」設定 */
+@media (prefers-reduced-motion: reduce) {
+    .ms-page *, .ms-page *::before, .ms-page *::after { transition: none !important; animation: none !important; }
+}

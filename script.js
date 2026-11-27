@@ -175,8 +175,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 🟢 優化步驟 B：Firebase 初始化與狀態同步
     // module script 載入 window.firebaseAuth 的時間不固定，每 100ms 檢查一次，最多等 5 秒
-    function waitForFirebase(retries = 0) {
-        if (window.firebaseAuth) {
+    MSShared.waitFor(() => window.firebaseAuth, { interval: 100, timeout: 5000 }).then((ready) => {
+        if (ready) {
             authStatus = 'ready';
 
             // 監聽登入狀態 (這是最終的權威狀態)
@@ -202,12 +202,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
 
-        } else if (retries < 50) {
-            setTimeout(() => waitForFirebase(retries + 1), 100);
         } else {
             console.warn("Firebase SDK 載入超時");
             showAuthUnavailable();
         }
-    }
-    waitForFirebase();
+    });
 });

@@ -1,0 +1,145 @@
+// 五個工具共用的小工具（一般 script，掛在 window.MSShared；Node 下用 module.exports）。
+// 引用：<script src="/monster-strike-toolbox/shared/shared.js"></script>
+(function (root) {
+    'use strict';
+
+    // =====================================================
+    // Firestore 路徑（回傳陣列，用法：doc(db, ...PATHS.sharedEvents)）
+    // =====================================================
+    const DEFAULT_APP_ID = 'default-app-id';   // 各工具在沒有 __app_id 時的預設值
+
+    const PATHS = {
+        DEFAULT_APP_ID,
+        SHARED_COLLECTION: 'shared',
+        ADMINS_COLLECTION: 'admins',
+
+        // shared/events：活動清單（所有人可讀、管理員可寫）— gacha、gacha-data
+        sharedEvents: ['shared', 'events'],
+        // shared/roster：管理員對角色名冊的修改（爬蟲每天寫回 characters.json）— gacha-data
+        sharedRoster: ['shared', 'roster'],
+        // shared/characters：角色名稱修正（所有人可讀、管理員可寫）— gacha、fruit、gacha-data
+        sharedCharacters: ['shared', 'characters'],
+
+        // admins/{uid}：文件存在即為管理員 — gacha、gacha-data
+        admin: (uid) => ['admins', uid],
+
+        // artifacts/{appId}/users/{uid}/{collection}/{docId}：使用者個人資料的共同前綴
+        userDoc: (appId, uid, collection, docId) =>
+            ['artifacts', appId || DEFAULT_APP_ID, 'users', uid, collection, docId],
+
+        // data/gacha_records：抽卡紀錄 — gacha（讀寫）、fruit（匯入）、gacha-data（只讀）
+        gachaRecords: (appId, uid) => PATHS.userDoc(appId, uid, 'data', 'gacha_records'),
+
+        // fruit_data/fruit_assign[_{slot}]：果實分配存檔，slot 為 'default' 時沒有後綴 — fruit
+        fruitSave: (appId, uid, slot) =>
+            PATHS.userDoc(appId, uid, 'fruit_data', !slot || slot === 'default' ? 'fruit_assign' : `fruit_assign_${slot}`),
+        // fruit_data/fruit_slots：果實分配的存檔清單（各裝置共用）— fruit
+        fruitSlotList: (appId, uid) => PATHS.userDoc(appId, uid, 'fruit_data', 'fruit_slots'),
+
+        // bond_data/bond_tracker：羈絆追蹤 — bond
+        bondTracker: (appId, uid) => PATHS.userDoc(appId, uid, 'bond_data', 'bond_tracker'),
+    };
+
+    // =====================================================
+    // waitFor：輪詢直到 check() 為真或逾時
+    // 先立刻檢查一次（已就緒就不等）；check 丟錯視為還沒好。
+    // =====================================================
+    function waitFor(check, { interval = 100, timeout = 5000 } = {}) {
+        const safeCheck = () => { try { return !!check(); } catch (e) { return false; } };
+        return new Promise((resolve) => {
+            const deadline = Date.now() + timeout;
+            const tick = () => {
+                if (safeCheck()) return resolve(true);
+                if (Date.now() >= deadline) return resolve(false);
+                setTimeout(tick, interval);
+            };
+            tick();
+        });
+    }
+
+    // =====================================================
+    // 懸浮工具箱選單
+    // =====================================================
+    const TOOLS_URL = '/monster-strike-toolbox/tools.js';
+    const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+    function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+    }
+
+    // 只收有名稱、且網址為 https 的項目
+    function filterValidTools(tools) {
+        return (Array.isArray(tools) ? tools : []).filter((t) => t && typeof t.name === 'string' && t.name
+            && typeof t.url === 'string' && /^https:\/\//.test(t.url));
+    }
+
+    // 純函式：依工具清單產生連結 HTML（不含 .toolbox-home）。
+    // options.toolId       現行工具 id
+    // options.itemClass    連結 class，預設 'toolbox-item'（fruit 用 'toolbox-link'）
+    // options.activeAsDiv  現行工具是否畫成 <div>（fruit 為 true；其他為加 active 的 <a>）
+    // options.currentLabel 現行工具名稱後綴，預設 ' (現行)'；activeAsDiv 時預設不加（維持 fruit 現況）
+    // options.fallbackTool 清單裡沒有現行工具時補在最後的 { id, name, url, emoji }
+    // 回傳 { html, hasCurrent }：hasCurrent 表示 html 裡已含現行工具
+    function buildToolboxMenuHtml(tools, options = {}) {
+        const itemClass = options.itemClass || 'toolbox-item';
+        const activeAsDiv = !!options.activeAsDiv;
+        const currentLabel = options.currentLabel !== undefined
+            ? options.currentLabel : (activeAsDiv ? '' : ' (現行)');
+        const valid = filterValidTools(tools);
+        let hasCurrent = valid.some((t) => t.id === options.toolId);
+        if (valid.length && !hasCurrent && options.fallbackTool) {
+            valid.push(options.fallbackTool);
+            hasCurrent = true;
+        }
+
+        const html = valid.map((t) => {
+            const active = t.id === options.toolId;
+            const emoji = typeof t.emoji === 'string' && t.emoji ? t.emoji + ' ' : '';
+            const label = escapeHtml(emoji + t.name + (active ? currentLabel : ''));
+            if (active && activeAsDiv) return `<div class="${itemClass} active">${label}</div>`;
+            return `<a href="${escapeHtml(t.url)}" class="${itemClass}${active ? ' active' : ''}">${label}</a>`;
+        }).join('');
+        return { html, hasCurrent };
+    }
+
+    // 重建選單內容：保留 .toolbox-home；清單沒有現行工具又沒給 fallbackTool 時，
+    // 保留原本 HTML 裡的現行項目（.active）補在最後。回傳是否有重建。
+    function renderToolboxMenu(list, tools, options = {}) {
+        if (!list) return false;
+        const opts = Object.assign({}, options);
+        if (!opts.itemClass) opts.itemClass = list.classList.contains('toolbox-list') ? 'toolbox-link' : 'toolbox-item';
+        if (opts.activeAsDiv === undefined) opts.activeAsDiv = opts.itemClass === 'toolbox-link';
+        const { html, hasCurrent } = buildToolboxMenuHtml(tools, opts);
+        if (!html) return false;
+        const home = list.querySelector('.toolbox-home');
+        const keepActive = !hasCurrent ? list.querySelector('.active') : null;
+        list.innerHTML = (home ? home.outerHTML : '') + html + (keepActive ? keepActive.outerHTML : '');
+        return true;
+    }
+
+    // 動態載入工具箱的 tools.js（window.MS_TOOLS）後重建選單，不擋住頁面啟動。
+    // 讀不到或格式不對就保留 HTML 裡寫死的連結並 console.warn。
+    // options 另有：toolsUrl（預設 TOOLS_URL）、listSelector（預設兩種 class 都找）
+    function loadToolboxMenu(toolId, options = {}) {
+        const doc = root && root.document;
+        if (!doc) return;
+        const script = doc.createElement('script');
+        script.src = options.toolsUrl || TOOLS_URL;
+        script.async = true;
+        script.onload = () => {
+            const list = doc.querySelector(options.listSelector || '.toolbox-items-list, .toolbox-list');
+            if (!renderToolboxMenu(list, root.MS_TOOLS, Object.assign({}, options, { toolId }))) {
+                console.warn('[TOOLBOX] 工具清單格式不對或找不到選單，使用內建連結');
+            }
+        };
+        script.onerror = () => console.warn('[TOOLBOX] 讀不到工具箱的 tools.js，使用內建連結');
+        doc.head.appendChild(script);
+    }
+
+    const api = {
+        PATHS, waitFor, TOOLS_URL, escapeHtml,
+        filterValidTools, buildToolboxMenuHtml, renderToolboxMenu, loadToolboxMenu,
+    };
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+    if (root) root.MSShared = api;
+})(typeof window !== 'undefined' ? window : undefined);

@@ -1,0 +1,133 @@
+// 共用檔案測試：node --test tests/
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+    PATHS, waitFor, escapeHtml, filterValidTools, buildToolboxMenuHtml, renderToolboxMenu,
+} = require('../shared/shared.js');
+
+// ---- waitFor ----
+test('waitFor：一開始就成立，立刻回傳 true', async () => {
+    assert.equal(await waitFor(() => true, { interval: 10, timeout: 100 }), true);
+});
+
+test('waitFor：稍後成立，回傳 true', async () => {
+    const start = Date.now();
+    assert.equal(await waitFor(() => Date.now() - start > 50, { interval: 10, timeout: 1000 }), true);
+});
+
+test('waitFor：逾時回傳 false', async () => {
+    const start = Date.now();
+    assert.equal(await waitFor(() => false, { interval: 10, timeout: 60 }), false);
+    assert.ok(Date.now() - start >= 55);
+});
+
+test('waitFor：check 丟錯視為還沒好', async () => {
+    let n = 0;
+    const ok = await waitFor(() => { if (n++ < 2) throw new Error('尚未就緒'); return true; }, { interval: 5, timeout: 500 });
+    assert.equal(ok, true);
+});
+
+// ---- PATHS ----
+test('PATHS：共用文件路徑', () => {
+    assert.deepEqual(PATHS.sharedEvents, ['shared', 'events']);
+    assert.deepEqual(PATHS.sharedRoster, ['shared', 'roster']);
+    assert.deepEqual(PATHS.sharedCharacters, ['shared', 'characters']);
+    assert.deepEqual(PATHS.admin('u1'), ['admins', 'u1']);
+});
+
+test('PATHS：使用者資料路徑', () => {
+    assert.deepEqual(PATHS.gachaRecords('app', 'u1'), ['artifacts', 'app', 'users', 'u1', 'data', 'gacha_records']);
+    assert.deepEqual(PATHS.gachaRecords(undefined, 'u1')[1], 'default-app-id');
+    assert.deepEqual(PATHS.bondTracker('app', 'u1'), ['artifacts', 'app', 'users', 'u1', 'bond_data', 'bond_tracker']);
+    assert.deepEqual(PATHS.fruitSlotList('app', 'u1').slice(4), ['fruit_data', 'fruit_slots']);
+});
+
+test('PATHS：果實存檔 default 沒有後綴，其他槽位加後綴', () => {
+    assert.equal(PATHS.fruitSave('a', 'u', 'default').pop(), 'fruit_assign');
+    assert.equal(PATHS.fruitSave('a', 'u').pop(), 'fruit_assign');
+    assert.equal(PATHS.fruitSave('a', 'u', 'slot2').pop(), 'fruit_assign_slot2');
+});
+
+// ---- 選單 ----
+const TOOLS = [
+    { id: 'fruit', name: '果實<分配>', url: 'https://x.test/fruit/', emoji: '🍏' },
+    { id: 'gacha', name: '抽卡統計', url: 'https://x.test/gacha/', emoji: '📊' },
+    { id: 'bad1', name: '', url: 'https://x.test/a/' },
+    { id: 'bad2', name: '非 https', url: 'http://x.test/b/' },
+    null,
+];
+
+test('escapeHtml 跳脫特殊字元', () => {
+    assert.equal(escapeHtml('<a href="x">&\'</a>'), '&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;');
+});
+
+test('filterValidTools 濾掉無名稱、非 https、null', () => {
+    assert.deepEqual(filterValidTools(TOOLS).map((t) => t.id), ['fruit', 'gacha']);
+    assert.deepEqual(filterValidTools(undefined), []);
+});
+
+test('選單：現行工具加 active 與「(現行)」，名稱會跳脫', () => {
+    const { html, hasCurrent } = buildToolboxMenuHtml(TOOLS, { toolId: 'gacha' });
+    assert.equal(hasCurrent, true);
+    assert.match(html, /<a href="https:\/\/x\.test\/fruit\/" class="toolbox-item">🍏 果實&lt;分配&gt;<\/a>/);
+    assert.match(html, /<a href="https:\/\/x\.test\/gacha\/" class="toolbox-item active">📊 抽卡統計 \(現行\)<\/a>/);
+});
+
+test('選單：activeAsDiv 時現行工具畫成 div（fruit 樣式）', () => {
+    const { html } = buildToolboxMenuHtml(TOOLS, { toolId: 'fruit', itemClass: 'toolbox-link', activeAsDiv: true });
+    assert.match(html, /<div class="toolbox-link active">🍏 果實&lt;分配&gt;<\/div>/);
+    assert.match(html, /<a href="https:\/\/x\.test\/gacha\/" class="toolbox-link">/);
+});
+
+test('選單：清單沒有現行工具時補 fallbackTool；沒給則 hasCurrent 為 false', () => {
+    const fb = { id: 'bond', name: '羈絆', url: 'https://x.test/bond/', emoji: '🔗' };
+    const withFb = buildToolboxMenuHtml(TOOLS, { toolId: 'bond', fallbackTool: fb });
+    assert.match(withFb.html, /class="toolbox-item active">🔗 羈絆 \(現行\)<\/a>$/);
+    assert.equal(buildToolboxMenuHtml(TOOLS, { toolId: 'bond' }).hasCurrent, false);
+});
+
+test('選單：清單全部無效時回傳空字串', () => {
+    assert.equal(buildToolboxMenuHtml([{ id: 'x', name: 'a', url: 'ftp://a' }], { toolId: 'x' }).html, '');
+});
+
+// 簡易 DOM stub：只支援 renderToolboxMenu 用到的 classList / querySelector / innerHTML
+function makeList(className, homeHtml, activeHtml) {
+    return {
+        classList: { contains: (c) => className.split(' ').includes(c) },
+        innerHTML: homeHtml + (activeHtml || ''),
+        querySelector(sel) {
+            if (sel === '.toolbox-home') return homeHtml ? { outerHTML: homeHtml } : null;
+            if (sel === '.active') return activeHtml ? { outerHTML: activeHtml } : null;
+            return null;
+        },
+    };
+}
+
+test('renderToolboxMenu：保留 .toolbox-home，其餘重建', () => {
+    const home = '<a class="toolbox-home" href="/">首頁</a>';
+    const list = makeList('toolbox-items-list', home, '');
+    assert.equal(renderToolboxMenu(list, TOOLS, { toolId: 'gacha' }), true);
+    assert.ok(list.innerHTML.startsWith(home));
+    assert.match(list.innerHTML, /抽卡統計 \(現行\)/);
+});
+
+test('renderToolboxMenu：.toolbox-list 自動套用 fruit 樣式', () => {
+    const list = makeList('toolbox-list', '', '');
+    renderToolboxMenu(list, TOOLS, { toolId: 'fruit' });
+    assert.match(list.innerHTML, /<div class="toolbox-link active">/);
+});
+
+test('renderToolboxMenu：清單沒有現行工具時保留原本 HTML 裡的 active 項目（bond 行為）', () => {
+    const active = '<a class="toolbox-item active" href="/bond/">羈絆</a>';
+    const list = makeList('toolbox-items-list', '', active);
+    renderToolboxMenu(list, TOOLS, { toolId: 'bond' });
+    assert.ok(list.innerHTML.endsWith(active));
+});
+
+test('renderToolboxMenu：清單無效時不動原本 HTML', () => {
+    const list = makeList('toolbox-items-list', '', '<a class="active">原本</a>');
+    const before = list.innerHTML;
+    assert.equal(renderToolboxMenu(list, [], { toolId: 'x' }), false);
+    assert.equal(list.innerHTML, before);
+    assert.equal(renderToolboxMenu(null, TOOLS, { toolId: 'x' }), false);
+});

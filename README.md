@@ -73,6 +73,32 @@ python -m http.server 8000     # 然後開啟 http://localhost:8000
 
 ---
 
+## 🔗 共用檔案（shared/）
+
+五個工具共用的前端檔案，所有工具同網域，一律用根相對路徑引用（本機預覽以 `Monster-Strike` 資料夾為根）。
+
+```html
+<script src="/monster-strike-toolbox/shared/shared.js"></script>   <!-- window.MSShared -->
+<script type="module">
+  import { app, auth } from '/monster-strike-toolbox/shared/firebase.js';
+</script>
+```
+
+| 檔案 | 內容 |
+|------|------|
+| `shared/firebase.js` | ES module。唯一一份 Firebase 設定，SDK 11.6.1；匯出 `app`、`auth`、`firebaseConfig`。不含 Firestore，各工具自己 `getFirestore(app)`。 |
+| `shared/shared.js` | 一般 script，掛 `window.MSShared`（Node 下為 `module.exports`）。 |
+
+`MSShared` API：
+- `PATHS`：Firestore 路徑，回傳陣列，用法 `doc(db, ...PATHS.sharedEvents)`。常數：`sharedEvents`、`sharedRoster`、`sharedCharacters`；函式：`admin(uid)`、`userDoc(appId, uid, collection, docId)`、`gachaRecords(appId, uid)`、`fruitSave(appId, uid, slot)`、`fruitSlotList(appId, uid)`、`bondTracker(appId, uid)`。
+- `waitFor(check, { interval = 100, timeout = 5000 })`：輪詢到 `check()` 為真回傳 `true`，逾時回傳 `false`。
+- `loadToolboxMenu(toolId, options)`：載入 `/monster-strike-toolbox/tools.js` 後重建 `.toolbox-items-list`（或 `.toolbox-list`）的連結，保留 `.toolbox-home`，現行工具加 `active` 與「(現行)」；讀不到就保留 HTML 內的連結。`options`：`fallbackTool`、`toolsUrl`、`listSelector`、`itemClass`、`activeAsDiv`、`currentLabel`。
+- `buildToolboxMenuHtml(tools, options)`、`renderToolboxMenu(list, tools, options)`、`filterValidTools`、`escapeHtml`：選單重建的底層函式。
+
+測試：`node --test tests/`。
+
+---
+
 ## 📂 檔案結構
 
 ```
@@ -81,6 +107,8 @@ python -m http.server 8000     # 然後開啟 http://localhost:8000
 ├── style.css       # 樣式（CSS 變數、動畫、RWD、登入元件）
 ├── tools.js        # 工具清單（卡片的名稱、說明、網址、圖示與主題色）
 ├── script.js       # 互動腳本（產生卡片、3D 傾斜效果、登入狀態管理）
+├── shared/         # 五個工具共用：firebase.js、shared.js
+├── tests/          # node --test 測試
 ├── CHANGELOG.md    # 更新日誌
 └── README.md       # 專案說明
 ```

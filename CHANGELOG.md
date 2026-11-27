@@ -3,6 +3,15 @@
 本專案所有重大變更都會記錄於此文件。
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [1.4.0] - 2026-11-28
+
+### 新增 (Added)
+- **共用檔案 `shared/`**：`shared/firebase.js`（唯一一份 Firebase 設定與初始化，SDK 11.6.1，匯出 `app`、`auth`、`firebaseConfig`）與 `shared/shared.js`（`window.MSShared`：Firestore 路徑常數 `PATHS`、`waitFor`、懸浮工具箱選單 `loadToolboxMenu`）。其他工具之後可改為引用，不必各貼一份。
+- `tests/shared.test.js`：`node --test tests/` 涵蓋 `waitFor`、`PATHS`、選單重建。
+
+### 變更 (Changed)
+- 首頁的 Firebase 改由 `shared/firebase.js` 載入；等待 Firebase 就緒改用 `MSShared.waitFor`（行為不變，仍最多等 5 秒）。
+
 ## [1.3.1] - 2026-11-27
 
 ### 變更 (Changed)

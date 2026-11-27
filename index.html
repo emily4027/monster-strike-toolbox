@@ -77,23 +77,10 @@
 
     <!-- 🎯 引入 Firebase SDK -->
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        
-        // ⚠️⚠️⚠️ 您的真實 Firebase 配置 ⚠️⚠️⚠️
-        const firebaseConfig = {
-            apiKey: "AIzaSyAjpfcNC4ZniqIxYzgYwp5Cs_8gbbmflVY",
-            authDomain: "ms-toolbox-web.firebaseapp.com",
-            projectId: "ms-toolbox-web",
-            storageBucket: "ms-toolbox-web.firebasestorage.app",
-            messagingSenderId: "777818785736",
-            appId: "1:777818785736:web:880b878f4a510132dfe2fd",
-            measurementId: "G-7KV0FSL1RG"
-        };
+        // Firebase 初始化集中在 shared/firebase.js；這裡只把 auth 與登入函式掛到 window 給 script.js 用
+        import { auth } from './shared/firebase.js';
+        import { GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 
-        const app = initializeApp(firebaseConfig);
-        const auth = getAuth(app);
-        
         window.firebaseAuth = auth;
         window.GoogleAuthProvider = GoogleAuthProvider;
         window.signInWithPopup = signInWithPopup;
@@ -102,6 +89,7 @@
     </script>
 
     <!-- 引入 JavaScript -->
+    <script src="shared/shared.js"></script>
     <script src="tools.js"></script>
     <script src="script.js"></script>
 </body>

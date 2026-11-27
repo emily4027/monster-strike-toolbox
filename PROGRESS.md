@@ -47,7 +47,7 @@
 - ~~空資料夾 `.worktrees\toolbox-style-gpt`~~（2026-11-28 已刪；`.worktrees\` 其餘為優化時的截圖、對照頁、補丁，非 git 追蹤，留或刪待決）。
 - 角色頁「編輯模式」按鈕在 #user-info 裡，未登入時 ?previewAdmin 看不到（舊問題，gacha-data Session 回報）；名稱修正面板與管理員存檔這次未實測。
 - ~~要不要每次發版打 tag~~（2026-11-28 使用者決定：只打上線的 toolbox、gacha、fruit-assign，見下方發版規則）。
-- 各工具改用 shared.js 後未實際登入測試（2026-11-28 進行中）。
+- ~~各工具改用 shared.js 後未實際登入測試~~（2026-11-28 線上實測讀取正常，見完成紀錄）；寫入（存檔、匯入、管理員存檔）仍未實測，等下次實際使用時留意。
 
 ## 發版規則（2026-11-28 使用者核准）
 - 上線工具（toolbox、gacha、fruit-assign）每次版本號 push 時，同步打附註 tag `v<版本>` 並推上去，免再問；CHANGELOG 標題同時寫上發布日期（不留「未發布」）。
@@ -57,6 +57,7 @@
 ## 完成紀錄（最近 10 筆，舊的移到 docs/HISTORY.md）
 | 日期 | 內容 | 支柱 |
 |---|---|---|
+| 2026-11-28 | 線上登入實測（只讀不寫）：工具箱顯示登入名；gacha 雲端就緒、397 筆；fruit-assign 4 存檔、69 角色；bond 雲端就緒、隊友名單；gacha-data 163 場活動、管理員身分；角色頁登入後「編輯模式」可見；各頁除 Google 登入彈窗的 COOP 警告外無錯誤 | 支柱 1、3 |
 | 2026-11-28 | 補 tag：toolbox v1.4.0（79ec01f）、gacha v1.9.5（20b5a05）、fruit-assign v1.10.4（b8b6b37，順手把 CHANGELOG 1.10.2～1.10.4 的「未發布」補上日期）；刪空資料夾 `.worktrees\toolbox-style-gpt` | 支柱 1 |
 | 2026-11-28 | #7＋#10 共用 shared.js（漸進版）：toolbox 1.4.0（79ec01f）新增 shared/firebase.js、shared/shared.js；bond（329f3f9）、gacha 1.9.5（20b5a05）、fruit-assign 1.10.4（43f3ad2）、gacha-data（9356174）改用，刪各自的 Firebase 設定、選單、等待輪詢；路徑對照新舊相同；各工具本機實測選單、全域、登入按鈕、無錯誤；未實際登入 | 支柱 3 |
 | 2026-11-28 | #8 名稱解析規則統一：gacha-data pools.js 新增共用函式（62dc133，118 測試）；gacha 1.9.4（0cb58a4）、fruit-assign 1.10.3（cacd2ed，對照舊實作 22 例）改用並刪副本；fruit 的 baseNameOf／stripTag 屬自身註記功能保留；瀏覽器實測兩工具載入 pools.js、修正結果正確、無錯誤；fruit 未登入實際匯入 | 支柱 1、3 |
@@ -66,4 +67,3 @@
 | 2026-11-27 | 銜接層搬進 theme.css：toolbox 1.3.1（fd9ee57）、gacha 1.9.1（3bb127e）、fruit-assign 1.10.1（bee4852）、bond（5763379）；各工具刪重複段、深色模式補漏；淺色逐像素比對相同 | 支柱 3 |
 | 2026-11-27 | gacha-data 套用共用風格（35ab9e1）＋修深色模式寫死白底（c5a7a8e）；115 測試全過、管理員表單未實際存檔 | 支柱 3 |
 | 2026-11-27 | 共用風格套用：toolbox 1.3.0（fe1a845）、gacha 1.9.0（a0da234、ff56891）、fruit-assign 1.10.0（422aac0、e49b27e）、bond（b2be23c）；各自本機實測＋深淺色截圖 | 支柱 3 |
-| 2026-11-27 | 使用者選定 Claude 版共用風格、核准共用 theme.css；刪除未選上的 `style-gpt`（106d0e3） | 支柱 3 |

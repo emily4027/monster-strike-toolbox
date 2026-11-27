@@ -27,10 +27,13 @@
 | gacha-data 轉蛋資料庫 1.0.0 | 上線（首頁掛在抽卡統計底下） | 無 | 官網公告（爬蟲每日 GitHub Actions） | 程式與 json：`git revert` 後 push；爬蟲壞掉先停用 workflow；Firestore 共用資料：爬蟲每日備份到 `backup/firestore/`，先用 Actions「備份比較（只讀）」確認，再在本機用 `scraper/restore.js --yes` 還原 | 2026-11-28 |
 | bond 羈絆場次 1.0.0 | 上線 | 無 | toolbox 登入 | `git revert` 後 push；使用者資料用 JSON 下載／載入還原（登出、載入備份前會自動下載備份） | 2026-11-28 |
 
-## 分工與成本門檻（2026-11-27 使用者確認）
-- 常駐 Session：只開 **gacha-data**（爬蟲、Firestore 共用資料、管理員流程），對話名「Monster Strike｜元件：gacha-data」（Opus，2026-11-27 開）。
+## 分工與成本門檻（2026-11-27 使用者確認，2026-11-28 改：主對話只指派）
+- 主對話：只負責指派、核對回報、進度板、跨工具判斷與共用介面把關；不直接改各工具程式。
+- 常駐 Session：
+  - **gacha-data**（爬蟲、Firestore 共用資料、管理員流程），對話名「Monster Strike｜元件：gacha-data」（Opus，2026-11-27 開）。
+  - **工具**（toolbox、gacha、fruit-assign、bond 的問題、修正與新功能），對話名「Monster Strike｜元件：工具」（Opus，2026-11-28 開）。
+- 兩個 Session 都自己 push：測試通過（沒有自動測試就實際跑過）即 push，照發版規則打 tag，免問主對話；改共用介面（theme.css、shared/、tools.js、名冊格式、Firestore 路徑或規則）要先經主對話。完成後回報主對話（commit、tag、測試數、未驗證項目），進度板由主對話更新。
 - ~~常駐 Session：代碼與畫面優化~~ 2026-11-27 收案（使用者核准），剩餘項目見待決事項；原範圍：5 個工具的代碼優化先出報告、使用者選了才改；畫面先定共用風格（Claude、Codex 各出一版，在 toolbox 首頁示範給使用者選），選定後放 toolbox 共用 CSS 再逐一套用。gacha-data 的改動回報主對話轉交；共用 CSS 等共用介面先回報主對話。
-- 其餘 4 個（toolbox、gacha、fruit-assign、bond）的一般問題與功能由主對話處理；某個工具出現連續多天的工作再開元件 Session。
 - 研究、代碼審查、獨立驗收、回饋整理：臨時子代理，不常駐。
 - 成本門檻（用量制）：每週額度剩不到三成就停下來問；單次任務要開 3 個以上子代理／Codex 任務先問。
 
@@ -38,8 +41,8 @@
 | 情況 | 找誰 |
 |---|---|
 | 轉蛋資料庫、爬蟲、卡池／活動清單、角色名冊、Firestore 共用資料 | gacha-data Session |
-| 畫面風格、代碼優化（5 個工具） | 主對話（優化 Session 已收案；改 theme.css 照介面約定） |
-| toolbox、gacha、fruit-assign、bond 的問題或新功能 | 主對話 |
+| 畫面風格、代碼優化 | 該工具所屬 Session；改 theme.css 等共用介面先經主對話 |
+| toolbox、gacha、fruit-assign、bond 的問題或新功能 | 工具 Session |
 | 跨工具、改共用介面（登入、名冊格式、tools.js）、要開新 Session、改分工或規則 | 主對話 |
 | 分不清歸誰 | 主對話（它判斷後轉交） |
 | 對話太長要換班 | 原對話給開場提示詞；新對話開工先讀本檔 |

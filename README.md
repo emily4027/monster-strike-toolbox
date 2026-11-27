@@ -1,5 +1,7 @@
 # 🧰 怪物彈珠工具箱 (Monster Strike Toolbox)
 
+> 終極目標與方向：見 [VISION.md](VISION.md)（適用整組工具）。
+
 🔗 **線上使用**：https://emily4027.github.io/monster-strike-toolbox/
 
 《怪物彈珠》輔助工具的整合入口頁。把各個獨立的小工具集中在同一個首頁，並提供統一的 Google 登入，讓需要雲端儲存的工具共用登入狀態。

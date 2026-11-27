@@ -24,7 +24,7 @@
 | toolbox 工具箱 1.5.0 | 上線 | 無 | Firebase | `git revert` 壞掉的 commit 後 push，GitHub Pages 自動重新部署；對照用 tag `v<版本>` | 2026-11-28 |
 | gacha 抽蛋統計 1.9.6 | 上線 | 無 | toolbox 登入、gacha-data 名冊／活動 | 同上；使用者資料用「下載／載入備份」JSON 還原 | 2026-11-28 |
 | fruit-assign 果實分配 1.10.5 | 上線 | 無 | toolbox 登入與 tools.js、gacha-data 名稱修正 | 同上；存檔衝突自動下載 JSON 備份，可「載入備份」還原 | 2026-11-28 |
-| gacha-data 轉蛋資料庫 1.2.0 | 上線（首頁掛在抽卡統計底下） | 無 | 官網公告（爬蟲每日 GitHub Actions） | 程式與 json：`git revert` 後 push；爬蟲壞掉先停用 workflow；Firestore 共用資料：爬蟲每日備份到 `backup/firestore/`，先用 Actions「備份比較（只讀）」確認，再在本機用 `scraper/restore.js --yes` 還原 | 2026-11-28 |
+| gacha-data 轉蛋資料庫 1.3.0 | 上線（首頁掛在抽卡統計底下） | 無 | 官網公告（爬蟲每日 GitHub Actions） | 程式與 json：`git revert` 後 push；爬蟲壞掉先停用 workflow；Firestore 共用資料：爬蟲每日備份到 `backup/firestore/`，先用 Actions「備份比較（只讀）」確認，再在本機用 `scraper/restore.js --yes` 還原 | 2026-11-28 |
 | bond 羈絆場次 1.0.1 | 上線 | 無 | toolbox 登入 | `git revert` 後 push；使用者資料用 JSON 下載／載入還原（登出、載入備份前會自動下載備份） | 2026-11-28 |
 
 ## 分工與成本門檻（2026-11-27 使用者確認，2026-11-28 改：主對話只指派）
@@ -54,7 +54,7 @@
 - ~~空資料夾 `.worktrees\toolbox-style-gpt`~~（2026-11-28 已刪；`.worktrees\` 其餘為優化時的截圖、對照頁、補丁，非 git 追蹤，留或刪待決）。
 - 角色頁「編輯模式」按鈕在 #user-info 裡，未登入時 ?previewAdmin 看不到（舊問題，gacha-data Session 回報）；名稱修正面板與管理員存檔這次未實測。
 - ~~要不要每次發版打 tag~~（2026-11-28 使用者決定：只打上線的 toolbox、gacha、fruit-assign，見下方發版規則）。
-- gacha-data 1.2.0 後續（gacha-data Session）：2023-09 以前的 ★6 合作角色這次一併移出名冊，使用者同意之後把回補往前推補回來；編輯模式「是常駐」存檔與隔天寫回 elements.json 未實測。
+- gacha-data 1.3.0 後續（gacha-data Session）：舊合作回補 PR #6（https://github.com/emily4027/monster-strike-gacha-data/pull/6，+79 -13，14 個舊合作卡池、名冊新增 15 隻 ★6 合作）等使用者確認後 Merge；編輯模式「是常駐」存檔與隔天寫回 elements.json 未實測。
 - ~~各工具改用 shared.js 後未實際登入測試~~（2026-11-28 線上實測讀取正常，見完成紀錄）；寫入（存檔、匯入、管理員存檔）仍未實測，等下次實際使用時留意。
 - 可上線後再補（2026-11-28 上線前審查）：bond 雲端連線失敗不自動重試、同瀏覽器多分頁互相覆蓋、載入雲端時衝突筆數沒顯示（2026-11-28 bond 1.0.1 完成）。~~gacha-data 爬蟲 push 衝突、卡池孤兒編號~~（2026-11-28 1.0.1 完成）。
 
@@ -66,6 +66,7 @@
 ## 完成紀錄（最近 10 筆，舊的移到 docs/HISTORY.md）
 | 日期 | 內容 | 支柱 |
 |---|---|---|
+| 2026-11-28 | gacha-data 1.3.0（使用者直接在 gacha-data Session 提出；2730525，tag v1.3.0，134 測試）：活動清單（2023-08-26 起）之前的合作公告直接建合作卡池、只收 ★6；合作祭典的合作卡池改用作品名稱；線上回補從 2022-10-01 跑完（run 46059972858），開 PR #6 待使用者 Merge | 支柱 1 |
 | 2026-11-28 | gacha-data 1.2.0（使用者直接在 gacha-data Session 提出；3df8be1，tag v1.2.0，131 測試）：名冊只放 ★6 合作（非禮包）、限定、期間限定；435 隻移到 elements.json（441 名稱），characters.json 加 lastId、拿掉 kind regular；爬蟲名冊外角色只寫屬性；編輯模式加「是常駐」（shared/roster 多 regulars 欄位，規則不用改）。pools.json 格式不變，其他工具只用 shared/roster 路徑常數、不受影響（主對話已查）；workflow 實跑成功 | 支柱 1、3 |
 | 2026-11-28 | gacha-data 1.1.0（使用者直接在 gacha-data Session 提出；6c6fd6a，tag v1.1.0，129 測試）：新系列轉蛋只收限定角色（α／期間限定段落／名冊標限定），常駐不收並在 PR 標出；拿掉「銀河冒險 II」卡池，鄭和、伊能忠敬、瓦斯科・達伽馬標常駐，抽卡統計不再出現這 3 隻按鈕；既有 28 期季節卡池 84 隻不變 | 支柱 1 |
 | 2026-11-28 | bond 1.0.1（bond Session，564dd5d，tag v1.0.1，40 測試）：雲端載入失敗於網路恢復時自動重試（也補存之前失敗的修改）、多分頁改資料時停止寫入並提示重新整理、載入合併顯示衝突筆數；本機兩分頁實測多分頁偵測、無錯誤；登入後真斷網重連、衝突提示畫面未實測 | 支柱 1 |
@@ -75,4 +76,3 @@
 | 2026-11-28 | 線上登入實測（只讀不寫）：工具箱顯示登入名；gacha 雲端就緒、397 筆；fruit-assign 4 存檔、69 角色；bond 雲端就緒、隊友名單；gacha-data 163 場活動、管理員身分；角色頁登入後「編輯模式」可見；各頁除 Google 登入彈窗的 COOP 警告外無錯誤 | 支柱 1、3 |
 | 2026-11-28 | 補 tag：toolbox v1.4.0（79ec01f）、gacha v1.9.5（20b5a05）、fruit-assign v1.10.4（b8b6b37，順手把 CHANGELOG 1.10.2～1.10.4 的「未發布」補上日期）；刪空資料夾 `.worktrees\toolbox-style-gpt` | 支柱 1 |
 | 2026-11-28 | #7＋#10 共用 shared.js（漸進版）：toolbox 1.4.0（79ec01f）新增 shared/firebase.js、shared/shared.js；bond（329f3f9）、gacha 1.9.5（20b5a05）、fruit-assign 1.10.4（43f3ad2）、gacha-data（9356174）改用，刪各自的 Firebase 設定、選單、等待輪詢；路徑對照新舊相同；各工具本機實測選單、全域、登入按鈕、無錯誤；未實際登入 | 支柱 3 |
-| 2026-11-28 | #8 名稱解析規則統一：gacha-data pools.js 新增共用函式（62dc133，118 測試）；gacha 1.9.4（0cb58a4）、fruit-assign 1.10.3（cacd2ed，對照舊實作 22 例）改用並刪副本；fruit 的 baseNameOf／stripTag 屬自身註記功能保留；瀏覽器實測兩工具載入 pools.js、修正結果正確、無錯誤；fruit 未登入實際匯入 | 支柱 1、3 |

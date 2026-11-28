@@ -16,7 +16,7 @@
 | gacha 抽蛋統計 1.10.0 | 無（有事才開） | 上線 | 無 | toolbox 登入、gacha-data | 同上；JSON 備份還原 | 2026-11-28 |
 | fruit-assign 果實分配 1.11.0 | 無（有事才開） | 上線 | 無 | toolbox 登入、tools.js、gacha-data | 同上；衝突自動下載備份 | 2026-11-28 |
 | gacha-data 轉蛋資料庫 1.5.0 | local_7638d3a5-2aa7-4e30-baff-ec6f1eaa113a | 上線（掛在抽卡統計下） | 無 | 官網公告（每日爬蟲） | 見 ROLLBACK（含 Firestore 還原） | 2026-11-28 |
-| bond 羈絆場次 1.1.0 | local_1d17a47e-32e1-410f-9e38-eb244371ece5 | 上線 | 無 | toolbox 登入 | `git revert`；JSON 下載／載入 | 2026-11-28 |
+| bond 羈絆場次 1.1.0 | 無（有事才開） | 上線 | 無 | toolbox 登入 | `git revert`；JSON 下載／載入 | 2026-11-28 |
 
 ## 分工與成本門檻（2026-11-27 確認，2026-11-28 改：主對話只指派）
 - 主對話：指派、核對回報、進度板、跨工具判斷與共用介面把關；不直接改各工具程式。
@@ -43,7 +43,7 @@
 - gacha-data「是常駐」存檔與隔天寫回 elements.json 未實測。
 
 ## 發版規則（2026-11-28 使用者核准）
-- 版本號怎麼跳照 `~/.claude/templates/TEAM.md`「版本號」段（修 bug 跳小、加功能跳中、不相容跳大）；以下規則疊在上面。
+- 版本號怎麼跳照 `~/.claude/templates/TEAM.md`「版本號」段；以下規則疊在上面。
 - 5 個工具都已上線：版本號 push 時同步打附註 tag `v<版本>` 並推上去，免再問；CHANGELOG 標題寫發布日期。
 - 新工具未連進工具箱前是測試版、不打 tag；連進工具箱定 1.0.0 時開始打。
 - 回滾：`git revert <壞掉的 commit>` 後 push；對照上一版用 `git diff v<上一版> HEAD`。

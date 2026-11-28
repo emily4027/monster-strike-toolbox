@@ -10,6 +10,7 @@
 | 活動清單 Firestore `shared/events`（備援 `monster-strike-gacha/events.json`） | gacha-data（爬蟲＋管理員） | gacha、gacha-data 行事曆 | 爬蟲只新增不重複 |
 | 本機存檔命名 `ms.<工具>.<項目>`（2026-11-27 使用者核准） | 各工具 `store` 自動加前綴 | 全部 | 多工具共用的用 `ms.shared.<項目>`；搬移只複製、舊 key 保留；`gachaRecords` 暫維持原名，第 4 件 shared.js 時改 `ms.shared.gachaRecords`；bond、gacha-data 尚未改 |
 | 共用 Firebase 與工具函式 `/monster-strike-toolbox/shared/firebase.js`（唯一一份設定）、`shared/shared.js`（`MSShared.loadToolboxMenu`／`waitFor`／`PATHS` Firestore 路徑）（2026-11-28 使用者核准漸進版） | toolbox | 全部 | 一律根相對路徑；改 API 要先經主對話、5 個工具都實測才 push；各工具保留「shared.js 沒載入」的備援（含路徑字串） |
+| 懸浮工具箱與外觀切換（toolbox 1.6.0／1.7.0，2026-11-28） | toolbox `shared/shared.js`、`theme.css` | 全部 | `MSShared.initToolboxFloat()` 載入自動執行（點按鈕開關、點外面／Esc 關、aria-expanded）；按鈕順序由 theme.css 的 CSS order 決定（工具箱最靠角、再 GitHub、再工具自己的），與 HTML 順序無關；外觀函式 getThemePref／setThemePref／applyTheme／buildThemeSwitchHtml／initThemeSwitch；設定存 localStorage `ms.shared.theme`（純字串 light／dark，選系統就刪 key，不經 store 的 JSON 包裝）；各工具 `<head>` 在 theme.css 前有一行內聯碼先套用、避免閃；各工具 HTML 保留開關備援 |
 | 管理員名單 Firestore `admins/{uid}` | 共用 | gacha、gacha-data | 存在即為管理員 |
 | Firestore 安全規則 `firestore.rules`（toolbox，2026-11-28 從主控台抄下） | Firebase 主控台（正本） | 全部 | 使用者只讀寫自己的 uid、`shared/*` 只有管理員可寫、`admins/*` 前端不能寫；改規則時主控台與 repo 副本同步 |
 | 附屬工具 `tools.js` 的 `parent` 欄位（toolbox 1.5.0） | toolbox | 首頁卡片、5 個工具懸浮選單 | 有 parent 的掛在主工具卡片下緣、選單縮排（`toolbox-sub`）；各工具 HTML 內建備援連結要同步補 |

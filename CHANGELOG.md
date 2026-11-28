@@ -3,6 +3,15 @@
 本專案所有重大變更都會記錄於此文件。
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [1.6.0] - 2026-11-28
+
+### 新增 (Added)
+- `shared/shared.js` 新增 `MSShared.initToolboxFloat()`，載入時自動執行：懸浮工具箱點按鈕開／關，點選單外的地方或按 Esc 關閉，按鈕帶 `aria-expanded`／`aria-controls`。綁過的外框標 `data-toolbox-bound`，各工具 HTML 的備援不會重綁。兩種結構（`.toolbox-menu-wrapper`、fruit 的 `.toolbox-container`）都支援。
+
+### 變更 (Changed)
+- `theme.css`：工具箱按鈕開著時變強調色、箭頭 ▴ 換成 ✕；拿掉「滑鼠移上去／取得焦點就展開」，改成只看 `.is-open`。
+- `theme.css`：懸浮按鈕順序統一，不看 HTML 順序——工具箱最靠角落，其次 GitHub，各工具自己的按鈕（復原／重做）在最外側；桌機由下往上、手機由右往左。
+
 ## [1.5.0] - 2026-11-28
 
 ### 新增 (Added)

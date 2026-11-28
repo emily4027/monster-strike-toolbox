@@ -1,6 +1,7 @@
 // 共用檔案測試：node --test tests/
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const MSShared = require('../shared/shared.js');
 const {
     PATHS, waitFor, escapeHtml, filterValidTools, buildToolboxMenuHtml, renderToolboxMenu,
 } = require('../shared/shared.js');
@@ -166,4 +167,70 @@ test('renderToolboxMenu：清單無效時不動原本 HTML', () => {
     assert.equal(renderToolboxMenu(list, [], { toolId: 'x' }), false);
     assert.equal(list.innerHTML, before);
     assert.equal(renderToolboxMenu(null, TOOLS, { toolId: 'x' }), false);
+});
+
+// ---- initToolboxFloat：懸浮工具箱開關 ----
+function makeEl() {
+    const attrs = {};
+    const classes = new Set();
+    const listeners = {};
+    return {
+        id: '', children: [],
+        classList: {
+            contains: (c) => classes.has(c),
+            toggle: (c, force) => { const on = force === undefined ? !classes.has(c) : force; on ? classes.add(c) : classes.delete(c); return on; },
+        },
+        setAttribute: (k, v) => { attrs[k] = String(v); },
+        getAttribute: (k) => (k in attrs ? attrs[k] : null),
+        addEventListener: (t, fn) => { (listeners[t] = listeners[t] || []).push(fn); },
+        fire(t, e = {}) { (listeners[t] || []).forEach((fn) => fn(e)); },
+        focus() { this.focused = true; },
+    };
+}
+function makeFloatDoc() {
+    const wrap = makeEl(), btn = makeEl(), list = makeEl(), link = makeEl(), outside = makeEl();
+    wrap.contains = (n) => n === wrap || n === btn || n === list || n === link;
+    wrap.querySelector = (sel) => (sel.includes('toolbox-main-btn') ? btn : sel.includes('toolbox-items-list') ? list : null);
+    const doc = makeEl();
+    doc.querySelector = (sel) => (sel.includes('toolbox-menu-wrapper') ? wrap : null);
+    return { doc, wrap, btn, list, link, outside };
+}
+
+test('initToolboxFloat：點按鈕開／關，aria-expanded 跟著變', () => {
+    const { doc, wrap, btn, list } = makeFloatDoc();
+    assert.equal(MSShared.initToolboxFloat(doc), true);
+    assert.equal(btn.getAttribute('aria-expanded'), 'false');
+    assert.equal(btn.getAttribute('aria-controls'), list.id);
+    btn.fire('click');
+    assert.equal(wrap.classList.contains('is-open'), true);
+    assert.equal(btn.getAttribute('aria-expanded'), 'true');
+    btn.fire('click');
+    assert.equal(wrap.classList.contains('is-open'), false);
+    assert.equal(btn.getAttribute('aria-expanded'), 'false');
+});
+
+test('initToolboxFloat：點選單外關閉，點選單裡的連結不關', () => {
+    const { doc, wrap, btn, link, outside } = makeFloatDoc();
+    MSShared.initToolboxFloat(doc);
+    btn.fire('click');
+    doc.fire('pointerdown', { target: link });
+    assert.equal(wrap.classList.contains('is-open'), true);
+    doc.fire('pointerdown', { target: outside });
+    assert.equal(wrap.classList.contains('is-open'), false);
+});
+
+test('initToolboxFloat：Esc 關閉並把焦點還給按鈕', () => {
+    const { doc, wrap, btn } = makeFloatDoc();
+    MSShared.initToolboxFloat(doc);
+    btn.fire('click');
+    doc.fire('keydown', { key: 'Escape' });
+    assert.equal(wrap.classList.contains('is-open'), false);
+    assert.equal(btn.focused, true);
+});
+
+test('initToolboxFloat：已綁過（備援先綁）就不重綁；沒有工具箱回傳 false', () => {
+    const { doc, wrap } = makeFloatDoc();
+    wrap.setAttribute('data-toolbox-bound', 'fallback');
+    assert.equal(MSShared.initToolboxFloat(doc), false);
+    assert.equal(MSShared.initToolboxFloat({ querySelector: () => null }), false);
 });

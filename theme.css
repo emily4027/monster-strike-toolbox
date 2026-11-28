@@ -552,9 +552,21 @@
     overflow: visible;
     margin: 0;
 }
-.ms-float .toolbox-menu-wrapper:hover .toolbox-items-list,
-.ms-float .toolbox-menu-wrapper:focus-within .toolbox-items-list,
-.ms-float .toolbox-menu-wrapper.is-open .toolbox-items-list { display: flex; max-height: none; margin: 0; }
+.ms-float .toolbox-menu-wrapper.is-open .toolbox-items-list,
+.ms-float .toolbox-container.is-open .toolbox-list { display: flex; max-height: none; margin: 0; }
+/* 開關狀態：關著時按鈕後面有向上箭頭，開著時按鈕變強調色、箭頭換成 ✕ */
+.ms-float .toolbox-main-btn::after,
+.ms-float .toolbox-header::after { content: "▴"; margin-left: 2px; font-size: 0.9em; opacity: 0.8; }
+.ms-float .is-open > .toolbox-main-btn,
+.ms-float .is-open > .toolbox-header { background: var(--ms-accent); border-color: var(--ms-accent); color: var(--ms-accent-contrast); }
+.ms-float .is-open > .toolbox-main-btn::after,
+.ms-float .is-open > .toolbox-header::after { content: "✕"; opacity: 1; }
+/* 按鈕順序（5 個工具一致）：工具箱最靠角落，其次 GitHub，各工具自己的按鈕（如復原／重做）在最外側。
+   桌機由下往上、手機由右往左排；HTML 順序不影響。 */
+.ms-float > * { order: 3; }
+.ms-float > a[href^="https://github.com/"] { order: 2; }
+.ms-float > .toolbox-menu-wrapper,
+.ms-float > .toolbox-container { order: 1; }
 .ms-float .toolbox-item {
     display: flex;
     align-items: center;
@@ -578,6 +590,9 @@
 @media (max-width: 767.98px) {
     .ms-float .toolbox-menu-wrapper { flex: 1 1 0; max-width: 200px; }
     .ms-float .toolbox-main-btn { box-shadow: none; }
+}
+@media (max-width: 767.98px) {
+    .ms-float { flex-direction: row-reverse; }
 }
 @media (min-width: 768px) {
     .ms-float { flex-direction: column-reverse; }

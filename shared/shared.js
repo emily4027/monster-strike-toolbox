@@ -151,9 +151,57 @@
         doc.head.appendChild(script);
     }
 
+    // =====================================================
+    // 懸浮工具箱開關：點按鈕開／關、點選單外或按 Esc 關閉，按鈕帶 aria-expanded。
+    // 兩種結構都支援：.toolbox-menu-wrapper（gacha、bond、gacha-data）、.toolbox-container（fruit）。
+    // 綁過的外框會標 data-toolbox-bound，各工具 HTML 的備援看到就不再重綁。
+    // 載入時自動執行一次；回傳是否有綁定。
+    // =====================================================
+    const FLOAT_WRAPPER = '.ms-float .toolbox-menu-wrapper, .ms-float .toolbox-container';
+    const FLOAT_BUTTON = '.toolbox-main-btn, .toolbox-header';
+    const FLOAT_LIST = '.toolbox-items-list, .toolbox-list';
+
+    function initToolboxFloat(doc) {
+        doc = doc || (root && root.document);
+        if (!doc || !doc.querySelector) return false;
+        const wrap = doc.querySelector(FLOAT_WRAPPER);
+        if (!wrap || wrap.getAttribute('data-toolbox-bound')) return false;
+        const btn = wrap.querySelector(FLOAT_BUTTON);
+        const list = wrap.querySelector(FLOAT_LIST);
+        if (!btn || !list) return false;
+        wrap.setAttribute('data-toolbox-bound', 'shared');
+        if (!list.id) list.id = 'ms-toolbox-list';
+        btn.setAttribute('aria-haspopup', 'true');
+        btn.setAttribute('aria-controls', list.id);
+        const isOpen = () => wrap.classList.contains('is-open');
+        const setOpen = (open) => {
+            wrap.classList.toggle('is-open', open);
+            btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        };
+        setOpen(isOpen());
+        btn.addEventListener('click', () => setOpen(!isOpen()));
+        // 用 pointerdown：iPhone 點沒有按鈕的空白處不一定會觸發 click
+        doc.addEventListener('pointerdown', (e) => {
+            if (isOpen() && !wrap.contains(e.target)) setOpen(false);
+        });
+        doc.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && isOpen()) { setOpen(false); btn.focus(); }
+        });
+        return true;
+    }
+
+    if (root && root.document) {
+        if (root.document.readyState === 'loading') {
+            root.document.addEventListener('DOMContentLoaded', () => initToolboxFloat());
+        } else {
+            initToolboxFloat();
+        }
+    }
+
     const api = {
         PATHS, waitFor, TOOLS_URL, escapeHtml,
         filterValidTools, buildToolboxMenuHtml, renderToolboxMenu, loadToolboxMenu,
+        initToolboxFloat,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (root) root.MSShared = api;

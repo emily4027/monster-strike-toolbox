@@ -42,6 +42,7 @@
 - gacha-data「是常駐」存檔與隔天寫回 elements.json 未實測。
 
 ## 發版規則（2026-11-28 使用者核准）
+- 版本號怎麼跳照 `~/.claude/templates/TEAM.md`「版本號」段（修 bug 跳小、加功能跳中、不相容跳大）；以下規則疊在上面。
 - 5 個工具都已上線：版本號 push 時同步打附註 tag `v<版本>` 並推上去，免再問；CHANGELOG 標題寫發布日期。
 - 新工具未連進工具箱前是測試版、不打 tag；連進工具箱定 1.0.0 時開始打。
 - 回滾：`git revert <壞掉的 commit>` 後 push；對照上一版用 `git diff v<上一版> HEAD`。

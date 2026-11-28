@@ -1,31 +1,59 @@
 # 怪物彈珠工具組 進度板
 
 > 各 Session 只改自己那列；結構、別人的列、介面約定只有主對話能改。新對話先讀本檔與 [VISION.md](VISION.md)；分工與流程見 `~/.claude/templates/TEAM.md`。
-> 適用 5 個 repo（本機在 `E:\Computer Science\Github\Monster-Strike\`），正本放工具箱 repo；上層資料夾的 `CLAUDE.md` 指向本檔。
-> 目前階段：**1（自用）**。每列 ≤ 150 字，回滾細節在 [docs/ROLLBACK.md](docs/ROLLBACK.md)；舊紀錄在 [docs/HISTORY.md](docs/HISTORY.md)。
-> 文件位置照 TEAM.md「目錄」：開發筆記 `docs/notes/<工具>/YYYY-MM-DD-主題.md`（各 repo 舊的 `更新筆記.md` 已凍結）、報告 `docs/reports/`、交接 `docs/handoffs/`。
-
-## 介面約定
-- 全表在 [docs/INTERFACES.md](docs/INTERFACES.md)（Firebase 登入、tools.js／parent、名冊與屬性表、活動清單、存檔命名、shared.js、管理員、Firestore 規則、theme.css）。改共用介面要先經主對話。
+> 適用 5 個 repo（本機在 `E:\Computer Science\Github\Monster-Strike\`），正本放工具箱 repo；規則檔 [CLAUDE.md](CLAUDE.md) 也在本 repo，上層資料夾的 `CLAUDE.md` 只引用它。
+> 目前階段：**1（自用）**。每格一句，回滾細節在 [docs/ROLLBACK.md](docs/ROLLBACK.md)；舊紀錄在 [docs/HISTORY.md](docs/HISTORY.md)。
 
 ## 元件狀態
-| 元件 | 負責對話 | 狀態 | 目前工作 | 依賴 | 回滾 | 更新日 |
+| 元件 | 版本 | 狀態 | 負責對話 | 下一步 | 回滾 | 更新日 |
 |---|---|---|---|---|---|---|
-| 主對話 | local_aa4972c3-f1e1-41e7-acbc-48185503bbc6 | 指派中 | 無 | — | — | 2026-11-28 |
-| toolbox 工具箱 1.7.0 | 無（有事才開） | 上線 | 無 | Firebase | `git revert` 後 push；對照 tag | 2026-11-28 |
-| gacha 抽蛋統計 1.10.0 | 無（有事才開） | 上線 | 無 | toolbox 登入、gacha-data | 同上；JSON 備份還原 | 2026-11-28 |
-| fruit-assign 果實分配 1.11.0 | 無（有事才開） | 上線 | 無 | toolbox 登入、tools.js、gacha-data | 同上；衝突自動下載備份 | 2026-11-28 |
-| gacha-data 轉蛋資料庫 1.5.0 | local_7638d3a5-2aa7-4e30-baff-ec6f1eaa113a | 上線（掛在抽卡統計下） | 無 | 官網公告（每日爬蟲） | 見 ROLLBACK（含 Firestore 還原） | 2026-11-28 |
-| bond 羈絆場次 1.1.0 | 無（有事才開） | 上線 | 無 | toolbox 登入 | `git revert`；JSON 下載／載入 | 2026-11-28 |
+| 主對話 | — | 閒置 | local_aa4972c3-f1e1-41e7-acbc-48185503bbc6 | — | — | 2026-11-28 |
+| toolbox 工具箱 | 1.7.0 | 上線 | 無（有事才開） | — | `git revert` 後 push；對照 tag | 2026-11-28 |
+| gacha 抽蛋統計 | 1.10.0 | 上線 | 無（有事才開） | — | 同上；JSON 備份還原 | 2026-11-28 |
+| fruit-assign 果實分配 | 1.11.0 | 上線 | 無（有事才開） | — | 同上；衝突自動下載備份 | 2026-11-28 |
+| gacha-data 轉蛋資料庫 | 1.5.0 | 上線 | local_7638d3a5-2aa7-4e30-baff-ec6f1eaa113a | —（掛在抽卡統計下） | 見 ROLLBACK（含 Firestore 還原） | 2026-11-28 |
+| bond 羈絆場次 | 1.1.0 | 上線 | 無（有事才開） | — | `git revert`；JSON 下載／載入 | 2026-11-28 |
 
-## 分工與成本門檻（2026-11-27 確認，2026-11-28 改：主對話只指派）
-- 主對話：指派、核對回報、進度板、跨工具判斷與共用介面把關；不直接改各工具程式。
-- 一個工具一個元件 Session，對話名「Monster Strike｜元件：<工具>」，沒工作不常駐、有事才開；做完回報後封存。Session 短代號（name）用元件名，例 `ms-bond`。
-- push／部署由負責該元件的 Session 做（測試通過即 push、照發版規則打 tag），子代理與 Codex 不 push；改共用介面先經主對話；完成回報 commit、tag、測試數、未驗證項。
-- 研究、代碼審查、獨立驗收、回饋整理：臨時子代理，不常駐。
-- 成本門檻：每週額度剩不到三成就停下來問；單次要開 3 個以上子代理／Codex 先問。
+## 待決事項
+- 【待辦】角色頁「編輯模式」按鈕未登入時 ?previewAdmin 看不到（舊問題）；名稱修正面板與管理員存檔未實測。
+- 【待辦】寫入類操作未實測：存檔、匯入、管理員存檔、bond 自動備份下載；等實際使用時留意。
+- 【待辦】toolbox 首頁在 shared.js 沒載入時報 MSShared is not defined（舊問題，toolbox Session 回報）；懸浮選單與外觀切換真手機未實測。
+- 【待辦】gacha-data「是常駐」存檔與隔天寫回 elements.json 未實測。
 
-## 有事找誰
+## 完成紀錄
+最近 10 筆；舊的在 [docs/HISTORY.md](docs/HISTORY.md)。
+
+| 日期 | 內容 | 支柱 |
+|---|---|---|
+| 2026-11-28 | gacha-data 1.5.0（6515dd4、fcbd943，136 測試）：pools.js 共用角色查詢 buildCharacterIndex／lookupCharacter；名稱上色改用；主對話瀏覽器實測同名編號、註記、形態名都查得到 | 3 |
+| 2026-11-28 | 懸浮工具箱（toolbox 1.6.0 等 5 個 repo）：開關變色＋✕、點外面／Esc 關、按鈕順序統一；無頭 Chrome 6 頁×桌機／手機×深淺色實測；真手機未測 | 2、3 |
+| 2026-11-28 | 外觀切換（toolbox 1.7.0、gacha 1.10.0、fruit 1.11.0、bond 1.1.0、gacha-data 1.4.0）：選單加淺／深／系統三選一，跨工具、重整維持、不閃；真手機未測 | 2、3 |
+| 2026-11-28 | gacha-data 1.3.0（2730525，134 測試）：補 2023-08-26 以前的合作卡池（只收 ★6）、合作祭典卡池用作品名；回補 PR #6 已 Merge（bd3a11c） | 1 |
+| 2026-11-28 | gacha-data 1.2.0（3df8be1，131 測試）：名冊只放 ★6 合作／限定／期間限定，其餘 435 隻移到 elements.json；加 lastId、「是常駐」；其他工具不受影響 | 1、3 |
+| 2026-11-28 | gacha-data 1.1.0（6c6fd6a，129 測試）：新系列轉蛋只收限定角色；拿掉「銀河冒險 II」卡池，3 隻標常駐 | 1 |
+| 2026-11-28 | bond 1.0.1（564dd5d，40 測試）：網路恢復自動重試、多分頁停止寫入並提示、顯示衝突筆數；真斷網與衝突畫面未實測 | 1 |
+| 2026-11-28 | gacha-data 1.0.1（1abd031，125 測試）：爬蟲 push 前 rebase；卡池孤兒編號改找回或移除並警告；poolsToIds 去重 | 1 |
+| 2026-11-28 | gacha-data 1.0.0 正式上線（tag v1.0.0，123 測試）：還原腳本測試、上線檢查表、改名自動加別名；5 個工具全部上線 | 1、3 |
+| 2026-11-28 | bond 1.0.0 上線（37 測試）；toolbox 1.5.0 首頁支援附屬工具（21 測試）、存 firestore.rules；gacha 1.9.6、fruit-assign 1.10.5 補選單連結 | 1、3 |
+
+## 專案規則
+- **介面約定**：全表在 [docs/INTERFACES.md](docs/INTERFACES.md)（Firebase 登入、tools.js／parent、名冊與屬性表、活動清單、存檔命名、shared.js、管理員、Firestore 規則、theme.css）。改共用介面要先經主對話。
+- **依賴**：toolbox → Firebase；gacha → toolbox 登入、gacha-data；fruit-assign → toolbox 登入、tools.js、gacha-data；gacha-data → 官網公告（每日爬蟲）；bond → toolbox 登入。
+- **共用名冊**（2026-11-28 使用者決定）：各工具照舊存名稱，用 pools.js 函式查名冊連結，查不到不連結；不發屬性表 ID、果實不做 2.0.0 存檔轉換。評估見 gacha-data repo `docs/notes/gacha-data/2026-11-28-共用名冊評估.md`。
+- **分工**（2026-11-27 確認，2026-11-28 改：主對話只指派）：
+  - 主對話：指派、核對回報、進度板、跨工具判斷與共用介面把關；不直接改各工具程式。
+  - 一個工具一個元件 Session，對話名「怪物彈珠｜元件：<工具>」，沒工作不常駐、有事才開；做完回報後封存。Session 短代號（name）用元件名，例 `ms-bond`。
+  - push／部署由負責該元件的 Session 做（測試通過即 push、照發版規則打 tag），子代理與 Codex 不 push；改共用介面先經主對話；完成回報 commit、tag、測試數、未驗證項。
+  - 研究、代碼審查、獨立驗收、回饋整理：臨時子代理，不常駐。
+- **成本門檻**：每週額度剩不到三成就停下來問；單次要開 3 個以上子代理／Codex 先問。
+- **發版**（2026-11-28 使用者核准）：
+  - 版本號怎麼跳照 `~/.claude/templates/TEAM.md`「版本號」段；版本正本是 git tag 與 CHANGELOG 標題，本表「版本」欄跟著抄。
+  - 5 個工具都已上線：版本號 push 時同步打附註 tag `v<版本>` 並推上去，免再問；CHANGELOG 標題寫發布日期。
+  - 新工具未連進工具箱前是測試版、不打 tag；連進工具箱定 1.0.0 時開始打。
+  - 回滾：`git revert <壞掉的 commit>` 後 push；對照上一版用 `git diff v<上一版> HEAD`。
+- **文件位置**（照 TEAM.md「目錄」）：開發筆記 `docs/notes/<工具>/YYYY-MM-DD-主題.md`（各 repo 舊的 `更新筆記.md` 已凍結）、報告 `docs/reports/`、交接 `docs/handoffs/<工具>_handoff.md`（需要時才建，目前只有 gacha-data 有）。
+- **有事找誰**：
+
 | 情況 | 找誰 |
 |---|---|
 | 轉蛋資料庫、爬蟲、卡池／活動、名冊、Firestore 共用資料 | gacha-data Session（不在就由主對話開） |
@@ -34,30 +62,3 @@
 | 跨工具、改共用介面、開新 Session、改分工或規則 | 主對話 |
 | 分不清歸誰 | 主對話判斷後轉交（元件 Session 少，不開客服） |
 | 對話太長要換班 | 原對話給開場提示詞；新對話先讀本檔 |
-
-## 待決事項
-- 角色頁「編輯模式」按鈕未登入時 ?previewAdmin 看不到（舊問題）；名稱修正面板與管理員存檔未實測。
-- 寫入類操作未實測：存檔、匯入、管理員存檔、bond 自動備份下載；等實際使用時留意。
-- 共用名冊（2026-11-28 使用者決定）：各工具照舊存名稱，用 pools.js 函式查名冊連結，查不到不連結；不發屬性表 ID、果實不做 2.0.0 存檔轉換。評估見 gacha-data docs/notes/gacha-data/2026-11-28-共用名冊評估.md。
-- toolbox 首頁在 shared.js 沒載入時報 MSShared is not defined（舊問題，toolbox Session 回報）；懸浮選單與外觀切換真手機未實測。
-- gacha-data「是常駐」存檔與隔天寫回 elements.json 未實測。
-
-## 發版規則（2026-11-28 使用者核准）
-- 版本號怎麼跳照 `~/.claude/templates/TEAM.md`「版本號」段；以下規則疊在上面。
-- 5 個工具都已上線：版本號 push 時同步打附註 tag `v<版本>` 並推上去，免再問；CHANGELOG 標題寫發布日期。
-- 新工具未連進工具箱前是測試版、不打 tag；連進工具箱定 1.0.0 時開始打。
-- 回滾：`git revert <壞掉的 commit>` 後 push；對照上一版用 `git diff v<上一版> HEAD`。
-
-## 完成紀錄（最近 10 筆，完整內容見 docs/DETAILS.md，舊的移到 docs/HISTORY.md）
-| 日期 | 內容 | 支柱 |
-|---|---|---|
-| 2026-11-28 | gacha-data 1.5.0（6515dd4、fcbd943，136 測試）：pools.js 共用角色查詢 buildCharacterIndex／lookupCharacter；名稱上色改用；主對話瀏覽器實測同名編號、註記、形態名都查得到 | 支柱 3 |
-| 2026-11-28 | 懸浮工具箱（toolbox 1.6.0 等 5 個 repo）：開關變色＋✕、點外面／Esc 關、按鈕順序統一；無頭 Chrome 6 頁×桌機／手機×深淺色實測；真手機未測 | 支柱 2、3 |
-| 2026-11-28 | 外觀切換（toolbox 1.7.0、gacha 1.10.0、fruit 1.11.0、bond 1.1.0、gacha-data 1.4.0）：選單加淺／深／系統三選一，跨工具、重整維持、不閃；真手機未測 | 支柱 2、3 |
-| 2026-11-28 | gacha-data 1.3.0（2730525，134 測試）：補 2023-08-26 以前的合作卡池（只收 ★6）、合作祭典卡池用作品名；回補 PR #6 已 Merge（bd3a11c） | 支柱 1 |
-| 2026-11-28 | gacha-data 1.2.0（3df8be1，131 測試）：名冊只放 ★6 合作／限定／期間限定，其餘 435 隻移到 elements.json；加 lastId、「是常駐」；其他工具不受影響 | 支柱 1、3 |
-| 2026-11-28 | gacha-data 1.1.0（6c6fd6a，129 測試）：新系列轉蛋只收限定角色；拿掉「銀河冒險 II」卡池，3 隻標常駐 | 支柱 1 |
-| 2026-11-28 | bond 1.0.1（564dd5d，40 測試）：網路恢復自動重試、多分頁停止寫入並提示、顯示衝突筆數；真斷網與衝突畫面未實測 | 支柱 1 |
-| 2026-11-28 | gacha-data 1.0.1（1abd031，125 測試）：爬蟲 push 前 rebase；卡池孤兒編號改找回或移除並警告；poolsToIds 去重 | 支柱 1 |
-| 2026-11-28 | gacha-data 1.0.0 正式上線（tag v1.0.0，123 測試）：還原腳本測試、上線檢查表、改名自動加別名；5 個工具全部上線 | 支柱 1、3 |
-| 2026-11-28 | bond 1.0.0 上線（37 測試）；toolbox 1.5.0 首頁支援附屬工具（21 測試）、存 firestore.rules；gacha 1.9.6、fruit-assign 1.10.5 補選單連結 | 支柱 1、3 |

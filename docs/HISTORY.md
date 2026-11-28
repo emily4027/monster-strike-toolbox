@@ -4,6 +4,7 @@
 
 | 日期 | 內容 | 支柱 |
 |---|---|---|
+| 2026-11-28 | 線上登入實測（只讀）：5 個工具登入、雲端讀取、管理員身分都正常；除 Google 登入 COOP 警告外無錯誤 | 支柱 1、3 |
 | 2026-11-28 | 補 tag：toolbox v1.4.0（79ec01f）、gacha v1.9.5（20b5a05）、fruit-assign v1.10.4（b8b6b37，順手把 CHANGELOG 1.10.2～1.10.4 的「未發布」補上日期）；刪空資料夾 `.worktrees\toolbox-style-gpt` | 支柱 1 |
 | 2026-11-28 | #7＋#10 共用 shared.js（漸進版）：toolbox 1.4.0（79ec01f）新增 shared/firebase.js、shared/shared.js；bond（329f3f9）、gacha 1.9.5（20b5a05）、fruit-assign 1.10.4（43f3ad2）、gacha-data（9356174）改用，刪各自的 Firebase 設定、選單、等待輪詢；路徑對照新舊相同；各工具本機實測選單、全域、登入按鈕、無錯誤；未實際登入 | 支柱 3 |
 | 2026-11-28 | #8 名稱解析規則統一：gacha-data pools.js 新增共用函式（62dc133，118 測試）；gacha 1.9.4（0cb58a4）、fruit-assign 1.10.3（cacd2ed，對照舊實作 22 例）改用並刪副本；fruit 的 baseNameOf／stripTag 屬自身註記功能保留；瀏覽器實測兩工具載入 pools.js、修正結果正確、無錯誤；fruit 未登入實際匯入 | 支柱 1、3 |

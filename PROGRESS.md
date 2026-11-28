@@ -39,6 +39,7 @@
 - 角色頁「編輯模式」按鈕未登入時 ?previewAdmin 看不到（舊問題）；名稱修正面板與管理員存檔未實測。
 - 寫入類操作未實測：存檔、匯入、管理員存檔、bond 自動備份下載；等實際使用時留意。
 - 共用名冊（2026-11-28 使用者決定）：各工具照舊存名稱，用 pools.js 函式查名冊連結，查不到不連結；不發屬性表 ID、果實不做 2.0.0 存檔轉換。評估見 gacha-data docs/devnotes/2026-11-28-共用名冊評估.md。
+- toolbox 首頁在 shared.js 沒載入時報 MSShared is not defined（舊問題，toolbox Session 回報）；懸浮選單與外觀切換真手機未實測。
 - gacha-data「是常駐」存檔與隔天寫回 elements.json 未實測。
 
 ## 發版規則（2026-11-28 使用者核准）

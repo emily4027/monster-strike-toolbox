@@ -4,6 +4,8 @@
 
 | 日期 | 內容 | 支柱 |
 |---|---|---|
+| 2026-11-28 | gacha-data 1.0.0 正式上線（tag v1.0.0，123 測試）：還原腳本測試、上線檢查表、改名自動加別名；5 個工具全部上線 | 1、3 |
+| 2026-11-28 | bond 1.0.0 上線（37 測試）；toolbox 1.5.0 首頁支援附屬工具（21 測試）、存 firestore.rules；gacha 1.9.6、fruit-assign 1.10.5 補選單連結 | 1、3 |
 | 2026-11-28 | 線上登入實測（只讀）：5 個工具登入、雲端讀取、管理員身分都正常；除 Google 登入 COOP 警告外無錯誤 | 支柱 1、3 |
 | 2026-11-28 | 補 tag：toolbox v1.4.0（79ec01f）、gacha v1.9.5（20b5a05）、fruit-assign v1.10.4（b8b6b37，順手把 CHANGELOG 1.10.2～1.10.4 的「未發布」補上日期）；刪空資料夾 `.worktrees\toolbox-style-gpt` | 支柱 1 |
 | 2026-11-28 | #7＋#10 共用 shared.js（漸進版）：toolbox 1.4.0（79ec01f）新增 shared/firebase.js、shared/shared.js；bond（329f3f9）、gacha 1.9.5（20b5a05）、fruit-assign 1.10.4（43f3ad2）、gacha-data（9356174）改用，刪各自的 Firebase 設定、選單、等待輪詢；路徑對照新舊相同；各工具本機實測選單、全域、登入按鈕、無錯誤；未實際登入 | 支柱 3 |

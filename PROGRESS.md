@@ -10,7 +10,7 @@
 | 主對話 | — | 閒置 | local_aa4972c3-f1e1-41e7-acbc-48185503bbc6 | — | — | 2026-11-28 |
 | toolbox 工具箱 | 1.7.0 | 上線 | 無（有事才開） | — | `git revert` 後 push；對照 tag | 2026-11-28 |
 | gacha 抽蛋統計 | 1.11.0 | 上線 | local_d073398d-f1c4-4614-bb4d-095b2511a17a | — | 同上；JSON 備份還原 | 2026-11-29 |
-| fruit-assign 果實分配 | 1.11.1 | 上線 | local_ec0bd7bf-b7b8-4de6-8492-7a290432f9e0 | — | 同上；衝突自動下載備份 | 2026-11-29 |
+| fruit-assign 果實分配 | 1.12.0 | 上線 | local_ec0bd7bf-b7b8-4de6-8492-7a290432f9e0 | 手機版方案等使用者選 | 同上；衝突自動下載備份 | 2026-11-29 |
 | gacha-data 轉蛋資料庫 | 1.7.0 | 上線 | local_c8c5904c-94df-43eb-b1ce-fcba7d1c3639（前任 local_7638d3a5） | —（掛在抽卡統計下） | 見 ROLLBACK（含 Firestore 還原） | 2026-11-29 |
 | bond 羈絆場次 | 1.1.0 | 上線 | 無（有事才開） | — | `git revert`；JSON 下載／載入 | 2026-11-28 |
 

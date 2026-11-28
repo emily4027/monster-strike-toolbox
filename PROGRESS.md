@@ -11,7 +11,7 @@
 | 元件 | 負責對話 | 狀態 | 目前工作 | 依賴 | 回滾 | 更新日 |
 |---|---|---|---|---|---|---|
 | 主對話 | local_aa4972c3-f1e1-41e7-acbc-48185503bbc6 | 指派中 | 無 | — | — | 2026-11-28 |
-| toolbox 工具箱 1.5.0 | 無（有事才開） | 上線 | 無 | Firebase | `git revert` 後 push；對照 tag | 2026-11-28 |
+| toolbox 工具箱 1.5.0 | local_91237713-be5c-4b92-b218-84a13ba259b0 | 上線 | 懸浮工具箱開關狀態、點空白關閉、5 工具按鈕順序統一 | Firebase | `git revert` 後 push；對照 tag | 2026-11-28 |
 | gacha 抽蛋統計 1.9.6 | 無（有事才開） | 上線 | 無 | toolbox 登入、gacha-data | 同上；JSON 備份還原 | 2026-11-28 |
 | fruit-assign 果實分配 1.10.5 | 無（有事才開） | 上線 | 無 | toolbox 登入、tools.js、gacha-data | 同上；衝突自動下載備份 | 2026-11-28 |
 | gacha-data 轉蛋資料庫 1.3.0 | local_7638d3a5-2aa7-4e30-baff-ec6f1eaa113a | 上線（掛在抽卡統計下） | 無 | 官網公告（每日爬蟲） | 見 DETAILS（含 Firestore 還原） | 2026-11-28 |

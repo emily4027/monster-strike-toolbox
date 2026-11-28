@@ -3,6 +3,17 @@
 本專案所有重大變更都會記錄於此文件。
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [1.7.0] - 2026-11-28
+
+### 新增 (Added)
+- 外觀切換：懸浮工具箱選單最下面多「☀️ 淺色／🌙 深色／🖥️ 系統」三選一，5 個工具共用設定 `localStorage['ms.shared.theme']`（`light`／`dark`；跟隨系統就刪掉 key），套用到 `html[data-theme]`（跟隨系統就移除屬性）。`shared.js` 新增 `getThemePref`、`setThemePref`、`applyTheme`、`initThemeSwitch` 等；別的分頁改了也會跟著換。
+- 各工具 `<head>` 在 `theme.css` 前加一行內聯碼先套用設定，開頁不閃。
+- 工具箱首頁右下角新增「外觀」按鈕（首頁沒有工具選單，只放外觀切換）。
+
+### 修正 (Fixed)
+- 果實分配桌機版展開工具箱時，半透明的停用「復原／重做」按鈕蓋在選單上（1.6.0 調整順序後出現）：工具箱外框加 `z-index`。
+- `renderToolboxMenu` 重建選單時保留外觀切換。
+
 ## [1.6.0] - 2026-11-28
 
 ### 新增 (Added)

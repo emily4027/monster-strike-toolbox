@@ -128,7 +128,10 @@
         if (!html) return false;
         const home = list.querySelector('.toolbox-home');
         const keepActive = !hasCurrent ? list.querySelector('.active') : null;
-        list.innerHTML = (home ? home.outerHTML : '') + html + (keepActive ? keepActive.outerHTML : '');
+        const themeSwitch = list.querySelector('.ms-theme-switch');   // 外觀切換留在最下面
+        list.innerHTML = (home ? home.outerHTML : '') + html + (keepActive ? keepActive.outerHTML : '')
+            + (themeSwitch ? themeSwitch.outerHTML : '');
+        if (themeSwitch && root && root.MSShared) root.MSShared.applyTheme(root.MSShared.getThemePref());
         return true;
     }
 
@@ -190,18 +193,89 @@
         return true;
     }
 
-    if (root && root.document) {
-        if (root.document.readyState === 'loading') {
-            root.document.addEventListener('DOMContentLoaded', () => initToolboxFloat());
-        } else {
-            initToolboxFloat();
+    // =====================================================
+    // 外觀：深色／淺色／跟隨系統（5 個工具共用，存在 localStorage 'ms.shared.theme'）
+    // 值為純字串 'light'／'dark'；跟隨系統就刪掉這個 key。
+    // 套用方式：html[data-theme="light"|"dark"]，跟隨系統就移除屬性（theme.css 自己看系統設定）。
+    // 為了開頁不閃，各工具 <head> 在 theme.css 前有一行內聯碼先套用；這裡負責切換按鈕。
+    // =====================================================
+    const THEME_KEY = 'ms.shared.theme';
+    const THEME_OPTIONS = [
+        { value: 'light', label: '☀️ 淺色', title: '淺色' },
+        { value: 'dark', label: '🌙 深色', title: '深色' },
+        { value: 'system', label: '🖥️ 系統', title: '跟隨系統' },
+    ];
+
+    function normalizeTheme(value) {
+        return value === 'light' || value === 'dark' ? value : 'system';
+    }
+
+    function getThemePref(storage) {
+        try { return normalizeTheme((storage || root.localStorage).getItem(THEME_KEY)); } catch (e) { return 'system'; }
+    }
+
+    function applyTheme(pref, doc) {
+        doc = doc || (root && root.document);
+        if (!doc) return;
+        const value = normalizeTheme(pref);
+        if (value === 'system') doc.documentElement.removeAttribute('data-theme');
+        else doc.documentElement.setAttribute('data-theme', value);
+        doc.querySelectorAll('.ms-theme-switch [data-theme-value]').forEach((b) => {
+            b.setAttribute('aria-pressed', b.getAttribute('data-theme-value') === value ? 'true' : 'false');
+        });
+    }
+
+    function setThemePref(pref, storage, doc) {
+        const value = normalizeTheme(pref);
+        try {
+            const s = storage || root.localStorage;
+            if (value === 'system') s.removeItem(THEME_KEY); else s.setItem(THEME_KEY, value);
+        } catch (e) { /* 無痕或停用儲存：只套用這一頁 */ }
+        applyTheme(value, doc);
+        return value;
+    }
+
+    // 外觀切換按鈕組的 HTML（放在懸浮工具箱選單最下面）
+    function buildThemeSwitchHtml() {
+        return '<div class="ms-theme-switch" role="group" aria-label="外觀">'
+            + THEME_OPTIONS.map((o) => `<button type="button" data-theme-value="${o.value}" title="${o.title}" aria-pressed="false">${o.label}</button>`).join('')
+            + '</div>';
+    }
+
+    // 在懸浮工具箱選單補上外觀切換（已有就不重複），並套用目前設定。回傳是否有放上去。
+    function initThemeSwitch(doc) {
+        doc = doc || (root && root.document);
+        if (!doc || !doc.querySelector) return false;
+        const list = doc.querySelector('.ms-float .toolbox-items-list, .ms-float .toolbox-list');
+        if (!list) return false;
+        if (!list.querySelector('.ms-theme-switch')) list.insertAdjacentHTML('beforeend', buildThemeSwitchHtml());
+        if (!list.getAttribute('data-theme-bound')) {
+            list.setAttribute('data-theme-bound', '1');
+            list.addEventListener('click', (e) => {
+                const b = e.target && e.target.closest && e.target.closest('.ms-theme-switch [data-theme-value]');
+                if (b) setThemePref(b.getAttribute('data-theme-value'));
+            });
         }
+        applyTheme(getThemePref());
+        return true;
+    }
+
+    if (root && root.document) {
+        const boot = () => { initToolboxFloat(); initThemeSwitch(); };
+        if (root.document.readyState === 'loading') {
+            root.document.addEventListener('DOMContentLoaded', boot);
+        } else {
+            boot();
+        }
+        // 別的分頁改了外觀，這一頁跟著換
+        root.addEventListener('storage', (e) => { if (e.key === THEME_KEY) applyTheme(e.newValue); });
     }
 
     const api = {
         PATHS, waitFor, TOOLS_URL, escapeHtml,
         filterValidTools, buildToolboxMenuHtml, renderToolboxMenu, loadToolboxMenu,
         initToolboxFloat,
+        THEME_KEY, normalizeTheme, getThemePref, applyTheme, setThemePref, buildThemeSwitchHtml, initThemeSwitch,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (root) root.MSShared = api;

@@ -234,3 +234,53 @@ test('initToolboxFloat：已綁過（備援先綁）就不重綁；沒有工具�
     assert.equal(MSShared.initToolboxFloat(doc), false);
     assert.equal(MSShared.initToolboxFloat({ querySelector: () => null }), false);
 });
+
+// ---- 外觀：深色／淺色／跟隨系統 ----
+function makeStorage(init = {}) {
+    const m = new Map(Object.entries(init));
+    return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m };
+}
+function makeThemeDoc() {
+    const attrs = {};
+    const buttons = ['light', 'dark', 'system'].map((v) => { const a = { 'data-theme-value': v }; return { getAttribute: (k) => a[k], setAttribute: (k, x) => { a[k] = x; }, a }; });
+    return {
+        documentElement: { setAttribute: (k, v) => { attrs[k] = v; }, removeAttribute: (k) => { delete attrs[k]; } },
+        querySelectorAll: () => buttons, attrs, buttons,
+    };
+}
+
+test('外觀：只認 light／dark，其他都當跟隨系統', () => {
+    assert.equal(MSShared.normalizeTheme('dark'), 'dark');
+    assert.equal(MSShared.normalizeTheme('light'), 'light');
+    assert.equal(MSShared.normalizeTheme(null), 'system');
+    assert.equal(MSShared.normalizeTheme('"dark"'), 'system');
+    assert.equal(MSShared.getThemePref(makeStorage({ 'ms.shared.theme': 'light' })), 'light');
+    assert.equal(MSShared.getThemePref({ getItem() { throw new Error('停用'); } }), 'system');
+});
+
+test('外觀：存 ms.shared.theme、套用 data-theme，跟隨系統就刪 key 與屬性', () => {
+    const st = makeStorage(); const doc = makeThemeDoc();
+    MSShared.setThemePref('dark', st, doc);
+    assert.equal(st.getItem('ms.shared.theme'), 'dark');
+    assert.equal(doc.attrs['data-theme'], 'dark');
+    assert.deepEqual(doc.buttons.map((b) => b.a['aria-pressed']), ['false', 'true', 'false']);
+    MSShared.setThemePref('system', st, doc);
+    assert.equal(st.getItem('ms.shared.theme'), null);
+    assert.equal('data-theme' in doc.attrs, false);
+    assert.deepEqual(doc.buttons.map((b) => b.a['aria-pressed']), ['false', 'false', 'true']);
+});
+
+test('外觀：切換按鈕 HTML 有三個選項', () => {
+    const html = MSShared.buildThemeSwitchHtml();
+    assert.match(html, /class="ms-theme-switch"/);
+    assert.equal((html.match(/data-theme-value=/g) || []).length, 3);
+});
+
+test('renderToolboxMenu：重建時保留外觀切換並放最後', () => {
+    const list = makeList('toolbox-items-list', '<a class="toolbox-home">首頁</a>');
+    const sw = { outerHTML: '<div class="ms-theme-switch">SW</div>' };
+    const orig = list.querySelector;
+    list.querySelector = (sel) => (sel === '.ms-theme-switch' ? sw : orig(sel));
+    assert.equal(renderToolboxMenu(list, [{ id: 'a', name: 'A', url: 'https://a.example/' }], { toolId: 'a' }), true);
+    assert.ok(list.innerHTML.endsWith('<div class="ms-theme-switch">SW</div>'));
+});

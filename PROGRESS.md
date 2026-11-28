@@ -1,8 +1,9 @@
 # 怪物彈珠工具組 進度板
 
-> 只有主對話能改。新對話先讀本檔與 [VISION.md](VISION.md)；分工與流程見 `~/.claude/templates/TEAM.md`。
+> 各 Session 只改自己那列；結構、別人的列、介面約定只有主對話能改。新對話先讀本檔與 [VISION.md](VISION.md)；分工與流程見 `~/.claude/templates/TEAM.md`。
 > 適用 5 個 repo（本機在 `E:\Computer Science\Github\Monster-Strike\`），正本放工具箱 repo；根目錄 `PROGRESS.md` 只是指標。
-> 目前階段：**1（自用）**。每列 ≤ 150 字，細節放 [docs/DETAILS.md](docs/DETAILS.md)；舊完成紀錄在 [docs/HISTORY.md](docs/HISTORY.md)。
+> 目前階段：**1（自用）**。每列 ≤ 150 字，回滾細節在 [docs/ROLLBACK.md](docs/ROLLBACK.md)；舊紀錄在 [docs/HISTORY.md](docs/HISTORY.md)。
+> 文件位置照 TEAM.md「目錄」：開發筆記 `docs/notes/<工具>/YYYY-MM-DD-主題.md`（各 repo 舊的 `更新筆記.md` 已凍結）、報告 `docs/reports/`、交接 `docs/handoffs/`。
 
 ## 介面約定
 - 全表在 [docs/INTERFACES.md](docs/INTERFACES.md)（Firebase 登入、tools.js／parent、名冊與屬性表、活動清單、存檔命名、shared.js、管理員、Firestore 規則、theme.css）。改共用介面要先經主對話。
@@ -14,31 +15,30 @@
 | toolbox 工具箱 1.7.0 | local_91237713-be5c-4b92-b218-84a13ba259b0 | 上線 | 無 | Firebase | `git revert` 後 push；對照 tag | 2026-11-28 |
 | gacha 抽蛋統計 1.10.0 | 無（有事才開） | 上線 | 無 | toolbox 登入、gacha-data | 同上；JSON 備份還原 | 2026-11-28 |
 | fruit-assign 果實分配 1.11.0 | 無（有事才開） | 上線 | 無 | toolbox 登入、tools.js、gacha-data | 同上；衝突自動下載備份 | 2026-11-28 |
-| gacha-data 轉蛋資料庫 1.5.0 | local_7638d3a5-2aa7-4e30-baff-ec6f1eaa113a | 上線（掛在抽卡統計下） | 無 | 官網公告（每日爬蟲） | 見 DETAILS（含 Firestore 還原） | 2026-11-28 |
+| gacha-data 轉蛋資料庫 1.5.0 | local_7638d3a5-2aa7-4e30-baff-ec6f1eaa113a | 上線（掛在抽卡統計下） | 無 | 官網公告（每日爬蟲） | 見 ROLLBACK（含 Firestore 還原） | 2026-11-28 |
 | bond 羈絆場次 1.1.0 | local_1d17a47e-32e1-410f-9e38-eb244371ece5 | 上線 | 無 | toolbox 登入 | `git revert`；JSON 下載／載入 | 2026-11-28 |
 
 ## 分工與成本門檻（2026-11-27 確認，2026-11-28 改：主對話只指派）
 - 主對話：指派、核對回報、進度板、跨工具判斷與共用介面把關；不直接改各工具程式。
-- 一個工具一個元件 Session，對話名「Monster Strike｜元件：<工具>」；常駐：gacha-data、bond（Opus），其餘有事才開。
-- 元件 Session 自己 push（測試通過即 push、照發版規則打 tag）；改共用介面先經主對話；完成回報 commit、tag、測試數、未驗證項。
+- 一個工具一個元件 Session，對話名「Monster Strike｜元件：<工具>」，沒工作不常駐、有事才開；做完回報後封存。Session 短代號（name）用元件名，例 `ms-bond`。
+- push／部署由負責該元件的 Session 做（測試通過即 push、照發版規則打 tag），子代理與 Codex 不 push；改共用介面先經主對話；完成回報 commit、tag、測試數、未驗證項。
 - 研究、代碼審查、獨立驗收、回饋整理：臨時子代理，不常駐。
 - 成本門檻：每週額度剩不到三成就停下來問；單次要開 3 個以上子代理／Codex 先問。
 
 ## 有事找誰
 | 情況 | 找誰 |
 |---|---|
-| 轉蛋資料庫、爬蟲、卡池／活動、名冊、Firestore 共用資料 | gacha-data Session |
-| bond 的問題或新功能 | bond Session |
+| 轉蛋資料庫、爬蟲、卡池／活動、名冊、Firestore 共用資料 | gacha-data Session（不在就由主對話開） |
+| bond 的問題或新功能 | bond Session（不在就由主對話開） |
 | toolbox、gacha、fruit-assign 的問題或新功能、畫面風格 | 主對話開該工具的元件 Session |
 | 跨工具、改共用介面、開新 Session、改分工或規則 | 主對話 |
-| 分不清歸誰 | 主對話判斷後轉交（目前 2 個元件 Session，不開客服） |
+| 分不清歸誰 | 主對話判斷後轉交（元件 Session 少，不開客服） |
 | 對話太長要換班 | 原對話給開場提示詞；新對話先讀本檔 |
 
 ## 待決事項
-- `.worktrees\` 剩優化時的截圖、對照頁、補丁（非 git 追蹤），留或刪待決。
 - 角色頁「編輯模式」按鈕未登入時 ?previewAdmin 看不到（舊問題）；名稱修正面板與管理員存檔未實測。
 - 寫入類操作未實測：存檔、匯入、管理員存檔、bond 自動備份下載；等實際使用時留意。
-- 共用名冊（2026-11-28 使用者決定）：各工具照舊存名稱，用 pools.js 函式查名冊連結，查不到不連結；不發屬性表 ID、果實不做 2.0.0 存檔轉換。評估見 gacha-data docs/devnotes/2026-11-28-共用名冊評估.md。
+- 共用名冊（2026-11-28 使用者決定）：各工具照舊存名稱，用 pools.js 函式查名冊連結，查不到不連結；不發屬性表 ID、果實不做 2.0.0 存檔轉換。評估見 gacha-data docs/notes/gacha-data/2026-11-28-共用名冊評估.md。
 - toolbox 首頁在 shared.js 沒載入時報 MSShared is not defined（舊問題，toolbox Session 回報）；懸浮選單與外觀切換真手機未實測。
 - gacha-data「是常駐」存檔與隔天寫回 elements.json 未實測。
 

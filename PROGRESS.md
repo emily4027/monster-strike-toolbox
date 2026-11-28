@@ -10,7 +10,7 @@
 | 主對話 | — | 上線 | local_1e3df72c-b05b-40ce-8543-9cc3a1702cc2（前任 local_aa4972c3-f1e1-41e7-acbc-48185503bbc6） | 核對 fruit-assign、gacha-data 進行中的回報；toolbox、bond 的文件提交待 push（隨下一批） | — | 2026-11-29 |
 | toolbox 工具箱 | 1.7.0 | 上線 | 無（有事才開） | — | `git revert` 後 push；對照 tag | 2026-11-28 |
 | gacha 抽蛋統計 | 1.11.0 | 上線 | 無（有事才開） | — | 同上；JSON 備份還原 | 2026-11-29 |
-| fruit-assign 果實分配 | 1.12.0 | 開發中 | local_ec0bd7bf-b7b8-4de6-8492-7a290432f9e0 | 手機版「滑過去才黏在頂端」本機製作中，給使用者看截圖才上傳 | 同上；衝突自動下載備份 | 2026-11-29 |
+| fruit-assign 果實分配 | 1.13.0 | 上線 | local_ec0bd7bf-b7b8-4de6-8492-7a290432f9e0 | — | 同上；衝突自動下載備份 | 2026-11-29 |
 | gacha-data 轉蛋資料庫 | 1.8.0 | 開發中 | local_c8c5904c-94df-43eb-b1ce-fcba7d1c3639（前任 local_7638d3a5） | 角色頁加「第一次推出」「當前卡池」排序，未提交 | 見 ROLLBACK（含 Firestore 還原） | 2026-11-29 |
 | bond 羈絆場次 | 1.1.0 | 上線 | 無（有事才開） | — | `git revert`；JSON 下載／載入 | 2026-11-28 |
 

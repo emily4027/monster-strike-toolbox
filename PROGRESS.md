@@ -7,7 +7,7 @@
 ## 元件狀態
 | 元件 | 版本 | 狀態 | 負責對話 | 下一步 | 回滾 | 更新日 |
 |---|---|---|---|---|---|---|
-| 主對話 | — | 上線 | local_4df0b0b2-13a1-4b75-a136-084b33c5ed03（前任 local_1e3df72c-b05b-40ce-8543-9cc3a1702cc2） | 2026-11-30 03:49 後等使用者說跑 Codex 檢查；toolbox、bond 的文件提交待 push（隨下一批） | — | 2026-11-29 |
+| 主對話 | — | 上線 | local_4df0b0b2-13a1-4b75-a136-084b33c5ed03（前任 local_1e3df72c-b05b-40ce-8543-9cc3a1702cc2） | Codex 檢查已跑完並比對，修正交辦中；toolbox、bond 的文件提交待 push（隨下一批） | — | 2026-11-30 |
 | toolbox 工具箱 | 1.7.0 | 上線 | 無（有事才開） | — | `git revert` 後 push；對照 tag | 2026-11-28 |
 | gacha 抽蛋統計 | 1.12.0 | 上線 | 無（有事才開；前任 local_d8ae80f2） | 名稱顯示真手機與登入後未測；真帳號兩分頁存檔待實際使用確認 | 同上；JSON 備份還原 | 2026-11-29 |
 | fruit-assign 果實分配 | 1.14.0 | 上線 | local_5d8c2726-ee73-4f4a-895a-9df2cef01da1（前任 local_f09d2f9f-fd5b-4143-a1c5-0be21dfbd7e0） | 真手機、真帳號（含存檔）待實際使用確認 | 同上；衝突自動下載備份 | 2026-11-29 |
@@ -15,7 +15,8 @@
 | bond 羈絆場次 | 1.1.0 | 上線 | 無（有事才開） | — | `git revert`；JSON 下載／載入 | 2026-11-28 |
 
 ## 待決事項
-- 【待辦】五工具代碼優化／瘦身檢查（只讀）：Fable 2026-11-29 先跑；Codex 週額度 2026-11-30 03:49 重置後獨立再跑一次（使用者決定），交叉比對後用選項問要改哪些；現行版（gacha 1.12.0、fruit-assign 1.14.0、gacha-data 1.10.1）一併看（fruit script.js 淨增約 750 行是否可縮、審查後的修正未再獨立審查；gacha 少數已刪紀錄可能復活；兩個 display.js 相近，看要不要共用）。
+- 【待辦】五工具檢查（[Codex 與比對](docs/reports/五工具代碼檢查Codex_2026-11-30.md)、[Fable](docs/reports/五工具代碼檢查_2026-11-29.md)）使用者 2026-11-30 決定：修 gacha-data（H07、H09、H10、H11、M02、H01／B6）、gacha＋bond（H03、H02、H05 兩筆都留並提示）、fruit-assign（H08、H06 猜的先問、L01／B4）、M01；刪死碼跟同批做；順序 gacha-data、fruit-assign、gacha 先，bond 後。
+- 【待辦】緩做：fruit-assign 未登入兩分頁互蓋（H04，階段 2 前）、theme.css 失敗時的備援（M03 後半）、CDN SRI（L02，未核對）、toolbox 死碼 ms_toolbox_uid 2 行。
 - 【待辦】角色頁「編輯模式」按鈕未登入時 ?previewAdmin 看不到（舊問題）；名稱修正面板與管理員存檔未實測。
 - 【待辦】寫入類操作未實測：存檔、匯入、管理員存檔、bond 自動備份下載；等實際使用時留意。
 - 【待辦】toolbox 首頁在 shared.js 沒載入時報 MSShared is not defined（舊問題，toolbox Session 回報）；懸浮選單與外觀切換真手機未實測。

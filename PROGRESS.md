@@ -12,7 +12,7 @@
 | gacha 抽蛋統計 | 1.12.1 | 上線 | local_37ae95bc-08f9-47d0-a15c-9c6d274c6afa（前任 local_d8ae80f2） | 1.12.1（v1.12.1，8ab768f，98 測試）主對話已核對；名稱顯示、刪光同步、真手機與登入後待實際使用確認 | 同上；JSON 備份還原 | 2026-11-30 |
 | fruit-assign 果實分配 | 1.15.0 | 上線 | local_a937a6e5-c381-42be-b4c9-2cf315d9d36f（前任 local_5d8c2726-ee73-4f4a-895a-9df2cef01da1） | 真手機、真帳號（含存檔）待實際使用確認 | 同上；衝突自動下載備份 | 2026-11-30 |
 | gacha-data 轉蛋資料庫 | 1.12.0 | 上線 | local_c3496f34-71cb-4a90-a8da-61321276e009（前任 local_665b8496-86a2-454f-9be2-715aaaff2737） | 1.12.0（v1.12.0，178 測試）衝突文字已上線，主對話已核對；11-30 爬蟲清掉舊修改後補 7 隻、52 隻、22 隻 | 見 ROLLBACK（含 Firestore 還原） | 2026-11-30 |
-| bond 羈絆場次 | 1.1.0 | 上線 | 無（有事才開） | — | `git revert`；JSON 下載／載入 | 2026-11-28 |
+| bond 羈絆場次 | 1.1.0 | 開發中 | local_39102347-c522-4fe9-baff-e98e5f36483e（前任 local_1d17a47e） | 修 H03、H02、死碼（Codex 實作中，審查後上線） | `git revert`；JSON 下載／載入 | 2026-11-30 |
 
 ## 待決事項
 - 【待辦】五工具檢查（[Codex 與比對](docs/reports/五工具代碼檢查Codex_2026-11-30.md)、[Fable](docs/reports/五工具代碼檢查_2026-11-29.md)）使用者 2026-11-30 決定：修 gacha-data（H07、H09、H10、H11、M02、H01／B6）、gacha＋bond（H03、H02、H05 兩筆都留並提示）、fruit-assign（H08、H06 猜的先問、L01／B4）、M01；刪死碼跟同批做；順序 gacha-data、fruit-assign、gacha 先，bond 後。

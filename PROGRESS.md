@@ -7,7 +7,7 @@
 ## 元件狀態
 | 元件 | 版本 | 狀態 | 負責對話 | 下一步 | 回滾 | 更新日 |
 |---|---|---|---|---|---|---|
-| 主對話 | — | 上線 | local_8d818252-4732-49ff-8e98-3cd8e13abfb1（前任 local_4df0b0b2-13a1-4b75-a136-084b33c5ed03） | 持有角色設計書問待決事項→定稿寫 INTERFACES→Codex 做階段 1（task-mxcf4dhw-zj353n，gpt-6.2-sol high，不提交）；toolbox 文件提交待 push（隨下一批） | — | 2026-12-07 |
+| 主對話 | — | 上線 | local_8d818252-4732-49ff-8e98-3cd8e13abfb1（前任 local_4df0b0b2-13a1-4b75-a136-084b33c5ed03） | 持有角色階段 1、2 已在分支做完並審查（未上線），等使用者看截圖；toolbox main 文件提交待 push（隨下一批） | — | 2026-12-07 |
 | toolbox 工具箱 | 1.7.0 | 上線 | 無（有事才開） | — | `git revert` 後 push；對照 tag | 2026-11-28 |
 | gacha 抽蛋統計 | 1.12.1 | 上線 | 無（有事才開；前任 local_37ae95bc-08f9-47d0-a15c-9c6d274c6afa，已封存） | 1.12.1（v1.12.1，8ab768f，98 測試）主對話已核對；名稱顯示、刪光同步、真手機與登入後待實際使用確認 | 同上；JSON 備份還原 | 2026-11-30 |
 | fruit-assign 果實分配 | 1.15.0 | 上線 | 無（有事才開；前任 local_a937a6e5-c381-42be-b4c9-2cf315d9d36f，已封存） | 真手機、真帳號（含存檔）待實際使用確認 | 同上；衝突自動下載備份 | 2026-11-30 |
@@ -15,7 +15,7 @@
 | bond 羈絆場次 | 1.1.1 | 上線 | 無（有事才開；前任 local_39102347-c522-4fe9-baff-e98e5f36483e，已封存） | 1.1.1（v1.1.1，3c837b6，110 測試）主對話已核對；真帳號、真手機待實際使用確認 | `git revert`；JSON 下載／載入 | 2026-11-30 |
 
 ## 待決事項
-- 【進行中】持有角色清單（使用者 2026-12-07 提議並定稿 5 個待決事項）：[持有角色設計](docs/notes/toolbox/持有角色設計.md)，介面已寫進 INTERFACES；階段 1（toolbox `shared/owned.js`＋gacha-data「我的角色」頁）交 Codex。
+- 【等使用者】持有角色清單（12-07 定稿）：階段 1（toolbox 分支 `owned-stage1`：owned.js；gacha-data 分支 `owned-stage1`：「我的角色」頁）與階段 2（gacha 分支 `owned-stage2`：抽卡紀錄自動加入）已由 Codex 寫、Sonnet 各審一輪、Codex 修正、主對話讀差異重跑測試（toolbox 62、gacha-data 216、gacha 117）並用本機瀏覽器測未登入流程；新畫面截圖在 `E:\Computer Science\Data\Monster-Strike\outputs6-12-07-我的角色截圖\`，使用者同意後依 toolbox → gacha-data → gacha 合併上線、升版打 tag。真登入／Firestore／手機未測。階段 3（果實分配 2.0.0 搬移）要先用使用者真實備份實測，未開工。
 - 【待辦】緩做（[五工具檢查](docs/reports/五工具代碼檢查Codex_2026-11-30.md)剩下的）：fruit-assign 未登入兩分頁互蓋（H04，階段 2 前）、theme.css 失敗時的備援（M03 後半）、CDN SRI（L02，未核對）、toolbox 死碼 ms_toolbox_uid 2 行。
 - 【待辦】角色頁「編輯模式」按鈕未登入時 ?previewAdmin 看不到（舊問題）；名稱修正面板與管理員存檔未實測。
 - 【待辦】寫入類操作未實測：存檔、匯入、管理員存檔、bond 自動備份下載；等實際使用時留意。

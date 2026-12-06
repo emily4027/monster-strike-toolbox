@@ -38,6 +38,9 @@
 
         // bond_data/bond_tracker：羈絆追蹤 — bond
         bondTracker: (appId, uid) => PATHS.userDoc(appId, uid, 'bond_data', 'bond_tracker'),
+
+        ownedAccounts: (appId, uid) => PATHS.userDoc(appId, uid, 'owned_data', 'owned_accounts'),
+        ownedUnits: (appId, uid, accountId) => PATHS.userDoc(appId, uid, 'owned_data', `owned_units_${accountId}`),
     };
 
     // =====================================================

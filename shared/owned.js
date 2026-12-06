@@ -8,6 +8,9 @@
 // 同 id 無基準時，相同欄位照留，相異欄位採 updatedAt 較新的值，同時間採 remote。
 // 只出現在基準的列不保留。
 // mergeLocalIntoCloud(local, cloud, importedLocal?) 以上次匯入的本機清單為基準。
+//   同抽卡來源保留雲端角色，併入本機新增註記及明確的狀態變更。
+//   本機帳號的角色若全因來源重複而剔除，且合併後為空，將抽卡對應併到保留角色的雲端帳號，再把空帳號移入垃圾桶。
+//   對到多個帳號時優先選仍使用的帳號，再依重複角色數、order 和 id 決定。
 // createLocalStore({ storage, locks? }) → read(), save(base, edited)。
 //   另提供 update(edit)，在本機鎖內以最新清單執行同步編輯函式。
 //   read() 遇格式錯誤會拋 LocalRosterFormatError；hasImported() 查本機曾否併入。
@@ -179,6 +182,29 @@
         ]));
         const merged = mergeRoster(importedLocal, { ...local, units }, cloud);
         if (!duplicates.size) return merged;
+
+        const accounts = new Map(merged.accounts.map((account) => [account.id, account]));
+        const cloudAccounts = ordered(cloud.accounts);
+        for (const { id } of local.accounts) {
+            const original = local.units[id];
+            if (!original?.length || units[id].length || merged.units[id]?.length) continue;
+            // 此帳號的每隻角色都已由另一份來源相同的雲端列保留。
+            const matches = new Map();
+            for (const { from } of original) {
+                const { accountId } = cloudSources.get(sourceKey(from));
+                matches.set(accountId, (matches.get(accountId) || 0) + 1);
+            }
+            const target = cloudAccounts.filter((account) => matches.has(account.id))
+                .sort((a, b) => a.state.localeCompare(b.state) || matches.get(b.id) - matches.get(a.id))[0];
+            const source = accounts.get(id);
+            const destination = accounts.get(target.id);
+            const updatedAt = Math.max(source.updatedAt, destination.updatedAt);
+            accounts.set(id, { ...source, state: 'trashed', updatedAt });
+            accounts.set(target.id, {
+                ...destination, gachaNames: [...new Set([...destination.gachaNames, ...source.gachaNames])], updatedAt
+            });
+        }
+        merged.accounts = [...accounts.values()];
 
         for (const [accountId, list] of Object.entries(merged.units)) {
             merged.units[accountId] = list.map((unit) => {

@@ -472,3 +472,50 @@ test('本機同來源角色手動進垃圾桶，後續匯入套用一次', () =>
     const restored = O.restoreUnit(merged, accountId, unitId, 5);
     assert.deepEqual(O.mergeLocalIntoCloud(deleted, restored, deleted), restored);
 });
+
+test('登入匯入時，同來源已全在雲端的本機帳號移入垃圾桶，抽卡對應併到雲端', async () => {
+    const f = fixture();
+    const from = { rid: '10', name: '角色', k: 1 };
+    const cloud = O.addGachaUnits(account(), accountId, [{ id: unitId, name: from.name, cid: null, from }], 2);
+    cloud.accounts[0].gachaNames = ['主帳', '舊名'];
+    let local = O.addAccount(O.emptyRoster(), { id: 'a_local', name: '本機持有帳號', now: 3 });
+    local.accounts[0].gachaNames = ['主帳', '本機別名'];
+    local = O.addGachaUnits(local, 'a_local', [{ id: 'u_local', name: from.name, cid: null, from }], 4);
+    await f.cloud().save(O.emptyRoster(), cloud);
+    await f.local.save(O.emptyRoster(), local);
+    const merged = await f.cloud().importLocal();
+    assert.deepEqual(merged.accounts.map(({ id, state, gachaNames }) => [id, state, gachaNames]), [
+        [accountId, 'owned', ['主帳', '舊名', '本機別名']],
+        ['a_local', 'trashed', ['主帳', '本機別名']]
+    ]);
+    assert.deepEqual(merged.units, cloud.units);
+    assert.deepEqual(await f.cloud().importLocal(), merged);
+
+    const withManual = O.addUnit(local, 'a_local', { id: 'u_manual', name: '手動角色', now: 6 });
+    const partial = O.mergeLocalIntoCloud(withManual, cloud);
+    assert.equal(partial.accounts.find(({ id }) => id === 'a_local').state, 'owned');
+    assert.deepEqual(partial.units.a_local.map(({ id }) => id), ['u_manual']);
+    assert.deepEqual(partial.accounts[0].gachaNames, ['主帳', '舊名']);
+});
+
+
+test('同一本機帳號的來源分散時，抽卡對應依重複數及順序選擇雲端帳號', () => {
+    const second = 'a_second';
+    const localId = 'a_local';
+    let local = O.addAccount(O.emptyRoster(), { id: localId, name: '本機', now: 3 });
+    let cloud = O.addAccount(account(), { id: second, name: '雲端副帳', now: 2 });
+    local.accounts[0].gachaNames = ['抽卡帳號'];
+    for (const index of [1, 2, 3]) {
+        const from = { rid: '10', name: '角色', k: index };
+        local = O.addGachaUnits(local, localId, [{ id: 'u_local' + index, name: from.name, cid: null, from }], 3);
+        cloud = O.addGachaUnits(cloud, index === 1 ? accountId : second, [
+            { id: 'u_cloud' + index, name: from.name, cid: null, from }
+        ], 3);
+    }
+    const merged = O.mergeLocalIntoCloud(local, cloud);
+    assert.deepEqual(merged.accounts.find(({ id }) => id === second).gachaNames, ['抽卡帳號']);
+    assert.deepEqual(merged.accounts.find(({ id }) => id === accountId).gachaNames, []);
+    assert.equal(merged.accounts.find(({ id }) => id === localId).state, 'trashed');
+    assert.deepEqual(merged.units, cloud.units);
+    assert.deepEqual(O.mergeLocalIntoCloud(local, merged, local), merged);
+});

@@ -4,18 +4,28 @@
 // addUnit / setUnitTags / trashUnit / restoreUnit：按帳號操作，回傳新清單。
 // characterId(index, name, lookupCharacter) → 名冊編號或 null，可傳入 pools.js 的查詢函式。
 // mergeRoster(base, local, remote) 依 id、依欄位三方合併；同一欄有衝突時用 local。
+// 同 id 無基準時，相同欄位照留，相異欄位採 updatedAt 較新的值，同時間採 remote。
+// 只出現在基準的列不保留。
 // mergeLocalIntoCloud(local, cloud, importedLocal?) 以上次匯入的本機清單為基準。
 // createLocalStore({ storage, locks? }) → read(), save(base, edited)。
-// createCloudStore({ localStore, storage, key, locks?, transact, backup, now? })
+//   read() 遇格式錯誤會拋 LocalRosterFormatError；hasImported() 查本機曾否併入。
+//   resetCorrupt(backupRaw) 在本機鎖內重新確認格式，備份原字串後刪除本機清單。
+//   重置需要 storage.removeItem；提供 storage.length 與 key(index) 可辨識舊版匯入記號。
+// createCloudStore({ localStore, storage, key, uid?, locks?, transact, backup, confirmImport?, onInvalidLocal?, now? })
 //   → read(), save(base, edited), importLocal()。key 須包含 appId 與登入 uid。
+//   uid 預設從 [appId, uid] 取出，其他格式用 key。已併入其他 uid 時，confirmImport({ uid, importedUids }) 回傳 Promise<boolean>；
+//   略過或拒絕確認時只讀雲端。遇本機格式錯誤時通知 onInvalidLocal() 並只讀雲端。
 //   transact(work) 以交易執行 work({ get(key), set(key, doc) })。
 //   文件 key 為 'accounts' 或帳號 id。get 回傳文件物件或 null，set 暫存待提交的文件。
-//   backup(cloud) 於匯入有變更且提交前執行，接收雲端清單。失敗時拋錯會阻止提交。
+//   backup(cloud) 在既有雲端帳號且匯入有變更時於提交前執行，失敗會阻止提交。
+//   匯入已提交時，本機記號寫入失敗不影響回傳結果。
 //   純操作所需的 id 與更新時間由呼叫端提供（毫秒）。
 (function (root) {
     'use strict';
 
     const LOCAL_KEY = 'ms.shared.ownedRoster';
+    const IMPORT_PREFIX = LOCAL_KEY + '.imported.';
+    const IMPORTED_UIDS_KEY = LOCAL_KEY + '.importedUids';
     const ACCOUNT_FIELDS = ['name', 'gachaNames', 'order', 'state'];
     const UNIT_FIELDS = ['name', 'cid', 'tags', 'from', 'state'];
     const emptyRoster = () => ({ accounts: [], units: {} });
@@ -101,16 +111,18 @@
     function mergeRows(base, local, remote, fields) {
         const byId = (rows) => new Map(rows.map((row) => [row.id, row]));
         const [before, here, there] = [base, local, remote].map(byId);
-        const ids = new Set([...there.keys(), ...here.keys(), ...before.keys()]);
+        const ids = new Set([...there.keys(), ...here.keys()]);
         return Array.from(ids, (id) => {
             const previous = before.get(id);
             const left = here.get(id);
             const right = there.get(id);
             // 只有明確的 state 變更才會移入垃圾桶，缺列時保留仍存在的資料。
-            if (!left || !right) return right || left || previous;
+            if (!left || !right) return right || left;
+            // 無基準時各欄位共用同一個時間判斷，直接選列也保留了兩邊相同的值。
+            if (!previous) return left.updatedAt > right.updatedAt ? left : right;
             const combined = { ...right };
             for (const field of fields) {
-                if (!previous || !same(left[field], previous[field])) combined[field] = left[field];
+                if (!same(left[field], previous[field])) combined[field] = left[field];
             }
             combined.updatedAt = Math.max(left.updatedAt, right.updatedAt);
             return combined;
@@ -122,7 +134,8 @@
         const units = {};
         for (const { id } of accounts) {
             const lists = [base, local, remote].map((roster) => roster.units[id] || []);
-            if (lists.some((list) => list.length)) units[id] = mergeRows(...lists, UNIT_FIELDS);
+            const merged = mergeRows(...lists, UNIT_FIELDS);
+            if (merged.length) units[id] = merged;
         }
         return { accounts, units };
     }
@@ -146,16 +159,42 @@
             && typeof row.from.name === 'string' && Number.isSafeInteger(row.from.k))))
         && new Set(rows.map((row) => row.id)).size === rows.length;
 
-    function readStored(storage, key) {
-        const raw = storage.getItem(key);
+    class LocalRosterFormatError extends Error {
+        constructor() {
+            super('本機清單格式錯誤');
+        }
+    }
+
+    function parseJson(raw) {
+        try { return JSON.parse(raw); } catch { return null; }
+    }
+
+    function parseRoster(raw) {
         if (raw === null) return emptyRoster();
-        const roster = JSON.parse(raw);
+        const roster = parseJson(raw);
         if (!isObject(roster) || !validAccounts(roster.accounts) || !isObject(roster.units)
             || Object.entries(roster.units).some(([id, units]) =>
                 !roster.accounts.some((account) => account.id === id) || !validUnits(units))) {
-            throw new Error('本機持有清單格式錯誤');
+            throw new LocalRosterFormatError();
         }
         return roster;
+    }
+
+    function uidFromKey(key) {
+        const parts = parseJson(key);
+        return strings(parts) && parts.length === 2 ? parts[1] : key;
+    }
+
+    function importedUids(storage) {
+        const stored = parseJson(storage.getItem(IMPORTED_UIDS_KEY));
+        const result = new Set(strings(stored) ? stored : []);
+        for (let index = 0; index < storage.length; index++) {
+            const name = storage.key(index);
+            if (!name?.startsWith(IMPORT_PREFIX)) continue;
+            // 階段 1 的記號以 [appId, uid] 作為 key，舊用戶也要保留跨帳號確認。
+            result.add(uidFromKey(name.slice(IMPORT_PREFIX.length)));
+        }
+        return result;
     }
 
     async function withLock(locks, name, task) {
@@ -175,7 +214,7 @@
     }
 
     function createLocalStore({ storage, locks }) {
-        const read = () => readStored(storage, LOCAL_KEY);
+        const read = () => parseRoster(storage.getItem(LOCAL_KEY));
         function save(base, edited) {
             return withLock(locks, LOCAL_KEY, () => {
                 const data = mergeRoster(base, edited, read());
@@ -183,17 +222,34 @@
                 return data;
             });
         }
-        return { read, save };
+        function resetCorrupt(backupRaw) {
+            return withLock(locks, LOCAL_KEY, async () => {
+                const raw = storage.getItem(LOCAL_KEY);
+                try {
+                    parseRoster(raw);
+                } catch (cause) {
+                    if (!(cause instanceof LocalRosterFormatError)) throw cause;
+                    // 下載啟動失敗時保留原字串，讓使用者可以重試。
+                    await backupRaw(raw);
+                    if (storage.getItem(LOCAL_KEY) === raw) storage.removeItem(LOCAL_KEY);
+                }
+            });
+        }
+        return { read, save, resetCorrupt, hasImported: () => importedUids(storage).size > 0 };
     }
 
-    function createCloudStore({ localStore, storage, key, locks, transact, backup, now = Date.now }) {
-        const importKey = LOCAL_KEY + '.imported.' + key;
+    function createCloudStore({
+        localStore, storage, key, uid = uidFromKey(key), locks, transact, backup, confirmImport, onInvalidLocal, now = Date.now
+    }) {
+        const importKey = IMPORT_PREFIX + key;
         const locked = (task) => withLock(locks, LOCAL_KEY + '.cloud.' + key, task);
 
-        async function readCloud(transaction) {
+        async function readCloud(transaction, localAccounts = []) {
             const accountDoc = await transaction.get('accounts');
             const accounts = readRows(accountDoc, 'accounts', validAccounts);
-            const unitDocs = new Map(await Promise.all(accounts.map(async ({ id }) => [id, await transaction.get(id)])));
+            // 合併只會保留本機或雲端仍列出的帳號，寫入前先讀這些帳號的全部角色文件。
+            const ids = new Set([...accounts, ...localAccounts].map(({ id }) => id));
+            const unitDocs = new Map(await Promise.all(Array.from(ids, async (id) => [id, await transaction.get(id)])));
             const units = {};
             for (const [id, doc] of unitDocs) {
                 const list = readRows(doc, 'units', validUnits);
@@ -225,25 +281,45 @@
 
         const read = () => transact(async (tx) => (await readCloud(tx)).data);
         const save = (base, edited) => locked(() => transact(async (tx) => {
-            const remote = await readCloud(tx);
+            const remote = await readCloud(tx, edited.accounts);
             const data = mergeRoster(base, edited, remote.data);
             writeCloud(tx, remote, data);
             return data;
         }));
 
         function importLocal() {
-            return locked(async () => {
-                const local = localStore.read();
-                const imported = readStored(storage, importKey);
-                if (!local.accounts.length || same(local, imported)) return read();
+            // 匯入固定先取本機鎖再取雲端鎖，讓不同 uid 也依序確認並寫入匯入紀錄。
+            return withLock(locks, LOCAL_KEY, () => locked(async () => {
+                let local;
+                try {
+                    local = localStore.read();
+                } catch (cause) {
+                    if (!(cause instanceof LocalRosterFormatError)) throw cause;
+                    onInvalidLocal?.();
+                    return;
+                }
+                if (!local.accounts.length) return;
+                let imported;
+                const marker = storage.getItem(importKey);
+                try {
+                    imported = parseRoster(marker);
+                } catch (cause) {
+                    if (!(cause instanceof LocalRosterFormatError)) throw cause;
+                    imported = emptyRoster();
+                }
+                if (same(local, imported)) return;
+                const previousUids = importedUids(storage);
+                if (marker !== null) previousUids.add(uid);
+                if (previousUids.size && !previousUids.has(uid)
+                    && await confirmImport?.({ uid, importedUids: [...previousUids] }) !== true) return;
 
                 let backedUp;
                 const data = await transact(async (tx) => {
-                    const remote = await readCloud(tx);
+                    const remote = await readCloud(tx, local.accounts);
                     const merged = mergeLocalIntoCloud(local, remote.data, imported);
                     if (!same(remote.data, merged)) {
                         // 交易重跑若讀到另一個版本的清單，提交前備份新的內容。
-                        if (!same(backedUp, remote.data)) {
+                        if (remote.data.accounts.length && !same(backedUp, remote.data)) {
                             await backup(remote.data);
                             backedUp = remote.data;
                         }
@@ -253,9 +329,12 @@
                 });
 
                 // 只記錄這次成功匯入的本機內容。雲端資料留在雲端與本分頁記憶體。
-                storage.setItem(importKey, JSON.stringify(local));
+                previousUids.add(uid);
+                // 各自嘗試保留帳號紀錄和合併基準，寫入失敗時交易已完成。
+                try { storage.setItem(IMPORTED_UIDS_KEY, JSON.stringify([...previousUids])); } catch {}
+                try { storage.setItem(importKey, JSON.stringify(local)); } catch {}
                 return data;
-            });
+            })).then((data) => data ?? read());
         }
         return { read, save, importLocal };
     }
@@ -263,7 +342,7 @@
     const api = {
         LOCAL_KEY, emptyRoster, makeId, ordered, addAccount, renameAccount, moveAccount, trashAccount, restoreAccount,
         addUnit, setUnitTags, trashUnit, restoreUnit, characterId, mergeRoster, mergeLocalIntoCloud,
-        createLocalStore, createCloudStore
+        createLocalStore, createCloudStore, LocalRosterFormatError
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.MSOwned = api;

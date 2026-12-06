@@ -2,17 +2,20 @@
 // emptyRoster() → { accounts, units }。makeId('a' 或 'u', token) 建立 id。
 // addAccount / renameAccount / moveAccount / trashAccount / restoreAccount：回傳新清單。
 // addUnit / setUnitTags / trashUnit / restoreUnit：按帳號操作，回傳新清單。
+// addGachaUnits(data, accountId, inputs, now)：批次加入含 from 的角色；呼叫端在 update 內檢查來源。
 // characterId(index, name, lookupCharacter) → 名冊編號或 null，可傳入 pools.js 的查詢函式。
 // mergeRoster(base, local, remote) 依 id、依欄位三方合併；同一欄有衝突時用 local。
 // 同 id 無基準時，相同欄位照留，相異欄位採 updatedAt 較新的值，同時間採 remote。
 // 只出現在基準的列不保留。
 // mergeLocalIntoCloud(local, cloud, importedLocal?) 以上次匯入的本機清單為基準。
 // createLocalStore({ storage, locks? }) → read(), save(base, edited)。
+//   另提供 update(edit)，在本機鎖內以最新清單執行同步編輯函式。
 //   read() 遇格式錯誤會拋 LocalRosterFormatError；hasImported() 查本機曾否併入。
 //   resetCorrupt(backupRaw) 在本機鎖內重新確認格式，備份原字串後刪除本機清單。
 //   重置需要 storage.removeItem；提供 storage.length 與 key(index) 可辨識舊版匯入記號。
 // createCloudStore({ localStore, storage, key, uid?, locks?, transact, backup, confirmImport?, onInvalidLocal?, now? })
-//   → read(), save(base, edited), importLocal()。key 須包含 appId 與登入 uid。
+//   → read(), save(base, edited), update(edit), importLocal()。
+//   update(edit) 在交易內用最新清單執行同步編輯函式，重試時可能重跑。key 須包含 appId 與登入 uid。
 //   uid 預設從 [appId, uid] 取出，其他格式用 key。已併入其他 uid 時，confirmImport({ uid, importedUids }) 回傳 Promise<boolean>；
 //   略過或拒絕確認時只讀雲端。遇本機格式錯誤時通知 onInvalidLocal() 並只讀雲端。
 //   transact(work) 以交易執行 work({ get(key), set(key, doc) })。
@@ -87,6 +90,20 @@
         return { ...data, units: { ...data.units, [accountId]: [...list, unit] } };
     }
 
+    function addGachaUnits(data, accountId, inputs, now) {
+        const list = unitsOf(data, accountId);
+        const ids = new Set(list.map(({ id }) => id));
+        const units = inputs.map(({ id, name, cid, from }) => {
+            if (!validId(id, 'u') || ids.has(id)) throw new Error('角色識別字無效或重複');
+            if (cid !== null && !validCid(cid)) throw new Error('名冊編號無效');
+            if (!from || typeof from.rid !== 'string' || !from.rid || from.name !== name
+                || !Number.isSafeInteger(from.k) || from.k < 1) throw new Error('抽卡來源無效');
+            ids.add(id);
+            return { id, name: cleanName(name), cid, tags: [], from, state: 'owned', createdAt: now, updatedAt: now };
+        });
+        return { ...data, units: { ...data.units, [accountId]: [...list, ...units] } };
+    }
+
     function updateUnit(data, accountId, id, changes, now) {
         const list = unitsOf(data, accountId);
         if (!list.some((unit) => unit.id === id)) throw new Error('找不到角色');
@@ -141,7 +158,45 @@
     }
 
     function mergeLocalIntoCloud(local, cloud, importedLocal = emptyRoster()) {
-        return mergeRoster(importedLocal, local, cloud);
+        // 同一筆抽卡可能在離線和雲端各自加入。以雲端 unit 為準，併入本機新增註記與明確的垃圾桶變更。
+        const sourceKey = ({ rid, name, k }) => JSON.stringify([rid, name, k]);
+        const cloudSources = new Map();
+        for (const [accountId, units] of Object.entries(cloud.units)) {
+            units.forEach((unit) => {
+                if (unit.from) cloudSources.set(sourceKey(unit.from), { accountId, unit });
+            });
+        }
+
+        const duplicates = new Map();
+        const units = Object.fromEntries(Object.entries(local.units).map(([accountId, list]) => [
+            accountId, list.filter((unit) => {
+                const match = unit.from && cloudSources.get(sourceKey(unit.from));
+                if (!match || (match.accountId === accountId && match.unit.id === unit.id)) return true;
+                const previous = importedLocal.units[accountId]?.find((row) => row.id === unit.id);
+                duplicates.set(match.unit, { unit, previous });
+                return false;
+            })
+        ]));
+        const merged = mergeRoster(importedLocal, { ...local, units }, cloud);
+        if (!duplicates.size) return merged;
+
+        for (const [accountId, list] of Object.entries(merged.units)) {
+            merged.units[accountId] = list.map((unit) => {
+                const match = unit.from && cloudSources.get(sourceKey(unit.from));
+                const duplicate = match?.accountId === accountId && duplicates.get(match.unit);
+                if (!duplicate) return unit;
+                const { unit: localUnit, previous } = duplicate;
+                const addedTags = localUnit.tags.filter((tag) => !previous?.tags.includes(tag));
+                const tags = [...new Set([...unit.tags, ...addedTags])];
+                const cid = unit.cid ?? localUnit.cid;
+                const changedState = previous ? previous.state !== localUnit.state
+                    : localUnit.state === 'trashed' && localUnit.updatedAt > unit.updatedAt;
+                const state = changedState ? localUnit.state : unit.state;
+                if (same(tags, unit.tags) && cid === unit.cid && state === unit.state) return unit;
+                return { ...unit, tags, cid, state, updatedAt: Math.max(unit.updatedAt, localUnit.updatedAt) };
+            });
+        }
+        return merged;
     }
 
     const validCid = (cid) => typeof cid === 'string' && /^c\d+$/.test(cid);
@@ -235,7 +290,13 @@
                 }
             });
         }
-        return { read, save, resetCorrupt, hasImported: () => importedUids(storage).size > 0 };
+        const update = (edit) => withLock(locks, LOCAL_KEY, () => {
+            const base = read();
+            const data = edit(base);
+            if (data !== base) storage.setItem(LOCAL_KEY, JSON.stringify(data));
+            return data;
+        });
+        return { read, save, update, resetCorrupt, hasImported: () => importedUids(storage).size > 0 };
     }
 
     function createCloudStore({
@@ -283,6 +344,21 @@
         const save = (base, edited) => locked(() => transact(async (tx) => {
             const remote = await readCloud(tx, edited.accounts);
             const data = mergeRoster(base, edited, remote.data);
+            writeCloud(tx, remote, data);
+            return data;
+        }));
+
+        const update = (edit) => locked(() => transact(async (tx) => {
+            const remote = await readCloud(tx);
+            const data = edit(remote.data);
+            if (data === remote.data) return data;
+            // 編輯函式可能新建帳號與角色。所有角色文件仍要在寫入前讀取。
+            const newIds = Object.keys(data.units).filter((id) => !remote.unitDocs.has(id));
+            await Promise.all(newIds.map(async (id) => {
+                const doc = await tx.get(id);
+                if (doc !== null) throw new Error('帳號的角色文件已存在，請再試一次。');
+                remote.unitDocs.set(id, doc);
+            }));
             writeCloud(tx, remote, data);
             return data;
         }));
@@ -336,12 +412,12 @@
                 return data;
             })).then((data) => data ?? read());
         }
-        return { read, save, importLocal };
+        return { read, save, update, importLocal };
     }
 
     const api = {
         LOCAL_KEY, emptyRoster, makeId, ordered, addAccount, renameAccount, moveAccount, trashAccount, restoreAccount,
-        addUnit, setUnitTags, trashUnit, restoreUnit, characterId, mergeRoster, mergeLocalIntoCloud,
+        addUnit, addGachaUnits, setUnitTags, trashUnit, restoreUnit, characterId, mergeRoster, mergeLocalIntoCloud,
         createLocalStore, createCloudStore, LocalRosterFormatError
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

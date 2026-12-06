@@ -424,3 +424,51 @@ test('未登入新增後重新建立本機 store，帳號和角色仍可讀取',
     await f.local.save(O.emptyRoster(), roster());
     assert.deepEqual(O.createLocalStore({ storage: f.storage }).read(), roster());
 });
+
+test('本機更新在鎖內重新讀取清單', async () => {
+    const values = new Map();
+    const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+    const store = O.createLocalStore({ storage });
+    await Promise.all([
+        store.update((data) => O.addAccount(data, { id: 'a_one', name: '主帳', now: 1 })),
+        store.update((data) => O.addAccount(data, { id: 'a_two', name: '副帳', now: 2 }))
+    ]);
+    assert.deepEqual(store.read().accounts.map(({ id }) => id), ['a_one', 'a_two']);
+});
+
+test('本機併入雲端時，同一抽卡來源保留既有雲端角色', () => {
+    const from = { rid: '10', name: '角色', k: 1 };
+    const cloud = roster();
+    cloud.units[accountId][0] = { ...unit(cloud), from, state: 'trashed' };
+    let local = O.addAccount(O.emptyRoster(), { id: 'a_other', name: '副帳', now: 3 });
+    local = O.addUnit(local, 'a_other', { id: 'u_other', name: '角色', now: 4 });
+    local.units.a_other[0].from = from;
+    local.units.a_other[0].tags = ['同族'];
+    const merged = O.mergeLocalIntoCloud(local, cloud);
+    assert.deepEqual(Object.values(merged.units).flat(), [{ ...unit(cloud), tags: ['同族'], updatedAt: 4 }]);
+});
+
+test('雲端交易序列化兩個分頁的新帳號與角色，讀取文件後才寫入', async () => {
+    const { cloud, docs } = fixture();
+    const add = (id) => cloud().update((data) => {
+        const from = { rid: '10', name: '角色', k: 1 };
+        if (Object.values(data.units).flat().some((unit) => unit.from?.rid === '10')) return data;
+        const next = O.addAccount(data, { id, name: '主帳', now: 1 });
+        return O.addGachaUnits(next, id, [{ id: 'u_one', name: from.name, cid: null, from }], 2);
+    });
+    await Promise.all([add('a_one'), add('a_two')]);
+    assert.deepEqual(docs.get('accounts').accounts.map(({ id }) => id), ['a_one']);
+    assert.deepEqual(docs.get('a_one').units.map(({ from }) => from), [{ rid: '10', name: '角色', k: 1 }]);
+    assert.equal(docs.get('a_one').version, 1);
+});
+
+test('本機同來源角色手動進垃圾桶，後續匯入套用一次', () => {
+    const from = { rid: '10', name: '角色', k: 1 };
+    const cloud = O.addGachaUnits(account(), accountId, [{ id: unitId, name: from.name, cid: null, from }], 2);
+    const local = O.addGachaUnits(account(), accountId, [{ id: 'u_other', name: from.name, cid: null, from }], 3);
+    const deleted = O.trashUnit(local, accountId, 'u_other', 4);
+    const merged = O.mergeLocalIntoCloud(deleted, cloud, local);
+    assert.equal(unit(merged).state, 'trashed');
+    const restored = O.restoreUnit(merged, accountId, unitId, 5);
+    assert.deepEqual(O.mergeLocalIntoCloud(deleted, restored, deleted), restored);
+});

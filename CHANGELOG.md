@@ -3,6 +3,13 @@
 本專案所有重大變更都會記錄於此文件。
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [1.9.0] - 2026-12-07
+
+### 新增 (Added)
+- 持有角色清單新增 `renameUnit(data, accountId, id, { name, cid, fromName, fromK, now })`：改角色名稱與名冊編號，可一併改抽卡來源名稱與序號；保留 id、註記、狀態。給抽卡統計與果實分配的「改名兩邊同步」用。
+
+回滾：`git revert` 本版提交，回到 1.8.0（資料格式不變）；抽卡統計 1.14.0、果實分配 2.1.0 依賴本版，要一起退。
+
 ## [1.8.0] - 2026-12-07
 
 ### 新增 (Added)

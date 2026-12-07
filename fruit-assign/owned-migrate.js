@@ -203,10 +203,10 @@
 
     function planMigration({ slots, gachaRecords, existingRoster, roster, now = 0, rejectedPairings = [],
         accountSelections = {}, scope = '', idSeed = 'migration' }) {
-        const owned = isNode ? require('../monster-strike-toolbox/shared/owned.js') : root.MSOwned;
-        const pools = isNode ? require('../monster-strike-gacha-data/pools.js') : root.CharacterPools;
-        const notes = isNode ? require('../monster-strike-gacha/notes.js') : root.GachaNotes;
-        const sync = isNode ? require('../monster-strike-gacha/owned-sync.js') : root.GachaOwnedSync;
+        const owned = isNode ? require('../shared/owned.js') : root.MSOwned;
+        const pools = isNode ? require('../../monster-strike-gacha-data/pools.js') : root.CharacterPools;
+        const notes = isNode ? require('../gacha/notes.js') : root.GachaNotes;
+        const sync = isNode ? require('../gacha/owned-sync.js') : root.GachaOwnedSync;
         if (!Array.isArray(slots) || !Array.isArray(gachaRecords) || !Number.isFinite(now)) throw new Error('搬移輸入格式無效');
         const fixes = roster?.nameFixes?.renames instanceof Map ? roster.nameFixes : pools.readNameFixes(roster?.nameFixes);
         const index = pools.buildCharacterIndex(roster, { fixes });

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const O = require('../../monster-strike-toolbox/shared/owned.js');
+const O = require('../../shared/owned.js');
 const { planMigration, applyMigration } = require('../owned-migrate.js');
 const slotApi = require('../owned-slot.js');
 
@@ -371,10 +371,11 @@ test('部分搬移後選到另一個帳號會指出衝突，已建立的 unit �
 test('瀏覽器依 HTML 順序載入實際相依腳本，可直接規劃並套用搬移', () => {
     const root = path.join(__dirname, '..');
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const siteRoot = path.resolve(root, '../..');
     const context = vm.createContext({});
     for (const [, source] of html.matchAll(/<script src="([^"]+)"/g)) {
         if (source === 'script.js') break;
-        const file = path.resolve(root, source.startsWith('/') ? '..' + source : source);
+        const file = path.resolve(source.startsWith('/') ? siteRoot : root, source.replace(/^\//, ''));
         vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
     }
     vm.runInContext(`

@@ -5,7 +5,7 @@
 為《怪物彈珠》玩家設計的網頁工具，解決「果實分配複雜、庫存難以計算」的問題。
 管理角色的果實需求、盤點庫存，並透過雲端同步在不同裝置存取資料。
 
-🔗 **線上使用**：https://emily4027.github.io/monster-strike-fruit-assign/
+🔗 **線上使用**：https://emily4027.github.io/monster-strike-toolbox/fruit-assign/
 
 
 🧰 **工具箱首頁**：https://emily4027.github.io/monster-strike-toolbox/
@@ -46,7 +46,7 @@
 - **主力角色清單**：新增、搜尋、重新命名、刪除角色（更名時分配與已獲得狀態會一併轉移，並防止重複名稱）。
 - **升級到持有角色清單（2.0）**：登入後按「升級到持有角色清單」，先下載升級前備份，再確認每個存檔對應的持有帳號（一個帳號只綁一個存檔，不想升的選「保留舊版唯讀」）和同名自動配對表。升級後角色名稱與註記改由工具組共用的持有角色清單提供，舊欄位保留不刪。說明見 `docs/notes/fruit-assign/2026-12-07-改用持有角色清單.md`。
 - **➕ 加入角色（2.0 存檔）**：從持有角色清單挑角色加入主力或倉庫；新抽到的角色由抽卡統計自動加入清單。以下「從抽卡統計匯入」只用在還沒升級的 1.x 存檔。
-- **🎰 從抽卡統計匯入**：把[抽卡統計](https://emily4027.github.io/monster-strike-gacha/)紀錄裡抽到的角色直接加進來（登入時讀雲端紀錄，未登入時讀這台電腦的紀錄）。每個存檔綁定一個抽卡帳號（第一次匯入時綁定，之後要按「更換帳號」才能換；其他存檔在用的帳號會標出來並提醒），角色依月份收合（點月份展開），每隻角色可選「新增到主力 / 新增到倉庫 / 對應到已有角色 / 不需要 / 先不處理」：
+- **🎰 從抽卡統計匯入**：把[抽卡統計](https://emily4027.github.io/monster-strike-toolbox/gacha/)紀錄裡抽到的角色直接加進來（登入時讀雲端紀錄，未登入時讀這台電腦的紀錄）。每個存檔綁定一個抽卡帳號（第一次匯入時綁定，之後要按「更換帳號」才能換；其他存檔在用的帳號會標出來並提醒），角色依月份收合（點月份展開），每隻角色可選「新增到主力 / 新增到倉庫 / 對應到已有角色 / 不需要 / 先不處理」：
   - 抽到多隻同名角色時，第二隻起自動編號為「虹夏-2」「虹夏-3」……（主力與倉庫一起算）。
   - 一開始每隻角色都是「先不處理」，旁邊顯示建議的動作（已經手動新增過的同名角色會建議「對應」）；勾選活動後按「套用建議」可一次套用。名稱不同的也可以手動選擇對應。
   - 對應到名字不同的角色（例如錯字）時，可以選擇統一用哪個名字：改果實分配的角色名稱，或改抽卡統計的紀錄（登入時才會改抽卡統計，所有帳號寫成同一個名字的紀錄會一起改）。
@@ -85,18 +85,18 @@
 ## 🚀 快速開始
 
 ### 線上使用
-直接開啟：https://emily4027.github.io/monster-strike-fruit-assign/
+直接開啟：https://emily4027.github.io/monster-strike-toolbox/fruit-assign/
 如需雲端同步，按頁首的「🔑 Google 登入」即可。
 
 ### 本地開發
 本專案為純靜態網頁，但整合了 Firebase，**請透過本機伺服器開啟**，不要直接用 `file://` 開啟 `index.html`：
 
 ```bash
-git clone https://github.com/emily4027/monster-strike-fruit-assign.git
-cd monster-strike-fruit-assign
+git clone https://github.com/emily4027/monster-strike-toolbox.git
+# 留在同時包含 monster-strike-toolbox 與 monster-strike-gacha-data 的上層資料夾
 
 # 任選一種方式啟動本機伺服器
-python -m http.server 8000     # 然後開啟 http://localhost:8000
+python -m http.server 8000     # 然後開啟 http://localhost:8000/monster-strike-toolbox/fruit-assign/
 # 或使用 VS Code 的 Live Server 擴充功能
 ```
 

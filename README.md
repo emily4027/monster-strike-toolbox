@@ -12,8 +12,8 @@
 
 | 工具 | 說明 | 連結 |
 |------|------|------|
-| 🍏 果實分配計算機 | 管理角色果實配置、計算庫存需求 | [前往](https://emily4027.github.io/monster-strike-fruit-assign/)（[原始碼](https://github.com/emily4027/monster-strike-fruit-assign)） |
-| 📊 抽卡統計工具 | 紀錄抽卡結果 | [前往](https://emily4027.github.io/monster-strike-gacha/)（[原始碼](https://github.com/emily4027/monster-strike-gacha)） |
+| 🍏 果實分配計算機 | 管理角色果實配置、計算庫存需求 | [前往](https://emily4027.github.io/monster-strike-toolbox/fruit-assign/)（[原始碼](https://github.com/emily4027/monster-strike-toolbox/tree/main/fruit-assign)） |
+| 📊 抽卡統計工具 | 紀錄抽卡結果 | [前往](https://emily4027.github.io/monster-strike-toolbox/gacha/)（[原始碼](https://github.com/emily4027/monster-strike-toolbox/tree/main/gacha)） |
 
 ---
 
@@ -40,6 +40,14 @@
 - 電腦版多欄卡片，手機版（寬度 600px 以下）自動改為單欄，並縮小標題與連結圖示。
 
 ---
+
+## Repo 結構與測試
+
+- 根目錄是工具箱入口，`shared/` 提供共用程式。
+- `gacha/`、`fruit-assign/`、`bond/` 分別是抽卡統計、果實分配和羈絆場次工具。
+- 第四個工具是轉蛋資料庫，放在同一上層目錄的獨立 repo `monster-strike-gacha-data/`。
+
+在工具箱根目錄、三個工具子目錄和轉蛋資料庫根目錄，各自執行 `node --test tests/`。
 
 ## 🚀 快速開始
 

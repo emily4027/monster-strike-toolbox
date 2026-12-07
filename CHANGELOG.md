@@ -3,6 +3,10 @@
 本專案所有重大變更都會記錄於此文件。
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [1.10.0] - 2026-12-07
+
+- 三個工具併入工具箱 repo，統一從此網址進入 https://emily4027.github.io/monster-strike-toolbox/；回滾到上一版 1.9.0。
+
 ## [1.9.0] - 2026-12-07
 
 ### 新增 (Added)

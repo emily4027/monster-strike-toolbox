@@ -1,7 +1,7 @@
 // 對照新（MSShared.PATHS）舊（原字串）Firestore 路徑，結果必須完全相同
 const test = require('node:test');
 const assert = require('node:assert');
-const { PATHS } = require('../../monster-strike-toolbox/shared/shared.js');
+const { PATHS } = require('../../shared/shared.js');
 
 const getSaveDocName = (slot) => (slot === 'default' ? 'fruit_assign' : `fruit_assign_${slot}`);
 const oldSave = (appId, uid, slot) => ['artifacts', appId, 'users', uid, 'fruit_data', getSaveDocName(slot)];

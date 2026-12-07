@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const pools = require('../../monster-strike-gacha-data/pools.js');
+const pools = require('../../../monster-strike-gacha-data/pools.js');
 
 // 從 script.js 取出 fixGachaName 的實際程式碼 (標記之間)，在帶有 CharacterPools 的沙盒執行
 const source = fs.readFileSync(path.join(__dirname, '..', 'script.js'), 'utf8').replace(/\r\n/g, '\n');

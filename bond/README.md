@@ -2,7 +2,7 @@
 
 > 終極目標與方向：見[工具箱 VISION.md](https://github.com/emily4027/monster-strike-toolbox/blob/main/VISION.md)。
 
-線上版：https://emily4027.github.io/monster-strike-bond/
+線上版：https://emily4027.github.io/monster-strike-toolbox/bond/
 
 管理自己每個遊戲帳號的羈絆隊友（最多 3 位），依等級差估算跑滿羈絆條要打幾場，記錄達成次數、下一次獎勵，以及距離下一張寶珠交換券還差幾天。
 
@@ -47,13 +47,13 @@
 
 ## 本機開發
 
-`index.html` 用 `/monster-strike-toolbox/...` 根相對路徑載入共用檔，所以要在**上層資料夾**（同時包含 `monster-strike-toolbox` 與 `monster-strike-bond`）起伺服器：
+`index.html` 用 `/monster-strike-toolbox/...` 根相對路徑載入共用檔，所以要在**上層資料夾**（包含 `monster-strike-toolbox` 的 `Monster-Strike` 資料夾）起伺服器：
 
 ```bash
 jwebserver -p 8000
 ```
 
-然後開 `http://localhost:8000/monster-strike-bond/`（Firebase 登入要用 `localhost`，不要用 `127.0.0.1`）。
+然後開 `http://localhost:8000/monster-strike-toolbox/bond/`（Firebase 登入要用 `localhost`，不要用 `127.0.0.1`）。
 
 ```bash
 node --test tests/

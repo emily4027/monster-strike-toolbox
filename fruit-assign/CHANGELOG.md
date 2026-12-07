@@ -3,6 +3,10 @@
 本專案所有重大變更都會記錄於此文件。
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [2.4.1] - 2026-12-07
+
+- 併入工具箱 repo，網址改為 https://emily4027.github.io/monster-strike-toolbox/fruit-assign/；回滾到上一版 2.4.0。
+
 ## [2.4.0] - 2026-12-07
 
 ### 新增 (Added)

@@ -208,7 +208,7 @@
         return lib && typeof lib.splitCharacterName === 'function' ? lib.splitCharacterName : null;
     }
     function tryRequirePools() {
-        try { return require('../monster-strike-gacha-data/pools.js'); } catch (e) { return null; }
+        try { return require('../../monster-strike-gacha-data/pools.js'); } catch (e) { return null; }
     }
     function renameCharacters(notes, tag, rename) {
         if (typeof notes !== 'string' || !notes || tag === 'orb' || typeof rename !== 'function') return notes;

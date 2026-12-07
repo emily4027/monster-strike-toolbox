@@ -5,10 +5,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const { planMigration, applyMigration } = require('../owned-migrate.js');
-const owned = require('../../monster-strike-toolbox/shared/owned.js');
-const pools = require('../../monster-strike-gacha-data/pools.js');
-const notes = require('../../monster-strike-gacha/notes.js');
-const sync = require('../../monster-strike-gacha/owned-sync.js');
+const owned = require('../../shared/owned.js');
+const pools = require('../../../monster-strike-gacha-data/pools.js');
+const notes = require('../../gacha/notes.js');
+const sync = require('../../gacha/owned-sync.js');
 
 const roster = {
     characters: [{ id: 'c001', name: '雷姆' }, { id: 'c002', name: '御坂美琴' }],

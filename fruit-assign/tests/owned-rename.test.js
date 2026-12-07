@@ -2,11 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const O = require('../../monster-strike-toolbox/shared/owned.js');
-const GachaNotes = require('../../monster-strike-gacha/notes.js');
-const { pendingRecords } = require('../../monster-strike-gacha/owned-sync.js');
+const O = require('../../shared/owned.js');
+const GachaNotes = require('../../gacha/notes.js');
+const { pendingRecords } = require('../../gacha/owned-sync.js');
 const { sameContent } = require('../drafts.js');
-const CharacterPools = require('../../monster-strike-gacha-data/pools.js');
+const CharacterPools = require('../../../monster-strike-gacha-data/pools.js');
 
 const script = fs.readFileSync(require.resolve('../script.js'), 'utf8');
 const block = (name, next) => {

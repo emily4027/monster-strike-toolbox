@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const { createNameDisplay } = require('../display.js');
 const { getCleanNotes, rankCharacters, formatCharacterString, recordedCharactersOf,
     characterCounts, adjustCharacterCount } = require('../notes.js');
-const pools = require('../../monster-strike-gacha-data/pools.js');
+const pools = require('../../../monster-strike-gacha-data/pools.js');
 
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const strip = (html) => html.replace(/<[^>]*>/g, '');

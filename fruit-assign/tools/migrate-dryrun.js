@@ -4,9 +4,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { planMigration, applyMigration } = require('../owned-migrate.js');
-const { emptyRoster } = require('../../monster-strike-toolbox/shared/owned.js');
-const roster = require('../../monster-strike-gacha-data/characters.json');
-const nameFixes = require('../../monster-strike-gacha-data/backup/firestore/characters.json');
+const { emptyRoster } = require('../../shared/owned.js');
+const roster = require('../../../monster-strike-gacha-data/characters.json');
+const nameFixes = require('../../../monster-strike-gacha-data/backup/firestore/characters.json');
 
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/u, ''));
 const cell = (value) => String(value).replace(/[\\|]/gu, '\\$&').replace(/[\r\n]+/gu, ' ');

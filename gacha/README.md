@@ -2,7 +2,7 @@
 
 > 終極目標與方向：見[工具箱 VISION.md](https://github.com/emily4027/monster-strike-toolbox/blob/main/VISION.md)。
 
-🔗 **線上使用**：https://emily4027.github.io/monster-strike-gacha/
+🔗 **線上使用**：https://emily4027.github.io/monster-strike-toolbox/gacha/
 
 🧰 **工具箱首頁**：https://emily4027.github.io/monster-strike-toolbox/
 

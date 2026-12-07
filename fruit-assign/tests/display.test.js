@@ -7,7 +7,7 @@ const path = require('node:path');
 const { createNameDisplay } = require('../display.js');
 const { DATA_FIELDS } = require('../storage.js');
 const { matchesUnitName } = require('../owned-slot.js');
-const pools = require('../../monster-strike-gacha-data/pools.js');
+const pools = require('../../../monster-strike-gacha-data/pools.js');
 
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ROSTER = {

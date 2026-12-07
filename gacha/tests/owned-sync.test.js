@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const O = require('../../monster-strike-toolbox/shared/owned.js');
+const O = require('../../shared/owned.js');
 const { createOwnedSync, detectRename, pendingRecords, saveThenSync } = require('../owned-sync.js');
 const { createStore } = require('../storage.js');
 
@@ -348,7 +348,7 @@ test('刪光確認最多列五隻角色及總數，並列持有帳號名稱', as
 function pageFixture(initial, held, { file, fixes, signedIn = false } = {}) {
     const fs = require('node:fs');
     const vm = require('node:vm');
-    const pools = require('../../monster-strike-gacha-data/pools.js');
+    const pools = require('../../../monster-strike-gacha-data/pools.js');
     const writes = [];
     const prompts = [];
     const elements = new Map();
@@ -508,7 +508,7 @@ test('改名對話框顯示紀錄原名，取消或關閉會還原整筆紀錄�
     const fs = require('node:fs');
     const html = fs.readFileSync(require.resolve('../index.html'), 'utf8');
     assert.match(html, /<button [^>]*value="cancel" autofocus>取消<\/button>/);
-    const pools = require('../../monster-strike-gacha-data/pools.js');
+    const pools = require('../../../monster-strike-gacha-data/pools.js');
     const fixes = pools.readNameFixes({ renames: [{ from: '舊別名', to: '舊名' }, { from: '新別名', to: '亞森' }] });
     const f = fixture();
     const initial = [savedRecord('舊別名')];
@@ -655,7 +655,7 @@ test('載入備份只存抽卡紀錄，保留已連結和失去來源的持有�
     const held = f.store.read();
     const page = pageFixture(initial, held, {
         file: [savedRecord('砲姐-2(同族)'), savedRecord('亞森', { id: 44 })],
-        fixes: require('../../monster-strike-gacha-data/pools.js').readNameFixes({
+        fixes: require('../../../monster-strike-gacha-data/pools.js').readNameFixes({
             renames: [{ from: '砲姐', to: '御坂美琴' }]
         })
     });

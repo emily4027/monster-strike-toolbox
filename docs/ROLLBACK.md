@@ -10,4 +10,6 @@
 | gacha-data 轉蛋資料庫 | 程式與 json：`git revert` 後 push；爬蟲壞掉先停用 workflow；Firestore 共用資料：爬蟲每日備份到 `backup/firestore/`，先用 Actions「備份比較（只讀）」確認，再在本機用 `scraper/restore.js --yes` 還原 |
 | bond 羈絆場次 | `git revert` 後 push；使用者資料用 JSON 下載／載入還原（登出、載入備份前會自動下載備份） |
 
-通用：`git revert <壞掉的 commit>` 後 push，GitHub Pages 自動重新部署；對照上一版用 `git diff v<上一版> HEAD`。
+通用：`git revert <壞掉的 commit>` 後 push，GitHub Pages 自動重新部署；對照上一版用 `git diff <上一版 tag> HEAD`（gacha、fruit-assign、bond 的 tag 是 `gacha-v`、`fruit-v`、`bond-v` 前綴，加 `-- <子資料夾>` 只看該工具）。
+
+合併 repo（2026-12-07）整個退回：工具箱 `git revert bc02468` 與三個 subtree 合併提交；舊 3 repo 在 GitHub 取消封存（Settings → Unarchive）後 `git revert` 轉址提交，舊網址即恢復原工具；gacha-data `git revert 32cc843`。

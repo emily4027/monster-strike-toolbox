@@ -1,23 +1,59 @@
-# 🧰 怪物彈珠工具箱 (Monster Strike Toolbox)
+# 🧰 怪物彈珠工具組 (Monster Strike Toolbox)
 
-> 終極目標與方向：見 [VISION.md](VISION.md)（適用整組工具）。
+> 終極目標與方向：見 [VISION.md](VISION.md)。
 
-🔗 **線上使用**：https://emily4027.github.io/monster-strike-toolbox/
+讓多帳號的《怪物彈珠》玩家在一個地方管好抽卡、果實和羈絆。從工具箱首頁進出各工具，共用 Google 登入與角色名冊。
 
-《怪物彈珠》輔助工具的整合入口頁。把各個獨立的小工具集中在同一個首頁，並提供統一的 Google 登入，讓需要雲端儲存的工具共用登入狀態。
-
----
-
-## 🧩 收錄的工具
-
-| 工具 | 說明 | 連結 |
-|------|------|------|
-| 🍏 果實分配計算機 | 管理角色果實配置、計算庫存需求 | [前往](https://emily4027.github.io/monster-strike-toolbox/fruit-assign/)（[原始碼](https://github.com/emily4027/monster-strike-toolbox/tree/main/fruit-assign)） |
-| 📊 抽卡統計工具 | 紀錄抽卡結果 | [前往](https://emily4027.github.io/monster-strike-toolbox/gacha/)（[原始碼](https://github.com/emily4027/monster-strike-toolbox/tree/main/gacha)） |
+🔗 **工具箱首頁**：https://emily4027.github.io/monster-strike-toolbox/
 
 ---
 
-## ✨ 功能
+## 🧩 工具一覽
+
+| 工具 | 做什麼 | 線上使用 | 說明文件 | 版本 |
+|------|------|------|------|------|
+| 📊 抽卡統計 | 記錄各帳號在各活動的抽蛋投入與結果 | [開啟](https://emily4027.github.io/monster-strike-toolbox/gacha/) | [gacha/](gacha/README.md) | 1.15.1 |
+| 🍏 果實分配計算機 | 管理角色的果實配置、算庫存需求 | [開啟](https://emily4027.github.io/monster-strike-toolbox/fruit-assign/) | [fruit-assign/](fruit-assign/README.md) | 2.4.1 |
+| 🤝 羈絆場次 | 記錄每天的羈絆場次、排出最省場數的組合 | [開啟](https://emily4027.github.io/monster-strike-toolbox/bond/) | [bond/](bond/README.md) | 1.1.2 |
+| 🗂️ 轉蛋資料庫 | 活動清單、卡池、角色名冊與「我的角色」；每日爬官網公告 | [開啟](https://emily4027.github.io/monster-strike-gacha-data/) | [另一個 repo](https://github.com/emily4027/monster-strike-gacha-data) | 1.17.1 |
+
+版本以各工具的 CHANGELOG 與 git tag 為準（本 repo 的子資料夾工具 tag 為 `gacha-v`、`fruit-v`、`bond-v` 前綴，工具箱本身為 `v`）。
+
+---
+
+## 📁 Repo 結構
+
+```
+monster-strike-toolbox/
+├── index.html、script.js、tools.js …  # 工具箱首頁
+├── shared/        # 各工具共用：Firebase 設定、登入、持有角色清單、Firestore 路徑
+├── theme.css      # 共用外觀
+├── gacha/         # 抽卡統計
+├── fruit-assign/  # 果實分配
+├── bond/          # 羈絆場次
+└── docs/          # 介面約定、回滾、開發筆記
+```
+
+轉蛋資料庫因為每天由爬蟲自動更新，獨立放在 [monster-strike-gacha-data](https://github.com/emily4027/monster-strike-gacha-data)。gacha、fruit-assign、bond 原本各自一個 repo，2026-12-07 連同歷史併入本 repo，舊網址會自動轉到新網址。
+
+---
+
+## 🚀 本機開發
+
+各工具用 `/monster-strike-toolbox/…`、`/monster-strike-gacha-data/…` 這種網站根路徑互相引用，所以要把兩個 repo clone 在同一層，從**上一層**開伺服器（Google 登入需要 `http(s)`，不能用 `file://`）：
+
+```bash
+mkdir Monster-Strike && cd Monster-Strike
+git clone https://github.com/emily4027/monster-strike-toolbox.git
+git clone https://github.com/emily4027/monster-strike-gacha-data.git
+python -m http.server 8001     # 開 http://127.0.0.1:8001/monster-strike-toolbox/
+```
+
+測試：在工具箱根目錄、`gacha/`、`fruit-assign/`、`bond/` 與轉蛋資料庫根目錄各自執行 `node --test tests/`（不需要安裝套件）。
+
+---
+
+## 🧰 工具箱首頁（本頁）
 
 ### 🚀 整合入口
 - 卡片式導覽，點擊卡片即可前往對應工具。
@@ -41,26 +77,7 @@
 
 ---
 
-## Repo 結構與測試
-
-- 根目錄是工具箱入口，`shared/` 提供共用程式。
-- `gacha/`、`fruit-assign/`、`bond/` 分別是抽卡統計、果實分配和羈絆場次工具。
-- 第四個工具是轉蛋資料庫，放在同一上層目錄的獨立 repo `monster-strike-gacha-data/`。
-
-在工具箱根目錄、三個工具子目錄和轉蛋資料庫根目錄，各自執行 `node --test tests/`。
-
-## 🚀 快速開始
-
-### 本地開發
-Google 登入需要 `http(s)` 環境，**請勿直接用 `file://` 開啟**，請使用本機伺服器：
-
-```bash
-git clone https://github.com/emily4027/monster-strike-toolbox.git
-cd monster-strike-toolbox
-
-python -m http.server 8000     # 然後開啟 http://localhost:8000
-# 或使用 VS Code 的 Live Server 擴充功能
-```
+## 🛠 工具箱首頁的開發
 
 ### ➕ 新增一個工具卡片
 在 `tools.js` 的 `MS_TOOLS` 陣列多加一筆即可：
@@ -110,7 +127,7 @@ python -m http.server 8000     # 然後開啟 http://localhost:8000
 
 ---
 
-## 📂 檔案結構
+## 📂 工具箱首頁的檔案
 
 ```
 .

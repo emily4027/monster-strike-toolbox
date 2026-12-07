@@ -12,12 +12,12 @@
 
 | 工具 | 做什麼 | 線上使用 | 說明文件 | 版本 |
 |------|------|------|------|------|
-| 📊 抽卡統計 | 記錄各帳號在各活動的抽蛋投入與結果 | [開啟](https://emily4027.github.io/monster-strike-toolbox/gacha/) | [gacha/](gacha/README.md) | 1.15.1 |
-| 🍏 果實分配計算機 | 管理角色的果實配置、算庫存需求 | [開啟](https://emily4027.github.io/monster-strike-toolbox/fruit-assign/) | [fruit-assign/](fruit-assign/README.md) | 2.4.1 |
-| 🤝 羈絆場次 | 記錄每天的羈絆場次、排出最省場數的組合 | [開啟](https://emily4027.github.io/monster-strike-toolbox/bond/) | [bond/](bond/README.md) | 1.1.2 |
-| 🗂️ 轉蛋資料庫 | 活動清單、卡池、角色名冊與「我的角色」；每日爬官網公告 | [開啟](https://emily4027.github.io/monster-strike-gacha-data/) | [另一個 repo](https://github.com/emily4027/monster-strike-gacha-data) | 1.17.1 |
+| 📊 抽卡統計 | 記錄各帳號在各活動的抽蛋投入與結果 | [開啟](https://emily4027.github.io/monster-strike-toolbox/gacha/) | [gacha/](gacha/README.md) | ![抽卡統計版本](https://img.shields.io/github/v/tag/emily4027/monster-strike-toolbox?filter=gacha-v*&label=) |
+| 🍏 果實分配計算機 | 管理角色的果實配置、算庫存需求 | [開啟](https://emily4027.github.io/monster-strike-toolbox/fruit-assign/) | [fruit-assign/](fruit-assign/README.md) | ![果實分配版本](https://img.shields.io/github/v/tag/emily4027/monster-strike-toolbox?filter=fruit-v*&label=) |
+| 🤝 羈絆場次 | 記錄每天的羈絆場次、排出最省場數的組合 | [開啟](https://emily4027.github.io/monster-strike-toolbox/bond/) | [bond/](bond/README.md) | ![羈絆場次版本](https://img.shields.io/github/v/tag/emily4027/monster-strike-toolbox?filter=bond-v*&label=) |
+| 🗂️ 轉蛋資料庫 | 活動清單、卡池、角色名冊與「我的角色」；每日爬官網公告 | [開啟](https://emily4027.github.io/monster-strike-gacha-data/) | [另一個 repo](https://github.com/emily4027/monster-strike-gacha-data) | ![轉蛋資料庫版本](https://img.shields.io/github/v/tag/emily4027/monster-strike-gacha-data?sort=semver&label=) |
 
-版本以各工具的 CHANGELOG 與 git tag 為準（本 repo 的子資料夾工具 tag 為 `gacha-v`、`fruit-v`、`bond-v` 前綴，工具箱本身為 `v`）。
+版本欄由 [shields.io](https://shields.io) 讀各工具最新的 git tag 自動顯示，發版打 tag 就會更新，不用改本表（子資料夾工具的 tag 帶 `gacha-v`、`fruit-v`、`bond-v` 前綴；工具箱本身是 `v`，目前 ![工具箱版本](https://img.shields.io/github/v/tag/emily4027/monster-strike-toolbox?filter=v*&label=)）。
 
 ---
 

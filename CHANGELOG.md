@@ -3,6 +3,13 @@
 本專案所有重大變更都會記錄於此文件。
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [1.8.0] - 2026-12-07
+
+### 新增 (Added)
+- 持有角色清單 `shared/owned.js`（瀏覽器 `MSOwned`）：帳號與角色的新增、改名、排序、註記、丟垃圾桶與還原；逐隻依 id 三方合併；未登入存本機 `ms.shared.ownedRoster`，登入存 Firestore `owned_data/`，登入時本機併入雲端（換 Google 帳號要先確認）。
+- `update`（以最新清單重算）與 `addGachaUnits`（批次加入抽卡來源角色），給抽卡統計用。
+- `shared.js` 的 `PATHS` 新增 `ownedAccounts`、`ownedUnits`。
+
 ## [1.7.0] - 2026-11-28
 
 ### 新增 (Added)

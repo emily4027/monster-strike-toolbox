@@ -1,22 +1,19 @@
-# 主對話交接（2026-12-07，local_537d6e2b 交棒）
+# 主對話交接（2026-12-07，local_0506e8a4 交棒）
 
 ## 已完成
-- 持有角色階段 1、2、3 都上線：toolbox 1.8.0、gacha-data 1.14.0、gacha 1.13.0、fruit-assign 2.0.0（v2.0.0，3a719da，93 測試）。
-- 果實 2.0 真登入實測（本機預覽 localhost:8001、使用者本人登入）：升級「羽入」→ 雲端 `schema: 2`、77 個 unit（有來源 65、無來源 12）、4 組同名配對正確、舊欄位全留；梨花、沙都子選「保留舊版唯讀」，只多 `ownedMigrationDeferred`，2.0 裡編輯控制全停用。
-- 開發筆記 `monster-strike-fruit-assign/docs/notes/fruit-assign/2026-12-07-改用持有角色清單.md`；CHANGELOG、README、INTERFACES 已更新。
-- 暫存 `_work/`（試搬備份複本、main worktree）已清。
+- 畫面改版上線：gacha-data 1.17.0（91c55f6，250 測試）「我的角色」格子版；fruit-assign 2.3.0（aea571f，109 測試）「加入角色」依月份折疊、修搜尋隱藏勾選仍送出。線上 8 檔與提交相符，線上頁無錯誤。
+- 流程：Codex 與 Fable 交叉討論 → 使用者選「格子」（參考遊戲怪物箱）與「月份折疊」（同舊版匯入視窗）→ Codex 寫 → Sonnet 審（無必修，5 建議已修）→ 127.0.0.1 假資料實測 → 使用者看截圖同意。
+- 截圖：`E:\Computer Science\Data\Monster-Strike\outputs\2026-12-07-UI改版截圖\`。
+- 進度板已更新（舊完成紀錄 4 筆移到 HISTORY）；每週回饋報告 2 份已提交。
 
 ## 未完成／下一步
-0. （已完成 12-07）「我的角色」連到名冊＋改名：gacha-data 1.16.0 上線，真帳號實測通過。改名同步（toolbox 1.9.0、gacha 1.14.0、fruit 2.1.0）與形態名稱合併（gacha-data 1.15.0、gacha 1.15.0、fruit 2.2.0）已上線。
-1. （已完成 12-07）梨花、沙都子在線上升級：雲端梨花 74 個 unit（有來源 52）、沙都子 71（有來源 49），同名配對 81 組照預設（使用者決定），無重複連結，兩個存檔重新整理後可編輯。
-2. （已完成 12-07）抽卡統計「一次加入」：加入 838 隻（羽入 279、梨花 285、沙都子 274，和試搬報告一致），無重複來源、沒多建帳號；果實「加入角色」可加入區已有角色（沙都子 274）。
-3. `canTrashUnit`（果實還在用的角色在別的工具不能丟垃圾桶）：使用者 12-07 決定先放著，實際使用常誤丟再規劃（要改共用介面）。
-4. 階段 4：觀察一段時間後刪果實舊欄位與舊匯入程式。
-
-## 未驗證
-- 本機升級後再登入的改指流程（真帳號）、真手機。
+1. 前任主對話 local_537d6e2b 封存被擋（遠端控制已關，仍回報有 live work）；請使用者從側欄手動封存，或下一任再試一次。
+2. 搜「信」時「羌瘣」也會出現（fruit 加入角色搜尋，疑似 characterNames 別名比對），未查。
+3. 「我的角色」改名同步抽卡紀錄、帳號操作在新畫面只有自動測試，真帳號、真手機未測。
+4. 進度板「待決事項」照舊（canTrashUnit、階段 4、緩做清單等）。
 
 ## 注意
-- 本機 `node --test` 可直接跑；Codex 沙箱裡要加 `--test-isolation=none`。
-- fruit-assign 用絕對路徑引用 `/monster-strike-gacha/notes.js`、`owned-sync.js`、`/monster-strike-toolbox/shared/*`：這些檔改介面時 fruit-assign 會跟著受影響。
+- Codex 沙箱裡 `.git` 唯讀：交辦前由 Claude 開分支、做完由 Claude commit；交辦寫明「已在分支 X，不要切分支、不要 commit」。
+- 本機實測用 `http://127.0.0.1:8001`（launch.json「catalog」），跟 localhost 不同儲存空間，可放假資料不碰真帳號。
+- toolbox 本機舊分支 `owned-stage1` 已併入 main，可刪可留。
 - 沒有在跑的背景工作。

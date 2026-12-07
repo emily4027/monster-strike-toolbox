@@ -284,3 +284,10 @@ test('renderToolboxMenu：重建時保留外觀切換並放最後', () => {
     assert.equal(renderToolboxMenu(list, [{ id: 'a', name: 'A', url: 'https://a.example/' }], { toolId: 'a' }), true);
     assert.ok(list.innerHTML.endsWith('<div class="ms-theme-switch">SW</div>'));
 });
+
+test('PATHS：持有角色依帳號分文件，沿用預設 app id', () => {
+    assert.deepEqual(PATHS.ownedAccounts(undefined, 'u1'),
+        ['artifacts', 'default-app-id', 'users', 'u1', 'owned_data', 'owned_accounts']);
+    assert.deepEqual(PATHS.ownedUnits('app', 'u1', 'a_1'),
+        ['artifacts', 'app', 'users', 'u1', 'owned_data', 'owned_units_a_1']);
+});

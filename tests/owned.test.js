@@ -9,6 +9,33 @@ const account = () => O.addAccount(O.emptyRoster(), { id: accountId, name: '主�
 const roster = () => O.addUnit(account(), accountId, { id: unitId, name: '角色', now: 2 });
 const tags = (data, list) => O.setUnitTags(data, accountId, unitId, list, 3);
 
+test('改名保留角色識別字、註記與垃圾桶狀態，可單獨更新來源欄位', () => {
+    let base = O.addGachaUnits(account(), accountId, [
+        { id: unitId, name: '舊名', cid: 'c0020', from: { rid: '42', name: '舊名', k: 2 } }
+    ], 2);
+    base = O.trashAccount(O.trashUnit(tags(base, ['同族']), accountId, unitId, 4), accountId, 5);
+    const renamed = O.renameUnit(base, accountId, unitId, { name: ' 新名 ', cid: null, fromName: ' 新名 ', now: 6 });
+    const updated = O.renameUnit(renamed, accountId, unitId, { name: '新名', cid: 'c0040', fromK: 7, now: 8 });
+    assert.deepEqual(unit(base), {
+        id: unitId, name: '舊名', cid: 'c0020', tags: ['同族'], state: 'trashed',
+        from: { rid: '42', name: '舊名', k: 2 }, createdAt: 2, updatedAt: 4
+    });
+    assert.deepEqual(unit(renamed), {
+        ...unit(base), name: '新名', cid: null, from: { rid: '42', name: '新名', k: 2 }, updatedAt: 6
+    });
+    assert.deepEqual(unit(updated), {
+        ...unit(renamed), cid: 'c0040', from: { rid: '42', name: '新名', k: 7 }, updatedAt: 8
+    });
+});
+
+test('無抽卡來源的角色可改名，拒絕無效名稱、名冊編號與抽卡來源', () => {
+    const base = roster();
+    assert.equal(unit(O.renameUnit(base, accountId, unitId, { name: '新名', cid: null, now: 3 })).from, null);
+    assert.throws(() => O.renameUnit(base, accountId, unitId, { name: ' ', cid: null, now: 3 }), /名稱/);
+    assert.throws(() => O.renameUnit(base, accountId, unitId, { name: '新名', cid: '無效', now: 3 }), /名冊編號/);
+    assert.throws(() => O.renameUnit(base, accountId, unitId, { name: '新名', cid: null, fromK: 1, now: 3 }), /抽卡來源/);
+});
+
 function fixture({ locks } = {}) {
     const values = new Map();
     const namespaces = new Map();

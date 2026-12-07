@@ -2,6 +2,7 @@
 // emptyRoster() → { accounts, units }。makeId('a' 或 'u', token) 建立 id。
 // addAccount / renameAccount / moveAccount / trashAccount / restoreAccount：回傳新清單。
 // addUnit / setUnitTags / trashUnit / restoreUnit：按帳號操作，回傳新清單。
+// renameUnit(data, accountId, id, { name, cid, fromName?, fromK?, now })：改名，可一併改抽卡來源名稱及序號。
 // addGachaUnits(data, accountId, inputs, now)：批次加入含 from 的角色；呼叫端在 update 內檢查來源。
 // characterId(index, name, lookupCharacter) → 名冊編號或 null，可傳入 pools.js 的查詢函式。
 // mergeRoster(base, local, remote) 依 id、依欄位三方合併；同一欄有衝突時用 local。
@@ -107,11 +108,26 @@
         return { ...data, units: { ...data.units, [accountId]: [...list, ...units] } };
     }
 
-    function updateUnit(data, accountId, id, changes, now) {
-        const list = unitsOf(data, accountId);
+    function updateUnit(data, accountId, id, changes, now, list = unitsOf(data, accountId)) {
         if (!list.some((unit) => unit.id === id)) throw new Error('找不到角色');
         const units = list.map((unit) => unit.id === id ? { ...unit, ...changes, updatedAt: now } : unit);
         return { ...data, units: { ...data.units, [accountId]: units } };
+    }
+    function renameUnit(data, accountId, id, { name, cid, fromName, fromK, now }) {
+        if (cid !== null && !validCid(cid)) throw new Error('名冊編號無效');
+        const list = data.units[accountId] || [];
+        const unit = list.find((item) => item.id === id);
+        if (!unit) throw new Error('找不到角色');
+        const changes = { name: cleanName(name), cid };
+        if (fromName !== undefined || fromK !== undefined) {
+            if (!unit.from || (fromK !== undefined && (!Number.isSafeInteger(fromK) || fromK < 1))) {
+                throw new Error('抽卡來源無效');
+            }
+            changes.from = { ...unit.from };
+            if (fromName !== undefined) changes.from.name = cleanName(fromName);
+            if (fromK !== undefined) changes.from.k = fromK;
+        }
+        return updateUnit(data, accountId, id, changes, now, list);
     }
     function setUnitTags(data, accountId, id, tags, now) {
         return updateUnit(data, accountId, id, { tags: [...new Set(tags.map((tag) => tag.trim()).filter(Boolean))] }, now);
@@ -443,7 +459,7 @@
 
     const api = {
         LOCAL_KEY, emptyRoster, makeId, ordered, addAccount, renameAccount, moveAccount, trashAccount, restoreAccount,
-        addUnit, addGachaUnits, setUnitTags, trashUnit, restoreUnit, characterId, mergeRoster, mergeLocalIntoCloud,
+        addUnit, addGachaUnits, renameUnit, setUnitTags, trashUnit, restoreUnit, characterId, mergeRoster, mergeLocalIntoCloud,
         createLocalStore, createCloudStore, LocalRosterFormatError
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -52,7 +52,7 @@
 - **發版**（2026-11-28 使用者核准）：
   - 版本號怎麼跳照 `~/.claude/templates/TEAM.md`「版本號」段；版本正本是 git tag 與 CHANGELOG 標題，本表「版本」欄跟著抄。
   - 5 個工具都已上線：版本號 push 時同步打附註 tag 並推上去，免再問；CHANGELOG 標題寫發布日期。tag：toolbox 與 gacha-data 用 `v<版本>`，子資料夾工具加前綴 `gacha-v`、`fruit-v`、`bond-v`（12-07 起；更早的 tag 在已封存的舊 repo）。
-  - 子資料夾工具的元件 Session 只改自己的子資料夾，測試在該資料夾跑 `node --test tests/`；根目錄與 `shared/` 屬 toolbox。
+  - 子資料夾工具的元件 Session 只改自己的子資料夾，測試在該資料夾跑 `node --test tests/`；根目錄與 `shared/` 屬 toolbox。提交只加自己的資料夾（`git add <資料夾>`，不用 `git add -A`，免得帶走別人改到一半的檔），push 前先 `git pull --rebase`；一次提交只碰一個工具，回滾才不會牽連別的工具。
   - 新工具未連進工具箱前是測試版、不打 tag；連進工具箱定 1.0.0 時開始打。
   - 回滾：`git revert <壞掉的 commit>` 後 push；對照上一版用 `git diff v<上一版> HEAD`。
 - **文件位置**（照 TEAM.md「目錄」）：開發筆記 `docs/notes/<工具>/YYYY-MM-DD-主題.md`（各 repo 舊的 `更新筆記.md` 已凍結）、報告 `docs/reports/`、交接 `docs/handoffs/<工具>_handoff.md`（需要時才建，目前只有 gacha-data 有）。

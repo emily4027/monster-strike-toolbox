@@ -202,7 +202,7 @@ document.addEventListener('DOMContentLoaded', () => {
         console.error('本機儲存失敗', key, error);
         if (!storageWarned) {
             storageWarned = true;
-            showToast('⚠️ 這台裝置無法存到本機（可能是隱私模式或空間已滿），請登入雲端或下載備份', 'error');
+            showToast('這台裝置無法存到本機（可能是隱私模式或空間已滿），請登入雲端或下載備份', 'error');
         }
     });
 
@@ -1763,7 +1763,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         // 活動結束日只存在活動清單，不在紀錄裡：一律從活動清單帶出。
-        // 從表格的 ✏️ 進來時不會觸發活動選單的 change，沒有這一行結束日會是空的，
+        // 從表格的編輯按鈕進來時不會觸發活動選單的 change，沒有這一行結束日會是空的，
         // 管理員接著按「儲存活動到清單」就會把原本的結束日清掉
         const masterEntry = masterEvents.find((e) => e.event === editEventName);
         eventEndDateInput.value = (masterEntry && masterEntry.endDate) || '';
@@ -1823,15 +1823,15 @@ document.addEventListener('DOMContentLoaded', () => {
             event = normalizeName(eventInput.value);
         } else {
             event = eventSelect.value;
-            if (event === '--new--') { showToast('請點擊"編輯"按鈕來輸入新活動名稱！', 'error'); return; }
+            if (event === '--new--') { showToast('請點擊"編輯"按鈕來輸入新活動名稱', 'error'); return; }
         }
         const account = isAddingNewAccount ? accountInput.value.trim() : accountSelect.value;
 
-        if (!date) { showToast('請選擇日期！', 'error'); return; }
-        if (!event || event === '--new--') { showToast('請輸入或選擇有效的活動！', 'error'); return; }
-        if (isAddingNewAccount && !account) { showToast('請輸入新帳號名稱！', 'error'); return; }
-        if (!account || account === '--new--') { showToast('請輸入或選擇有效的帳號！', 'error'); return; }
-        if (account !== '--batch--' && (isNaN(pulls) || pulls < 0)) { showToast('請輸入有效的抽數！', 'error'); return; }
+        if (!date) { showToast('請選擇日期', 'error'); return; }
+        if (!event || event === '--new--') { showToast('請輸入或選擇有效的活動', 'error'); return; }
+        if (isAddingNewAccount && !account) { showToast('請輸入新帳號名稱', 'error'); return; }
+        if (!account || account === '--new--') { showToast('請輸入或選擇有效的帳號', 'error'); return; }
+        if (account !== '--batch--' && (isNaN(pulls) || pulls < 0)) { showToast('請輸入有效的抽數', 'error'); return; }
 
         const accountUsed = account;
         const before = [];
@@ -1863,7 +1863,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         updatedCount++;
                     }
                 });
-                showToast(`已批次更新 ${updatedCount} 筆紀錄！`, 'success');
+                showToast(`已批次更新 ${updatedCount} 筆紀錄`, 'success');
             } else {
                 // 帳號名稱被改過時，用原本的帳號找出要更新的那一筆 (只把這一筆移到新帳號下)
                 const sourceAccount = (isAddingNewAccount && editingAccountOriginal) ? editingAccountOriginal : account;
@@ -1885,12 +1885,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     recordToUpdate.tag = tag;
                     recordToUpdate.pulls = pulls;
                     recordToUpdate.notes = notes;
-                    showToast('紀錄已更新！', 'success');
+                    showToast('紀錄已更新', 'success');
                 } else {
                     const id = generateRecordId();
                     records.push({ id, date, event, account, pulls, notes, tag });
                     changedIds.add(id);
-                    showToast('已為此帳號新增紀錄！', 'success');
+                    showToast('已為此帳號新增紀錄', 'success');
                 }
             }
         } else {
@@ -1902,7 +1902,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const id = generateRecordId();
             records.push({ id, date, event, account, pulls, notes, tag });
             changedIds.add(id);
-            showToast('紀錄已儲存！', 'success');
+            showToast('紀錄已儲存', 'success');
         }
 
         saveWithOwnedChange(before, changedIds, accountChange, true, editedRecordId);
@@ -2200,7 +2200,7 @@ document.addEventListener('DOMContentLoaded', () => {
         exportButton.addEventListener('click', () => {
             if (records.length === 0) { showToast('目前沒有資料可匯出', 'info'); return; }
             downloadJson(records, `gacha_records_${todayStamp()}.json`);
-            showToast('備份已下載！', 'success');
+            showToast('備份已下載', 'success');
         });
 
         importButton.addEventListener('click', () => importFileInput.click());
@@ -2219,7 +2219,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     )) return;
 
                     if (jsonData.length > 0 && sanitizeRecords(jsonData).records.length === 0) {
-                        showToast('載入失敗！檔案裡沒有格式正確的紀錄，目前的紀錄沒有更動。', 'error');
+                        showToast('載入失敗：檔案裡沒有格式正確的紀錄，目前的紀錄沒有更動。', 'error');
                         return;
                     }
                     const dropped = setRecords(jsonData);
@@ -2229,11 +2229,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     saveData({ deleteAll });
                     renderAll();
                     showToast(
-                        dropped > 0 ? `備份已載入，已略過 ${dropped} 筆格式不正確的紀錄` : '備份已成功載入！',
+                        dropped > 0 ? `備份已載入，已略過 ${dropped} 筆格式不正確的紀錄` : '備份已成功載入',
                         dropped > 0 ? 'info' : 'success'
                     );
                 } catch (err) {
-                    showToast('載入失敗！檔案格式錯誤。', 'error');
+                    showToast('載入失敗：檔案格式錯誤。', 'error');
                 } finally {
                     importFileInput.value = null;
                 }
@@ -2249,12 +2249,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const rawName = (isAddingNewEvent || editMode) ? eventInput.value : eventSelect.value;
         const name = normalizeName(rawName);
-        if (!name || name === '--new--') { showToast('請先選擇或輸入有效的活動名稱！', 'error'); return; }
+        if (!name || name === '--new--') { showToast('請先選擇或輸入有效的活動名稱', 'error'); return; }
         const date = dateInput.value;
-        if (!date) { showToast('請選擇日期！', 'error'); return; }
+        if (!date) { showToast('請選擇日期', 'error'); return; }
         const tag = tagSelect.value === 'none' ? '' : tagSelect.value;
         const endDate = eventEndDateInput.value;
-        if (endDate && endDate < date) { showToast('活動結束日不能早於開始日期！', 'error'); return; }
+        if (endDate && endDate < date) { showToast('活動結束日不能早於開始日期', 'error'); return; }
 
         // 編輯模式下名稱有變動 = 更名；舊名稱會記在 aliases，讓所有人的紀錄自動對應到新名稱
         const oldName = (editMode && editEventName) ? normalizeName(editEventName) : null;
@@ -2310,7 +2310,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!globalEditMode) { showToast('請先切換到編輯模式', 'info'); return; }
 
         const name = normalizeName(eventSelect.value);
-        if (!name || name === '--new--') { showToast('請先選擇一個活動！', 'error'); return; }
+        if (!name || name === '--new--') { showToast('請先選擇一個活動', 'error'); return; }
         if (!(await prepareMasterEventsForWrite())) return;
         if (!masterEvents.some((e) => e.event === name)) { showToast('此活動不在雲端活動清單中。', 'info'); return; }
         if (!confirm(`確定要從雲端活動清單移除「${name}」嗎？\n（不會刪除任何人的抽卡紀錄）`)) return;
@@ -2355,7 +2355,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     await saveMasterEventsToCloud();
                     normalizeAllRecords();
                     renderAll();
-                    showToast(`匯入成功！新增 ${addedCount} 筆活動，雲端清單共 ${masterEvents.length} 筆。`, 'success');
+                    showToast(`匯入成功：新增 ${addedCount} 筆活動，雲端清單共 ${masterEvents.length} 筆。`, 'success');
                 } catch (err) {
                     console.error('[ADMIN] 匯入活動清單失敗', err);
                     await refreshMasterEventsFromCloud();
@@ -2370,7 +2370,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // 匯出活動清單：缺少標籤或日期的活動，嘗試從紀錄補齊 (可用來更新 repo 裡的 events.json 備援)
         exportAllEventsBtn.addEventListener('click', () => {
             if (!masterEvents || masterEvents.length === 0) {
-                showToast('目前沒有活動資料可匯出！', 'error');
+                showToast('目前沒有活動資料可匯出', 'error');
                 return;
             }
             const enrichedEvents = masterEvents.map((evt) => {
@@ -2386,7 +2386,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return newEvt;
             });
             downloadJson(enrichedEvents, `events_list_${todayStamp()}.json`);
-            showToast(`已匯出活動清單！(共 ${enrichedEvents.length} 筆)`, 'success');
+            showToast(`已匯出活動清單 (共 ${enrichedEvents.length} 筆)`, 'success');
         });
     }
 

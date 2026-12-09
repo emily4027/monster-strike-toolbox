@@ -74,7 +74,7 @@ body.is-admin .admin-only {
 }
 .stat-card h5 {
     color: #6c757d;
-    font-weight: bold;
+    font-weight: 600;
     text-transform: uppercase;
     font-size: 0.8rem;
     margin-bottom: 5px;
@@ -457,3 +457,72 @@ tr[data-tag="orb"] { border-left: 5px solid #ffc107; }
 :is(#owned-account-dialog, #owned-rename-dialog)::backdrop { background: rgba(0, 0, 0, .5); }
 :is(#owned-account-dialog, #owned-rename-dialog) .modal-header, :is(#owned-account-dialog, #owned-rename-dialog) .modal-body, :is(#owned-account-dialog, #owned-rename-dialog) .modal-footer { padding: .9rem 1.1rem; gap: .5rem; }
 :is(#owned-account-dialog, #owned-rename-dialog) .modal-body { padding-top: 0; padding-bottom: 0; }
+
+/* --- 介面去 AI 味（2026-12-09）---
+   參考 unslop（Damir Sokolovsky，CC BY 4.0，https://github.com/heydamir/unslop） */
+.ms-page { background-image: none; }
+.ms-title { font-weight: 700; }
+.ms-header-icon { color: var(--ms-accent); }
+.ms-page :not(.ms-float, .ms-float *, .ms-header-icon) > .bi {
+    font-size: 16px;
+    color: inherit;
+}
+:is(.ms-card-title, .modal-title, .stat-card h5, .char-picker-title) { font-weight: 600; }
+#helpModal h6.fw-bold { font-weight: 600 !important; }
+#helpModal span.fw-bold, .ms-auth .fw-bold { font-weight: 500 !important; }
+.ms-page .form-label, .history-table th, .trend-value, .char-chip-minus, .char-chip-count, .badge { font-weight: 500; }
+.stat-card { border-color: var(--ms-border); }
+.stat-card h5, .char-picker .char-picker-title { color: var(--ms-text-muted); }
+.history-table tr:is([data-tag="honke"], [data-tag="collab"], [data-tag="free"], [data-tag="orb"]) { border-left-width: 2px; }
+#admin-badge { background: var(--ms-surface-2) !important; color: var(--ms-text); }
+
+.ms-page .ms-btn:not(.ms-btn-primary, .ms-btn-danger, #reset-col-widths-btn, #owned-add-pending, #export-data),
+#mode-toggle-btn,
+.ms-page .ms-login-btn {
+    background: var(--ms-surface-2);
+    border-color: var(--ms-border);
+    color: var(--ms-text);
+}
+.ms-page .ms-btn:not(.ms-btn-primary, .ms-btn-danger, #reset-col-widths-btn, #owned-add-pending, #export-data):hover:not(:disabled),
+#mode-toggle-btn.btn-primary:hover:not(:disabled),
+.ms-page .ms-login-btn:hover:not(:disabled) {
+    background: var(--ms-surface);
+    color: var(--ms-text);
+    filter: none;
+}
+.ms-btn-primary, #owned-add-pending { font-weight: 500; }
+.ms-page :is(#owned-add-pending, #export-data).ms-btn {
+    background: var(--ms-accent);
+    border-color: var(--ms-accent);
+    color: var(--ms-accent-contrast);
+}
+.ms-page :is(#owned-add-pending, #export-data).ms-btn:hover:not(:disabled) { filter: brightness(1.08); }
+#reset-col-widths-btn {
+    background: transparent;
+    color: var(--ms-danger);
+    border-color: color-mix(in srgb, var(--ms-danger) 45%, transparent);
+}
+#reset-col-widths-btn:hover:not(:disabled) { background: var(--ms-danger-soft); }
+
+.ms-page .btn:is(.btn-secondary, .btn-outline-success, .btn-subtle, .btn-warning, .btn-link):not(.btn-check + .btn),
+#tag-filter-group .btn {
+    --bs-btn-bg: var(--ms-surface-2);
+    --bs-btn-color: var(--ms-text);
+    --bs-btn-border-color: var(--ms-border);
+    --bs-btn-hover-bg: var(--ms-surface);
+    --bs-btn-hover-color: var(--ms-text);
+    --bs-btn-hover-border-color: var(--ms-border-strong);
+    --bs-btn-active-bg: var(--ms-accent-soft);
+    --bs-btn-active-color: var(--ms-text);
+    --bs-btn-active-border-color: var(--ms-accent);
+    --bs-btn-disabled-bg: var(--ms-surface-2);
+    --bs-btn-disabled-color: var(--ms-text);
+    --bs-btn-disabled-border-color: var(--ms-border);
+}
+.char-chip { background: var(--ms-surface-2); border-color: var(--ms-border); }
+.char-chip-wrap.is-picked .char-chip {
+    background: var(--ms-accent-soft);
+    border-color: var(--ms-accent);
+    color: var(--ms-text);
+}
+.char-chip-wrap.is-picked .char-chip-minus { border-left-color: var(--ms-border) !important; }

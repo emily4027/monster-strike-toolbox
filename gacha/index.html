@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- 外觀（深色／淺色／跟隨系統）：載入樣式前先套用，開頁不閃。由懸浮工具箱選單切換，5 個工具共用 ms.shared.theme -->
     <script>(function () { try { var t = localStorage.getItem('ms.shared.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();</script>
     <!-- 工具組共用風格（由工具箱提供，改一處五個工具一起變） -->
@@ -22,13 +22,13 @@
     
     <div class="container main-container ms-shell">
         <header class="app-header ms-header">
-            <div class="ms-header-icon" aria-hidden="true">📊</div>
+            <div class="ms-header-icon" aria-hidden="true"><i class="bi bi-bar-chart-line" aria-hidden="true"></i></div>
             <h1 class="ms-title">怪物彈珠抽蛋統計工具</h1>
             <!-- 附屬工具：轉蛋資料庫 (活動行事曆、卡池與角色) -->
             <nav class="ms-header-links" aria-label="附屬工具">
-                <a href="https://emily4027.github.io/monster-strike-gacha-data/" title="附屬工具：活動行事曆、卡池與抽到的角色">🗂️ 轉蛋資料庫</a>
-                <a href="https://emily4027.github.io/monster-strike-gacha-data/" title="轉蛋活動行事曆">📅 行事曆</a>
-                <a href="https://emily4027.github.io/monster-strike-gacha-data/characters.html" title="抽到的角色">📖 角色</a>
+                <a href="https://emily4027.github.io/monster-strike-gacha-data/" title="附屬工具：活動行事曆、卡池與抽到的角色"><i class="bi bi-archive" aria-hidden="true"></i> 轉蛋資料庫</a>
+                <a href="https://emily4027.github.io/monster-strike-gacha-data/" title="轉蛋活動行事曆"><i class="bi bi-calendar-event" aria-hidden="true"></i> 行事曆</a>
+                <a href="https://emily4027.github.io/monster-strike-gacha-data/characters.html" title="抽到的角色"><i class="bi bi-book" aria-hidden="true"></i> 角色</a>
             </nav>
             
             <!-- 雲端狀態指示器 -->
@@ -181,7 +181,7 @@
                         <label class="btn btn-outline-danger btn-sm" for="tag-filter-honke">本家</label>
 
                         <input type="checkbox" class="btn-check tag-filter" id="tag-filter-collab" value="collab" autocomplete="off">
-                        <label class="btn btn-outline-primary btn-sm" for="tag-filter-collab" style="--bs-btn-color: #6610f2; --bs-btn-border-color: #6610f2; --bs-btn-hover-bg: #6610f2; --bs-btn-hover-border-color: #6610f2; --bs-btn-active-bg: #6610f2; --bs-btn-active-border-color: #6610f2;">合作</label>
+                        <label class="btn btn-outline-primary btn-sm" for="tag-filter-collab">合作</label>
 
                         <input type="checkbox" class="btn-check tag-filter" id="tag-filter-free" value="free" autocomplete="off">
                         <label class="btn btn-outline-success btn-sm" for="tag-filter-free">免費</label>

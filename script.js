@@ -17,7 +17,15 @@ document.addEventListener('DOMContentLoaded', () => {
         card.classList.add(`card-${tool.id}`);
         card.style.setProperty('--card-color', tool.color);
         card.style.setProperty('--card-bg', tool.bg);
-        card.querySelector('.emoji').textContent = tool.emoji;
+        const iconBox = card.querySelector('.emoji');
+        if (tool.icon) {
+            const i = document.createElement('i');
+            i.className = `bi ${tool.icon}`;
+            i.setAttribute('aria-hidden', 'true');
+            iconBox.replaceWith(i);
+        } else {
+            iconBox.textContent = tool.emoji;
+        }
         card.querySelector('.card-main-link').textContent = tool.name;
         card.querySelector('p').textContent = tool.description;
         // 附屬工具：卡片下緣的小入口（在 <a> 之外，點它開附屬工具網址）
@@ -28,7 +36,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const link = document.createElement('a');
                 link.className = 'card-subtool';
                 link.href = sub.url;
-                link.textContent = `${sub.emoji ? sub.emoji + ' ' : ''}${sub.name}`;
+                link.textContent = sub.name;
                 subBox.appendChild(link);
             });
             subBox.hidden = false;

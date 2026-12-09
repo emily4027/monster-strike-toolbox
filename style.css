@@ -115,3 +115,24 @@
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) .btn-go { color: var(--ms-accent-contrast); }
 }
+
+/* --- unslop 試改（2026-12-09）：去 AI 味 ---
+   參考 unslop（Damir Sokolovsky，CC BY 4.0，https://github.com/heydamir/unslop）
+   1. 標題 900 → 700：中文筆畫密，700 已足夠分層
+   2. 卡片按鈕不再三種滿版彩色：平時中性，只在滑過卡片時換成工具代表色
+   3. 圖示改線條圖示，代表色只留在圖示上 */
+.ms-title { font-weight: 700; }
+.icon-wrapper { font-size: 26px; color: var(--ms-accent); }
+.btn-go {
+    background: var(--ms-surface-2);
+    color: var(--ms-text);
+    border: 1px solid var(--ms-border);
+    font-weight: 500;
+}
+.tool-card:hover .btn-go { background: var(--ms-accent); color: #fff; border-color: var(--ms-accent); filter: none; }
+:root[data-theme="dark"] .btn-go { color: var(--ms-text); }
+:root[data-theme="dark"] .tool-card:hover .btn-go { color: var(--ms-accent-contrast); }
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .btn-go { color: var(--ms-text); }
+    :root:not([data-theme="light"]) .tool-card:hover .btn-go { color: var(--ms-accent-contrast); }
+}

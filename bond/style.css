@@ -236,7 +236,7 @@
     font-weight: 500;
 }
 #toast.show { opacity: 1; visibility: visible; transform: translateX(0); }
-#toastAction { flex-shrink: 0; font-weight: 700; }
+#toastAction { flex-shrink: 0; font-weight: 500; }
 
 /* --- 懸浮工具箱 --- */
 
@@ -261,3 +261,82 @@
 .ms-header .today-label { font-size: var(--ms-fs-sm); color: var(--ms-text-muted); }
 .ms-auth #user-info { gap: var(--ms-sp-2); padding-right: var(--ms-sp-1); }
 .ms-auth .ms-avatar[src=""] { display: none; }
+
+/* --- 介面去 AI 味（2026-12-09）---
+   參考 unslop（Damir Sokolovsky，CC BY 4.0，https://github.com/heydamir/unslop） */
+.ms-page { background-image: none; }
+.ms-title { font-weight: 700; }
+.ms-header-icon { color: var(--ms-accent); }
+.ms-page :not(.ms-float, .ms-float *, .ms-header-icon) > .bi {
+    font-size: 16px;
+    color: inherit;
+}
+:is(.ms-card-title, .section-title, .account-head h2, .bond-name, .roster-group-title, .play-plan-title, .modal-title) { font-weight: 600; }
+#accountPanel summary.fw-bold { font-weight: 600 !important; }
+.ms-auth .fw-bold { font-weight: 500 !important; }
+:is(.overview-title, .roster-summary, .roster-who strong, .roster-brief.pending,
+    .roster-row.state-done .roster-brief, .member-name, .play-label, .play-person-name, .acc-pill,
+    .acc-plus, .play-next-label, .play-steps li.current, .play-chip-count, .play-plan.done,
+    .progress-group, .reward-line.orb, .ticket-line.now, .btn-accent, .ms-page .form-label, .form-check-label, .play-table th, .history-item strong, .pick-item strong) { font-weight: 500; }
+
+.roster-row.state-done, .roster-row.state-pending, .roster-row.state-idle { border-left: 0; }
+.bond-card, .bond-card.done { border: 1px solid var(--ms-border); }
+.play-next { border: 1px solid var(--ms-border); }
+
+.ms-page .btn:is(.btn-secondary, .btn-outline-secondary, .btn-outline-primary, .btn-outline-success, .btn-link):not(.btn-check + .btn),
+#toastAction {
+    --bs-btn-bg: var(--ms-surface-2);
+    --bs-btn-color: var(--ms-text);
+    --bs-btn-border-color: var(--ms-border);
+    --bs-btn-hover-bg: var(--ms-surface);
+    --bs-btn-hover-color: var(--ms-text);
+    --bs-btn-hover-border-color: var(--ms-border-strong);
+    --bs-btn-active-bg: var(--ms-surface);
+    --bs-btn-active-color: var(--ms-text);
+    --bs-btn-active-border-color: var(--ms-border-strong);
+    --bs-btn-disabled-bg: var(--ms-surface-2);
+    --bs-btn-disabled-color: var(--ms-text);
+    --bs-btn-disabled-border-color: var(--ms-border);
+    text-decoration: none;
+}
+.ms-page :is(.account-tab, button.roster-chip, .play-chip, .ms-login-btn, .ms-btn) {
+    background: var(--ms-surface-2);
+    border: 1px solid var(--ms-border);
+    color: var(--ms-text);
+    font-weight: 500;
+    box-shadow: none;
+}
+.ms-page :is(.account-tab, button.roster-chip, .play-chip, .ms-login-btn, .ms-btn):hover:not(:disabled) {
+    background: var(--ms-surface);
+    border-color: var(--ms-border-strong);
+    color: var(--ms-text);
+}
+.ms-page :is(.account-tab.active, .play-chip.on),
+.ms-page :is(.account-tab.active, .play-chip.on):hover:not(:disabled) {
+    background: var(--ms-accent-soft);
+    border-color: var(--ms-accent);
+    color: var(--ms-text);
+}
+.ms-page .play-chip.done:disabled {
+    background: var(--done-light);
+    border-color: var(--done);
+    color: var(--done);
+    font-weight: 500;
+}
+.ms-page .roster-chip.done { color: var(--done); }
+.ms-page .play-chip.own.on { border-color: var(--acc, var(--ms-accent)); }
+
+:is(#exportBtn, #rosterSection .roster-head .btn-outline-primary, #accountPanel .btn-outline-primary) {
+    --bs-btn-bg: var(--ms-accent);
+    --bs-btn-color: var(--ms-accent-contrast);
+    --bs-btn-border-color: var(--ms-accent);
+    --bs-btn-hover-bg: var(--ms-accent);
+    --bs-btn-hover-color: var(--ms-accent-contrast);
+    --bs-btn-hover-border-color: var(--ms-accent);
+    --bs-btn-active-bg: var(--ms-accent);
+    --bs-btn-active-color: var(--ms-accent-contrast);
+    --bs-btn-active-border-color: var(--ms-accent);
+}
+:is(#exportBtn, #rosterSection .roster-head .btn-outline-primary, #accountPanel .btn-outline-primary):hover:not(:disabled) {
+    filter: brightness(1.08);
+}

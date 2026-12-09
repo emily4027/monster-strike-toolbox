@@ -559,7 +559,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return social.handle ? `${name}：${social.handle}` : name;
     }
 
-    const partnerLabel = (b) => (b.partnerAccountId ? '👤 ' : '') + b.partnerGameName;
+    const partnerIcon = (b) => b.partnerAccountId ? icon('bi-person') : null;
 
     function render() {
         lastRenderedDate = today();
@@ -631,7 +631,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return h('button', {
                     type: 'button', class: 'roster-chip' + (s.completedToday ? ' done' : ''), title: `切換到 ${target.name}`,
                     onclick: () => selectAccount(target.id),
-                }, (s.completedToday ? `${name} ✅ 已羈完` : `${name}：還差 ${s.remainingGames} 場`) + `・本輪 ${b.cycleCount}/${L.CYCLE_LENGTH}`);
+                }, (s.completedToday ? `${name}：已羈完` : `${name}：還差 ${s.remainingGames} 場`) + `・本輪 ${b.cycleCount}/${L.CYCLE_LENGTH}`);
             }));
         const progressBtn = (ref) => h('button', {
             type: 'button', class: 'btn btn-sm btn-outline-primary', onclick: () => openProgressModal(ref),
@@ -642,12 +642,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const syncToggle = () => { if (toggleBtn) toggleBtn.textContent = allRowsNow().some((r) => r.open) ? '全部收合' : '全部展開'; };
         const row = (label, meta, ref, actions, list = relations(ref), body = null) => {
             const key = refKey(ref);
-            // 整列用顏色標狀態：今天全部羈完 → 綠色；還有隊伍中的 → 粉紅色左邊條；沒羈絆 → 不變
+            // 用摘要和底色區分今天已羈完、隊伍中及未羈絆
             const pendingN = list.filter((x) => !x.s.completedToday).length;
             const state = list.length === 0 ? 'idle' : pendingN === 0 ? 'done' : 'pending';
             const el = h('details', { class: 'roster-row state-' + state, open: rosterOpen.has(key) },
                 h('summary', { class: 'roster-summary-line' },
-                    h('span', { class: 'roster-who' }, h('strong', { text: (state === 'done' ? '✅ ' : '') + label }), meta ? h('span', { class: 'roster-meta', text: meta }) : null),
+                    h('span', { class: 'roster-who' }, h('strong', {}, icon(ref.type === 'account' ? 'bi-person' : 'bi-globe'), ` ${label}`), meta ? h('span', { class: 'roster-meta', text: meta }) : null),
                     summaryOf(list)),
                 h('div', { class: 'roster-body' },
                     body || h('div', { class: 'roster-status' }, relationItems(list)),
@@ -661,7 +661,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         const own = data.accounts.length >= 2
-            ? data.accounts.map((a) => row('👤 ' + a.name, `等級 ${a.level}`, { type: 'account', id: a.id }, [progressBtn({ type: 'account', id: a.id })]))
+            ? data.accounts.map((a) => row(a.name, `等級 ${a.level}`, { type: 'account', id: a.id }, [progressBtn({ type: 'account', id: a.id })]))
             : [];
         // 其他玩家：一位玩家 (社群帳號) 一列，展開後每個遊戲帳號各自列出和我各帳號的羈絆
         const playerRows = data.roster.map((p, i) => {
@@ -682,10 +682,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 members.map(({ m }) => `${m.name} ${m.level}`).join('、'), p.note].filter(Boolean).join('・');
             const body = h('div', { class: 'member-list' }, members.map(({ m, list: ml }) => h('div', { class: 'member-block' },
                 h('div', { class: 'member-head' },
-                    h('span', { class: 'member-name', text: `🎮 ${m.name}` }), h('span', { class: 'roster-meta', text: `等級 ${m.level}` }),
+                    h('span', { class: 'member-name' }, icon('bi-controller'), ` ${m.name}`), h('span', { class: 'roster-meta', text: `等級 ${m.level}` }),
                     progressBtn({ type: 'player', id: m.id })),
                 h('div', { class: 'roster-status' }, relationItems(ml)))));
-            return row('🌐 ' + name, meta, { type: 'person', id: p.id },
+            return row(name, meta, { type: 'person', id: p.id },
                 [h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', 'aria-label': `編輯 ${name}`, onclick: () => openPlayerModal(p.id) }, icon('bi-pencil'), ' 編輯'),
                     h('button', { type: 'button', class: 'btn btn-sm btn-outline-danger', 'aria-label': `刪除 ${name}`, onclick: () => deletePlayer(p.id) }, icon('bi-trash'), ' 刪除')], list, body);
         });
@@ -714,7 +714,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const pendingTotal = data.accounts.reduce((n, acc) => n + acc.bonds.filter((e) => once(acc, e)).length, 0);
         const doneTotal = data.accounts.reduce((n, acc) => n + acc.history.filter((e) => e.lastCompletedDate === today() && once(acc, e)).length, 0);
         const summary = pendingTotal === 0
-            ? (doneTotal ? `🎉 今天已羈完 ${doneTotal} 段，隊伍都空出來了` : '')
+            ? (doneTotal ? `今天已羈完 ${doneTotal} 段，隊伍都空出來了` : '')
             : `今天還有 ${pendingTotal} 段沒羈完` + (doneTotal ? `・已羈完 ${doneTotal} 段` : '');
 
         box.replaceChildren(h('div', {},
@@ -789,7 +789,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         playNext = null;
                         renderPlay();
                     },
-                }, done ? '✅ ' : '', `${m.name}・${m.level}`,
+                }, done ? icon('bi-check-lg') : null, done ? ' ' : '', `${m.name}・${m.level}`,
                 n && !done ? h('span', { class: 'play-chip-count', text: `✓ ${n}/${chosenAccounts.length}` }) : null);
             }))));
 
@@ -824,7 +824,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const accName = (id) => (data.accounts.find((a) => a.id === id) || {}).name;
 
         // 3. 每個帳號 × 每個遊戲帳號還差幾場
-        const cellText = (c) => (c.state === 'doneToday' ? '✅ 已羈完' : c.state === 'notInTeam' ? `不在隊伍・約 ${c.need} 場` : `還差 ${c.need} 場`);
+        const cellText = (c) => (c.state === 'doneToday' ? '已羈完' : c.state === 'notInTeam' ? `不在隊伍・約 ${c.need} 場` : `還差 ${c.need} 場`);
         const grid = h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm play-table mb-2' },
             h('thead', {}, h('tr', {}, h('th', { text: '' }), playMembers.map((id) => h('th', { text: memberOf(id).name })))),
             h('tbody', {}, plan.rows.map((r) => h('tr', { class: r.full ? 'text-muted' : '' },
@@ -839,7 +839,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // 4. 排程：一步一步
         let planBlock;
         if (plan.total === 0) {
-            planBlock = h('div', { class: 'play-plan done', text: '🎉 和這幾位今天都羈完了（或沒有可以排的帳號）' });
+            planBlock = h('div', { class: 'play-plan done', text: '和這幾位今天都羈完了（或沒有可以排的帳號）' });
         } else {
             const first = plan.steps[0];
             planBlock = h('div', { class: 'play-plan' },
@@ -945,11 +945,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const doneToday = acc.history.filter((e) => e.lastCompletedDate === t);
         let overview;
         if (pending.length === 0) {
-            overview = doneToday.length ? h('div', { class: 'overview' }, h('span', { class: 'overview-title', text: `🎉 今天已羈完 ${doneToday.length} 位，可以再從名單選其他隊友` })) : null;
+            overview = doneToday.length ? h('div', { class: 'overview' }, h('span', { class: 'overview-title', text: `今天已羈完 ${doneToday.length} 位，可以再從名單選其他隊友` })) : null;
         } else {
             overview = h('div', { class: 'overview' },
                 h('span', { class: 'overview-title', text: `今天還有 ${pending.length} 位沒羈完` + (doneToday.length ? `（已羈完 ${doneToday.length} 位）` : '') }),
-                ...pending.map(({ bond, s }) => h('span', { class: 'overview-item', text: `${partnerLabel(bond)}：還差 ${s.remainingGames} 場` })),
+                ...pending.map(({ bond, s }) => h('span', { class: 'overview-item' }, partnerIcon(bond), bond.partnerAccountId ? ' ' : '', `${bond.partnerGameName}：還差 ${s.remainingGames} 場`)),
                 h('span', { class: 'overview-hint', text: '打完一場到上面「今天一起打」記錄' }));
         }
 
@@ -988,12 +988,12 @@ document.addEventListener('DOMContentLoaded', () => {
             ? h('span', { text: `隊友等級 ${bond.partnerLevel}（跟著帳號）` })
             : h('label', { class: 'inline-field' }, '隊友等級', levelInput);
         const socialLine = linked
-            ? h('div', { class: 'bond-social' }, h('span', { class: 'own-badge', text: '👤 自己的帳號' }), ' ',
+            ? h('div', { class: 'bond-social' }, h('span', { class: 'own-badge', text: '自己的帳號' }), ' ',
                 h('button', { type: 'button', class: 'btn btn-link btn-sm p-0 align-baseline', onclick: () => selectAccount(bond.partnerAccountId) }, '切換到這個帳號'))
             : h('div', { class: 'bond-social' }, icon(PLATFORM_ICONS[bond.partnerSocial.platform] || PLATFORM_ICONS.其他), ' ', socialLabel(bond.partnerSocial));
 
         const needBox = s.completedToday
-            ? h('div', { class: 'need-box done' }, h('div', { class: 'need-main' }, '✅ 今天已達成'),
+            ? h('div', { class: 'need-box done' }, h('div', { class: 'need-main' }, '今天已達成'),
                 h('div', { class: 'need-sub', text: '明天再繼續' }))
             : h('div', { class: 'need-box' },
                 h('div', { class: 'need-main', text: `還差 ${s.remainingGames} 場` }),
@@ -1021,9 +1021,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const ticket = L.ticketInfo(bond.cycleCount, s.completedToday);
         let ticketText;
         let ticketNow = false;
-        if (ticket.todayGetsTicket) { ticketText = '💎 今天達成就能拿到寶珠交換券！'; ticketNow = true; }
-        else if (ticket.tomorrowGetsTicket) { ticketText = '💎 寶珠券還差 1 天（明天）'; }
-        else ticketText = `💎 寶珠券還差 ${ticket.days} 天（${ticket.includesToday ? '含今天' : '從明天起算'}，第 ${ticket.ticketNo} 次）`;
+        if (ticket.todayGetsTicket) { ticketText = '今天達成就能拿到寶珠交換券'; ticketNow = true; }
+        else if (ticket.tomorrowGetsTicket) { ticketText = '寶珠券還差 1 天（明天）'; }
+        else ticketText = `寶珠券還差 ${ticket.days} 天（${ticket.includesToday ? '含今天' : '從明天起算'}，第 ${ticket.ticketNo} 次）`;
 
         return h('article', { class: 'bond-card' + (s.completedToday ? ' done' : '') },
             h('div', { class: 'bond-top' },
@@ -1060,7 +1060,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const number = e.cycleCount === 0 ? L.CYCLE_LENGTH : e.cycleCount;
                 const reward = L.rewardFor(number);
                 return h('li', { class: 'list-group-item history-item done-item' },
-                    h('strong', { text: '✅ ' + partnerLabel(e) }),
+                    h('strong', {}, partnerIcon(e), e.partnerAccountId ? ' ' : '', e.partnerGameName),
                     h('span', { class: 'meta', text: `第 ${number} 次：${reward.name}` }),
                     h('span', { class: 'actions' },
                         L.canUndoCompletion(e, t)
@@ -1077,7 +1077,7 @@ document.addEventListener('DOMContentLoaded', () => {
             h('summary', { class: 'fw-bold' }, `歷史紀錄（${older.length}）`),
             h('div', { class: 'form-text', text: '從名單再選回同一位隊友時，會自動接續之前的次數。' }),
             h('ul', { class: 'list-group mt-2' }, older.map((e) => h('li', { class: 'list-group-item history-item' },
-                h('strong', { text: partnerLabel(e) }),
+                h('strong', {}, partnerIcon(e), e.partnerAccountId ? ' ' : '', e.partnerGameName),
                 e.partnerAccountId ? null : h('span', { class: 'meta', text: socialLabel(e.partnerSocial) }),
                 h('span', { class: 'meta', text: `第 ${e.cycleCount} / ${L.CYCLE_LENGTH} 次・${e.totalCycles} 輪・${e.startedAt || '?'} ～ ${e.endedAt}` }),
                 h('span', { class: 'actions' },
@@ -1095,7 +1095,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function reportCompletion(acc, bond, completion) {
-        const nameText = `${bond.partnerGameName} 第 ${completion.number} 次達成：${completion.reward.name}${completion.reward.orbTicket ? ' 🎉' : ''}`;
+        const nameText = `${bond.partnerGameName} 第 ${completion.number} 次達成：${completion.reward.name}`;
         showToast(nameText, 'reward', { label: '還沒滿', run: () => undoCompletion(acc.id, bond.id) });
     }
 
@@ -1238,8 +1238,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (acc.bonds.length >= L.MAX_BONDS_PER_ACCOUNT) { showToast('一個帳號最多 3 位隊友', 'error'); return; }
         pickAccountId = acc.id;
         const candidates = [
-            ...data.accounts.filter((a) => a.id !== acc.id).map((a) => ({ ref: { type: 'account', id: a.id }, label: '👤 ' + a.name, meta: `自己的帳號・等級 ${a.level}` })),
-            ...L.rosterMembers(data.roster).map(({ player, member }) => ({ ref: { type: 'player', id: member.id }, label: '🎮 ' + member.name, meta: `${L.playerName(player)}・等級 ${member.level}` })),
+            ...data.accounts.filter((a) => a.id !== acc.id).map((a) => ({ ref: { type: 'account', id: a.id }, label: a.name, meta: `自己的帳號・等級 ${a.level}` })),
+            ...L.rosterMembers(data.roster).map(({ player, member }) => ({ ref: { type: 'player', id: member.id }, label: member.name, meta: `${L.playerName(player)}・等級 ${member.level}` })),
         ];
         const items = candidates.map(({ ref, label, meta }) => {
             const taken = acc.bonds.some((b) => L.sameRef(b, ref));
@@ -1251,9 +1251,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 type: 'button', class: 'list-group-item list-group-item-action pick-item', disabled: taken || doneToday || otherFull,
                 onclick: () => { modal('pickModal').hide(); pickPartner(acc.id, ref); },
             },
-            h('div', { class: 'd-flex justify-content-between gap-2' }, h('strong', { text: label }), h('span', { class: 'text-muted small', text: meta })),
+            h('div', { class: 'd-flex justify-content-between gap-2' }, h('strong', {}, icon(ref.type === 'account' ? 'bi-person' : 'bi-controller'), ` ${label}`), h('span', { class: 'text-muted small', text: meta })),
             taken ? h('div', { class: 'small text-muted', text: '已經在這個帳號的隊伍裡' }) : null,
-            doneToday ? h('div', { class: 'small text-success', text: '✅ 今天已羈完，明天再選' }) : null,
+            doneToday ? h('div', { class: 'small text-success', text: '今天已羈完，明天再選' }) : null,
             otherFull ? h('div', { class: 'small text-muted', text: '這個帳號的隊伍已滿 3 位' }) : null,
             !taken && !doneToday && !otherFull && past ? h('div', { class: 'small text-primary', text: `以前羈絆到第 ${past.cycleCount} 次，選了會接續` }) : null,
             others.length ? h('div', { class: 'small text-muted', text: `也和 ${others.join('、')} 羈絆中` }) : null);

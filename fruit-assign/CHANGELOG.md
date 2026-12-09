@@ -3,6 +3,10 @@
 本專案所有重大變更都會記錄於此文件。
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。
 
+## [2.4.2] - 2026-12-09
+
+- 介面去 AI 味（參考 unslop）：換用線條圖示、整理標籤文案、字重及按鈕層級，移除背景漸層；回滾到上一版 2.4.1。
+
 ## [2.4.1] - 2026-12-07
 
 - 併入工具箱 repo，網址改為 https://emily4027.github.io/monster-strike-toolbox/fruit-assign/；回滾到上一版 2.4.0。

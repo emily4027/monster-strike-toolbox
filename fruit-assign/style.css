@@ -10,9 +10,9 @@
 
 * { box-sizing: border-box; }
 
-h2 { text-align: center; font-size: 20px; margin-bottom: 20px; color: var(--ms-text); font-weight: bold; }
-h2 { font-size: var(--ms-fs-lg); margin: 0 0 var(--ms-sp-4); padding-bottom: var(--ms-sp-3); border-bottom: 1px solid var(--ms-border); color: var(--ms-text); font-weight: 700; }
-h3 { margin: 0; font-size: 18px; font-weight: bold; }
+h2 { text-align: center; font-size: 20px; margin-bottom: 20px; color: var(--ms-text); }
+h2 { font-size: var(--ms-fs-lg); margin: 0 0 var(--ms-sp-4); padding-bottom: var(--ms-sp-3); border-bottom: 1px solid var(--ms-border); color: var(--ms-text); }
+h3 { margin: 0; font-size: 18px; }
 
 
 
@@ -40,7 +40,7 @@ h3 { margin: 0; font-size: 18px; font-weight: bold; }
     padding: 10px 15px;
     border-radius: var(--ms-r-md);
     cursor: pointer;
-    font-weight: bold;
+    font-weight: 500;
     color: var(--ms-text-muted);
     transition: all 0.2s;
     white-space: nowrap;
@@ -141,7 +141,7 @@ input[type="text"]:focus, input[type="search"]:focus, select:focus {
     border-bottom: 2px solid var(--ms-border-strong);
     border-radius: 0;
     background-color: transparent;
-    font-weight: bold;
+    font-weight: 500;
     font-size: 16px;
     padding: 5px 10px;
     color: var(--ms-text);
@@ -248,7 +248,7 @@ input[type="text"]:focus, input[type="search"]:focus, select:focus {
 .inventory-box { border: 1px solid; border-radius: 5px; padding: 15px; flex: 1; min-width: 300px; }
 .box-green { border-color: #28a745; }
 .box-blue { border-color: #007bff; }
-.box-title { font-weight: bold; font-size: 16px; margin-bottom: 15px; padding-bottom: 5px; border-bottom: 1px solid; display: block; }
+.box-title { font-size: 16px; margin-bottom: 15px; padding-bottom: 5px; border-bottom: 1px solid; display: block; }
 .title-green { color: #28a745; border-color: #28a745; }
 .title-blue { color: #007bff; border-color: #007bff; }
 
@@ -288,7 +288,7 @@ input[type="text"]:focus, input[type="search"]:focus, select:focus {
 /* 狀態指示器樣式 */
 .status-indicator {
     font-size: 18px;
-    font-weight: bold;
+    font-weight: 500;
     padding: 5px 0;
     text-align: center;
     flex-grow: 1;
@@ -345,7 +345,7 @@ td:last-child { border-right: none; }
 td:first-child {
     background-color: var(--ms-surface);
     color: var(--ms-text);
-    font-weight: bold;
+    font-weight: 500;
     width: 20%;
     border-right: 1px solid var(--ms-border);
 }
@@ -376,7 +376,7 @@ tr.row-completed td:first-child {
 .small-modal { max-width: 550px; }
 .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid var(--ms-border); padding-bottom: 10px; }
 .modal-header h3 { margin: 0; }
-.close-btn, .close-modal { font-size: 24px; color: var(--ms-text-faint); cursor: pointer; font-weight: bold; }
+.close-btn, .close-modal { font-size: 24px; color: var(--ms-text-faint); cursor: pointer; font-weight: 500; }
 .close-btn:hover, .close-modal:hover { color: var(--ms-text); }
 .modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .full-width-input { width: 100%; margin-bottom: 10px; }
@@ -446,7 +446,7 @@ tr.row-completed td:first-child {
         position: absolute;
         left: 15px;
         padding-right: 10px;
-        font-weight: bold;
+        font-weight: 500;
         color: var(--ms-text-muted);
         font-size: 14px; /* 標籤也保持 14px */
         top: 50%;
@@ -481,14 +481,14 @@ tr.row-completed td:first-child {
 .gi-account-row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .gi-account-row select { flex: 1; min-width: 0; }
 .gi-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--ms-border); margin-bottom: 10px; flex-wrap: wrap; }
-.gi-tab { background: var(--ms-surface-2); border: none; padding: 8px 12px; border-radius: 5px 5px 0 0; cursor: pointer; font-weight: bold; color: var(--ms-text-muted); }
+.gi-tab { background: var(--ms-surface-2); border: none; padding: 8px 12px; border-radius: 5px 5px 0 0; cursor: pointer; font-weight: 500; color: var(--ms-text-muted); }
 .gi-tab.active { background: var(--ms-accent); color: var(--ms-accent-contrast); }
 .gi-list { max-height: 50vh; overflow-y: auto; overflow-x: hidden; }
 .gi-bulk { display: flex; gap: 6px; justify-content: flex-end; margin-bottom: 8px; }
 .gi-group { border: 1px solid var(--ms-border); border-radius: 5px; margin-bottom: 10px; }
-.gi-group-title { background: var(--ms-surface-2); padding: 6px 10px; font-size: 13px; font-weight: bold; color: var(--ms-text-muted); }
+.gi-group-title { background: var(--ms-surface-2); padding: 6px 10px; font-size: 13px; color: var(--ms-text-muted); }
 .gi-row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--ms-border); flex-wrap: wrap; }
-.gi-name { font-weight: bold; min-width: 6em; }
+.gi-name { font-weight: 500; min-width: 6em; }
 .gi-action { max-width: 100%; min-width: 0; flex: 0 1 12em; }
 .gi-result { color: var(--ms-text-muted); font-size: 13px; flex: 1; min-width: 8em; }
 .gi-row .btn-small { margin-left: auto; }
@@ -527,7 +527,7 @@ tr.row-completed td:first-child {
 .btn-small { padding: 4px 10px; font-size: 12px; }
 .choice-buttons { display: flex; flex-direction: column; gap: 8px; margin-top: 15px; }
 .gi-month { margin-bottom: 6px; }
-.gi-month-title { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; background: var(--ms-accent-soft); border: 1px solid var(--ms-border); border-radius: 5px; padding: 8px 10px; font-weight: bold; font-size: 14px; color: var(--ms-accent); cursor: pointer; }
+.gi-month-title { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; background: var(--ms-accent-soft); border: 1px solid var(--ms-border); border-radius: 5px; padding: 8px 10px; font-weight: 500; font-size: 14px; color: var(--ms-accent); cursor: pointer; }
 .gi-month-title:hover { filter: brightness(0.97); }
 .gi-month-count { margin-left: auto; font-weight: normal; font-size: 12px; color: var(--ms-text-muted); }
 .gi-month .gi-group { margin: 6px 0 10px 12px; }
@@ -538,7 +538,7 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
 #confirmMessage { white-space: pre-line; }
 /* 批次按鈕固定在清單最上方，往下捲動時不會消失 */
 .gi-bulk { position: sticky; top: 0; z-index: 2; background: var(--ms-surface); padding: 6px 0; margin-bottom: 8px; border-bottom: 1px solid var(--ms-border); }
-.gi-target { font-size: 13px; font-weight: bold; color: var(--ms-accent); margin: -4px 0 10px; }
+.gi-target { font-size: 13px; font-weight: 500; color: var(--ms-accent); margin: -4px 0 10px; }
 
 /* =====================================================================
    本工具版面：頁首控制列、浮動列（果實分配的工具箱選單結構和其他工具不同，
@@ -706,7 +706,7 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
         left: 15px;
         top: 50%;
         transform: translateY(-50%);
-        font-weight: bold;
+        font-weight: 500;
         font-size: 14px;
         color: var(--ms-text-muted);
     }
@@ -729,4 +729,59 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
     #fruitTable td:first-child { width: auto; }
     #fruitTable td[colspan] { border-radius: var(--ms-r-sm); text-align: center; }
     #fruitTable select { min-width: 0; min-height: 36px; }
+}
+
+/* --- 介面去 AI 味（2026-12-09）---
+   參考 unslop（Damir Sokolovsky，CC BY 4.0，https://github.com/heydamir/unslop） */
+.ms-page { background-image: none; }
+.ms-title { font-weight: 700; }
+.ms-header-icon { color: var(--ms-accent); }
+.ms-page :not(.toolbox-container, .toolbox-container *, .ms-header-icon) > .bi {
+    font-size: 16px;
+    color: inherit;
+}
+:is(h2, h3, .box-title, .gi-group-title) { font-weight: 600; }
+.add-fruit-row strong, th { font-weight: 500; }
+:is(.inventory-box, .box-title) { border-color: var(--ms-border); }
+.box-title { color: var(--ms-text); }
+
+.ms-page :is(.btn, .btn-icon, .ms-login-btn, .ms-btn, .close-btn-action, .history-btn, .tab-btn, .gi-tab, .gi-month-title, button[data-mtab]):not(:where(.btn-red, .btn-icon.delete)) {
+    background: var(--ms-surface-2);
+    border: 1px solid var(--ms-border);
+    color: var(--ms-text);
+    font-weight: 500;
+}
+.ms-page :is(.btn, .btn-icon, .ms-login-btn, .ms-btn, .close-btn-action, .history-btn, .tab-btn, .gi-tab, .gi-month-title, button[data-mtab]):not(:where(:disabled, .btn-red, .btn-icon.delete)):hover {
+    background: var(--ms-surface);
+    border-color: var(--ms-border-strong);
+    filter: none;
+}
+.btn:has(> .bi), .history-btn { column-gap: var(--ms-sp-1); }
+.ms-page :is(.tab-btn.active, .gi-tab.active, .mobile-tabs button[aria-pressed="true"]) {
+    background: var(--ms-accent-soft);
+    border-color: var(--ms-accent);
+    color: var(--ms-text);
+    box-shadow: none;
+}
+.ms-page :is(.tab-btn.active, .gi-tab.active, .mobile-tabs button[aria-pressed="true"]):hover {
+    background: var(--ms-accent-soft);
+    border-color: var(--ms-accent);
+}
+.ms-page .btn-icon.delete {
+    color: var(--ms-danger);
+    border: 1px solid color-mix(in srgb, var(--ms-danger) 45%, transparent);
+}
+.ms-page .btn:is(#saveData, #addCharacter, #addFruit, #addStorageChar, #autoTagCharacters, #ownedUpgradeBtn, #confirmTransferBtn, #confirmPullBtn, #ownedJoinMain, #ownedBackupReady, #ownedUpgradeApply, #confirmGachaImportBtn, #alertOkBtn, #inputOkBtn),
+#choiceButtons > .btn.btn-green,
+#choiceButtons > .btn.btn-blue:first-child:has(+ .btn-red:last-child) {
+    background: var(--ms-accent);
+    border-color: var(--ms-accent);
+    color: #11152a; /* 淺色和深色的綠底都使用深色文字，維持對比 */
+}
+.ms-page .btn:is(#saveData, #addCharacter, #addFruit, #addStorageChar, #autoTagCharacters, #ownedUpgradeBtn, #confirmTransferBtn, #confirmPullBtn, #ownedJoinMain, #ownedBackupReady, #ownedUpgradeApply, #confirmGachaImportBtn, #alertOkBtn, #inputOkBtn):hover:not(:disabled),
+#choiceButtons > .btn.btn-green:hover:not(:disabled),
+#choiceButtons > .btn.btn-blue:first-child:has(+ .btn-red:last-child):hover:not(:disabled) {
+    background: var(--ms-accent);
+    border-color: var(--ms-accent);
+    filter: brightness(1.08);
 }

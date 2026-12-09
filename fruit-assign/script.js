@@ -139,7 +139,7 @@ document.addEventListener('DOMContentLoaded', () => {
         console.error('本機儲存失敗', key, e);
         if (storageWarned) return;
         storageWarned = true;
-        customAlert('這台裝置無法存到本機（可能是隱私模式或空間已滿）。請登入雲端，或先「下載備份」保存資料。', '⚠️ 本機儲存失敗');
+        customAlert('這台裝置無法存到本機（可能是隱私模式或空間已滿）。請登入雲端，或先「下載備份」保存資料。', '本機儲存失敗');
     });
     migrateLegacyStorage(getLocalStorage);
 
@@ -160,7 +160,7 @@ document.addEventListener('DOMContentLoaded', () => {
         console.error('未處理的錯誤', e.reason);
         if (unexpectedErrorShown) return;
         unexpectedErrorShown = true;
-        customAlert('發生未預期的錯誤，剛才的操作可能沒完成。請重新整理後確認資料，必要時先「下載備份」。', '⚠️ 發生錯誤');
+        customAlert('發生未預期的錯誤，剛才的操作可能沒完成。請重新整理後確認資料，必要時先「下載備份」。', '發生錯誤');
     });
 
     const readJson = (key, fallback) => {
@@ -931,7 +931,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 (local ? '儲存失敗：目前的修改還沒有儲存在這台裝置。'
                     : `儲存失敗：目前的修改還沒有上傳到雲端${draftOk ? '（已暫存在這台裝置）' : '（這台裝置也無法暫存，請務必先下載備份）'}。`)
                     + `要先處理才能${actionLabel}。`,
-                '⚠️ 修改尚未儲存',
+                '修改尚未儲存',
                 [
                     { value: 'retry', label: '再試一次', cls: 'btn-blue' },
                     { value: 'discard', label: `下載備份並放棄未儲存的修改，繼續${actionLabel}`, cls: 'btn-red' }
@@ -1060,7 +1060,7 @@ document.addEventListener('DOMContentLoaded', () => {
         slotList.forEach((slotId, index) => {
             const savedName = cache[slotId];
             const fallbackName = slotId === 'default' ? '存檔 1 (預設)' : `存檔 ${index + 1}`;
-            addOption(DOM.saveSlotSelect, slotId, `📁 ${savedName || fallbackName}`);
+            addOption(DOM.saveSlotSelect, slotId, savedName || fallbackName);
         });
         DOM.saveSlotSelect.value = currentSlot;
     }
@@ -1446,7 +1446,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (epoch !== authEpoch) return 'interrupted';
             const retry = await customConfirm(
                 '存檔清單寫入失敗，新的存檔還沒有新增。請檢查網路或這台裝置的儲存空間，按「確認」再試一次，按「取消」就不新增。',
-                '⚠️ 存檔清單寫入失敗'
+                '存檔清單寫入失敗'
             );
             if (epoch !== authEpoch) return 'interrupted';
             if (!retry) {
@@ -1496,7 +1496,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function deleteSlotFlow() {
-        if (slotList.length <= 1) return customAlert('至少保留一個存檔！');
+        if (slotList.length <= 1) return customAlert('至少保留一個存檔');
         if (currentSlot === 'default') return customAlert('無法刪除預設存檔，請先切換到其他存檔再進行操作，或直接使用「全部初始化」功能。');
 
         const slotName = getSelectedSlotText();
@@ -1859,7 +1859,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     isCloudLoading = false;
                 } else if (!ownedStorageError) {
                     saveData();
-                    customAlert(`歡迎！已自動將您原本在瀏覽器的資料備份至雲端帳號 (${user.uid})。`);
+                    customAlert(`已自動將您原本在瀏覽器的資料備份至雲端帳號 (${user.uid})。`);
                 }
                 renderAll();
             } else {
@@ -2481,7 +2481,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const targetContainer = DOM.transferTargetSelect.value;
         const targetSlotIndex = transferTargetSlots.get(targetContainer);
 
-        if (!targetType || !targetContainer || targetSlotIndex === undefined) return customAlert('請完整選擇目標類型和容器！');
+        if (!targetType || !targetContainer || targetSlotIndex === undefined) return customAlert('請完整選擇目標類型和容器');
 
         const { sourceType, fruitName, sourceIndex } = currentTransfer;
 
@@ -2507,7 +2507,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         toggleModal(DOM.fruitTransferModal, false);
         commit();
-        customAlert(`成功將「${fruitName}」轉移至 ${destinationText}！`, '轉移成功');
+        customAlert(`成功將「${fruitName}」轉移至 ${destinationText}`, '轉移成功');
     }
 
     // 持有某果實的所有庫存位置 (鳥籠在前，倉庫角色在後)
@@ -2541,7 +2541,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (editDisabled()) return;
         const { charName, slotIndex, fruitName, sources } = currentPull;
         const source = sources[parseInt(DOM.pullSourceSelect.value, 10)];
-        if (!source) return customAlert('請選擇來源！');
+        if (!source) return customAlert('請選擇來源');
 
         // 開啟視窗後資料可能已變動，搬入前再確認一次
         if ((state.fruitAssignments[charName] || [])[slotIndex] !== fruitName) return customAlert('搬入失敗：該欄位的分配已變更。');
@@ -3036,12 +3036,12 @@ document.addEventListener('DOMContentLoaded', () => {
             .filter(({ t, n }) => !linked.has(linkKey(t, n)))
             .sort((a, b) => score(a.n) - score(b.n));
         const linkOptions = candidates
-            .map(({ t, n }) => opt(`link:${linkKey(t, n)}`, `🔗 ${n}${t === 'storage' ? '（倉庫）' : ''}`))
+            .map(({ t, n }) => opt(`link:${linkKey(t, n)}`, `對應到 ${n}${t === 'storage' ? '（倉庫）' : ''}`))
             .join('');
-        return opt('add:main', '➕ 新增到主力')
-            + opt('add:storage', '➕ 新增到倉庫')
-            + opt('trash', '🗑️ 不需要')
-            + opt('skip', '⏸ 先不處理')
+        return opt('add:main', '新增到主力')
+            + opt('add:storage', '新增到倉庫')
+            + opt('trash', '不需要')
+            + opt('skip', '先不處理')
             + (linkOptions ? `<optgroup label="對應到已有角色">${linkOptions}</optgroup>` : '');
     }
 
@@ -3145,7 +3145,7 @@ document.addEventListener('DOMContentLoaded', () => {
     //   打開匯入視窗時直接使用綁定的帳號，要換帳號得按「更換帳號」。
     const slotLabelOf = (slot) => {
         const option = [...DOM.saveSlotSelect.options].find((o) => o.value === slot);
-        return option ? option.text.replace(/^📁\s*/, '') : slot;
+        return option ? option.text.trimStart() : slot;
     };
 
     // 其他存檔綁定的抽卡帳號：帳號 → [存檔名稱]
@@ -3198,8 +3198,8 @@ document.addEventListener('DOMContentLoaded', () => {
         gachaImport.previousAccount = gachaImport.account;
         updateGachaAccountLock(accounts.length > 0);
 
-        const slotName = getSelectedSlotText(currentSlot).replace(/^📁\s*/, '');
-        let note = `匯入到：📁 ${slotName}`;
+        const slotName = getSelectedSlotText(currentSlot);
+        let note = `匯入到：${slotName}`;
         if (gachaImport.locked) note += `（綁定抽卡帳號「${bound}」）`;
         else if (bound) note += `（原本綁定的「${bound}」在抽卡紀錄中找不到，請重新選擇）`;
         else note += '（第一次匯入時會綁定目前選的抽卡帳號）';
@@ -3376,7 +3376,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const others = (gachaImport.otherAccounts.get(account) || []).map((n) => `「${n}」`);
             if (!others.length) return switchGachaAccount(account);
 
-            const slotName = getSelectedSlotText(currentSlot).replace(/^📁\s*/, '');
+            const slotName = getSelectedSlotText(currentSlot);
             const ok = await customConfirm(
                 `「${account}」是${others.join('、')}在用的抽卡帳號，匯入的角色會存到目前的「${slotName}」，不會存到${others.join('、')}。確定要用這個帳號嗎？`,
                 '這個帳號在其他存檔使用中'
@@ -3389,7 +3389,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         DOM.gachaChangeAccountBtn.onclick = async () => {
-            const slotName = getSelectedSlotText(currentSlot).replace(/^📁\s*/, '');
+            const slotName = getSelectedSlotText(currentSlot);
             const ok = await customConfirm(
                 `「${slotName}」目前綁定抽卡帳號「${state.gachaAccount}」。要更換嗎？\n（已經匯入的角色不會被移除；換成新帳號並匯入後，就會綁定新帳號）`,
                 '更換抽卡帳號'
@@ -3397,7 +3397,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!ok) return;
             gachaImport.locked = false;
             updateGachaAccountLock(true);
-            DOM.gachaImportTarget.textContent = `匯入到：📁 ${slotName}（更換帳號中：選好新帳號並匯入後，就會改綁定新帳號）`;
+            DOM.gachaImportTarget.textContent = `匯入到：${slotName}（更換帳號中：選好新帳號並匯入後，就會改綁定新帳號）`;
             DOM.gachaAccountSelect.focus();
         };
 
@@ -3582,12 +3582,12 @@ document.addEventListener('DOMContentLoaded', () => {
         item.innerHTML = `
             <strong style="margin-bottom: 5px; text-align: center;">${escapeHtml(fruitName)}</strong>
             <div class="status-indicator ${diffClass}">
-                ${diffClass === 'diff-less' ? '⚠️' : diffClass === 'diff-more' ? '📦' : '✓'} ${diffText}
+                ${diffClass === 'diff-less' ? '<i class="bi bi-exclamation-triangle" aria-hidden="true"></i>' : diffClass === 'diff-more' ? '<i class="bi bi-box-seam" aria-hidden="true"></i>' : '<i class="bi bi-check-lg" aria-hidden="true"></i>'} ${diffText}
             </div>
             <div class="overview-footer">
-                <span style="font-weight: bold;">分配: ${totalAssigned}</span>
+                <span style="font-weight: 500;">分配: ${totalAssigned}</span>
                 <span>已獲得: ${obtainedCount}</span>
-                <span style="font-weight: bold;">庫存: ${totalStock}</span>
+                <span style="font-weight: 500;">庫存: ${totalStock}</span>
             </div>
         `;
         return item;
@@ -3659,7 +3659,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const transferBtn = document.createElement('button');
                     transferBtn.className = 'btn btn-green';
                     transferBtn.style.cssText = 'font-size: 12px; padding: 4px 8px; margin-top: 5px; width: 100%;';
-                    transferBtn.textContent = '⚡ 轉移果實';
+                    transferBtn.innerHTML = '<i class="bi bi-arrow-left-right" aria-hidden="true"></i> 轉移果實';
                     transferBtn.onclick = () => initTransferModal(fruitName, 'bank', i);
                     container.appendChild(transferBtn);
                 } else {
@@ -3699,7 +3699,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const renameBtn = document.createElement('button');
             renameBtn.className = 'btn btn-edit';
             renameBtn.style.cssText = 'padding: 2px 8px; font-size: 12px;';
-            renameBtn.textContent = '✏️';
+            renameBtn.innerHTML = '<i class="bi bi-pencil" aria-hidden="true"></i>';
             renameBtn.title = '重新命名';
             renameBtn.disabled = editDisabled();
             renameBtn.onclick = () => renameCharacter(name, 'main');
@@ -3707,7 +3707,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const delBtn = document.createElement('button');
             delBtn.className = 'btn btn-red';
             delBtn.style.cssText = 'padding: 2px 8px; font-size: 12px;';
-            delBtn.textContent = '🗑️';
+            delBtn.innerHTML = '<i class="bi bi-trash" aria-hidden="true"></i>';
             delBtn.title = '刪除角色';
             delBtn.disabled = editDisabled();
             delBtn.onclick = async () => {
@@ -3794,7 +3794,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const renameBtn = document.createElement('button');
             renameBtn.className = 'btn btn-edit';
-            renameBtn.textContent = '✏️';
+            renameBtn.innerHTML = '<i class="bi bi-pencil" aria-hidden="true"></i>';
             renameBtn.style.padding = '8px 10px';
             renameBtn.title = '重新命名';
             renameBtn.disabled = editDisabled();
@@ -3802,7 +3802,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const delBtn = document.createElement('button');
             delBtn.className = 'btn btn-red';
-            delBtn.textContent = '🗑️';
+            delBtn.innerHTML = '<i class="bi bi-trash" aria-hidden="true"></i>';
             delBtn.style.padding = '8px 10px';
             delBtn.title = '刪除角色';
             delBtn.disabled = editDisabled();
@@ -3820,7 +3820,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (hasAnyFruit) {
                 const transferBtn = document.createElement('button');
                 transferBtn.className = 'btn btn-blue';
-                transferBtn.textContent = '⚡';
+                transferBtn.innerHTML = '<i class="bi bi-arrow-left-right" aria-hidden="true"></i>';
                 transferBtn.title = '移出果實';
                 transferBtn.disabled = editDisabled();
                 transferBtn.style.padding = '8px 10px';
@@ -3938,7 +3938,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const pullBtn = document.createElement('button');
                     pullBtn.type = 'button';
                     pullBtn.className = 'btn btn-blue btn-pull';
-                    pullBtn.textContent = '📥';
+                    pullBtn.innerHTML = '<i class="bi bi-box-arrow-in-down" aria-hidden="true"></i>';
                     pullBtn.disabled = editDisabled();
                     // 尚需 = 所有主力角色分配到此果實但未獲得的數量，讓使用者知道庫存夠不夠分
                     const usage = usageData[assigned[i]];
@@ -3978,13 +3978,13 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         if (type === 'main') {
-            if (state.characters.includes(newName)) return '此角色名稱已存在！';
+            if (state.characters.includes(newName)) return '此角色名稱已存在';
             const idx = state.characters.indexOf(oldName);
             if (idx !== -1) state.characters[idx] = newName;
             renameKey(state.fruitAssignments);
             renameKey(state.fruitObtained);
         } else if (type === 'storage') {
-            if (state.storageCharacters.includes(newName)) return '此倉庫角色名稱已存在！';
+            if (state.storageCharacters.includes(newName)) return '此倉庫角色名稱已存在';
             const idx = state.storageCharacters.indexOf(oldName);
             if (idx !== -1) state.storageCharacters[idx] = newName;
             renameKey(state.storageAssignments);
@@ -4120,7 +4120,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         const labels = [...new Set(orphans.map((d) => `【${slotLabelOf(d.slot)}】`))].join('、');
                         const choice = await customChoice(
                             `這台裝置上還有 ${orphans.length} 份已關閉分頁留下、尚未上傳的修改 (${labels})。登出前要先處理掉。`,
-                            '⚠️ 還有未上傳的修改',
+                            '還有未上傳的修改',
                             [
                                 { value: 'clear', label: '下載備份並清除後登出', cls: 'btn-red' },
                                 { value: 'cancel', label: '取消', cls: 'btn-gray' }
@@ -4403,7 +4403,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const notice = $('ownedSlotNotice');
         notice.textContent = editNotice() || ownedContext?.warning || '';
         notice.hidden = !notice.textContent;
-        DOM.gachaImportBtn.textContent = ownedSlot.isOwned(state) ? '➕ 加入角色' : '🎰 從抽卡統計匯入';
+        DOM.gachaImportBtn.innerHTML = ownedSlot.isOwned(state)
+            ? '<i class="bi bi-plus-lg" aria-hidden="true"></i> 加入角色'
+            : '<i class="bi bi-bar-chart-line" aria-hidden="true"></i> 從抽卡統計匯入';
         const selectors = [
             '#newCharacter', '#addCharacter', '#gachaImportBtn', '#resetCharacterList', '#newStorageChar', '#addStorageChar',
             '#newFruitName', '#newFruitCategory', '#addFruit', '#deleteFruitBtn', '#confirmDeleteFruit',
@@ -5187,7 +5189,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function downloadBackup() {
-        const choice = await customChoice('要下載哪些存檔？', '💾 下載備份', [
+        const choice = await customChoice('要下載哪些存檔？', '下載備份', [
             { value: 'current', label: `只下載目前存檔【${slotLabelOf(currentSlot)}】`, cls: 'btn-green' },
             { value: 'all', label: `下載全部存檔（${slotList.length} 個）`, cls: 'btn-blue' }
         ]);
@@ -5295,9 +5297,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (d.type === ALL_SLOTS_TYPE) {
             const slots = (Array.isArray(d.slots) ? d.slots : []).filter((s) => s && s.data && typeof s.data === 'object');
             if (slots.length === 0) return customAlert('載入失敗：備份檔裡沒有存檔資料。');
-            const choices = slots.map((s, i) => ({ value: String(i), label: `📁 ${s.name || `存檔 ${i + 1}`}`, cls: 'btn-blue' }));
+            const choices = slots.map((s, i) => ({ value: String(i), label: s.name || `存檔 ${i + 1}`, cls: 'btn-blue' }));
             if (slots.length > 1) choices.push({ value: 'all', label: `全部另存成新存檔（${slots.length} 個）`, cls: 'btn-green' });
-            const choice = await customChoice(`「${fileName}」裡有 ${slots.length} 個存檔，要載入哪一個？`, '📂 載入備份', choices);
+            const choice = await customChoice(`「${fileName}」裡有 ${slots.length} 個存檔，要載入哪一個？`, '載入備份', choices);
             if (choice === null) return;
             const chosen = choice === 'all' ? slots : [slots[Number(choice)]];
             picked = chosen.map((s) => ({ name: s.name || '', data: normalizeImportedData(s.data) }));
@@ -5330,7 +5332,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!editDisabled() && (sameBinding || (!ownedSlot.isOwned(state) && !ownedSlot.isOwned(data)))) {
             choices.push({ value: 'overwrite', label: `覆蓋目前存檔【${slotName}】`, cls: 'btn-red' });
         }
-        const mode = await customChoice(`要怎麼載入「${label}」？`, '📂 載入備份', choices);
+        const mode = await customChoice(`要怎麼載入「${label}」？`, '載入備份', choices);
         if (mode === null || context !== editContext()) return;
 
         if (mode === 'new') {
@@ -5351,7 +5353,7 @@ document.addEventListener('DOMContentLoaded', () => {
         downloadJson(current, `${current.recordName || '果實分配'}_覆蓋前備份_${dateStamp(true)}.json`);
         applyData(sameBinding ? { ...state.legacy, ...activeFields(data) } : data, { keepHistory: true });
         commit();
-        customAlert(`已載入「${label}」到【${slotName}】。覆蓋前的資料已下載備份，也可以按「↩️ 復原」改回來。`);
+        customAlert(`已載入「${label}」到【${slotName}】。覆蓋前的資料已下載備份，也可以按「復原」改回來。`);
     }
 
     // 手機分頁：角色／庫存／分配一次顯示一區 (桌機版三區都顯示，由 CSS 決定)
@@ -5601,7 +5603,7 @@ document.addEventListener('DOMContentLoaded', () => {
         $('resetAllData').onclick = async () => {
             if (editDisabled() || blockedByAuth()) return;
             const slotName = getSelectedSlotText();
-            if (!(await confirmEdit(`⚠️ 確定要初始化【${slotName}】的所有資料嗎？此動作無法復原。`))) return;
+            if (!(await confirmEdit(`確定要初始化【${slotName}】的所有資料嗎？此動作無法復原。`))) return;
 
             if (ownedSlot.isOwned(state)) {
                 applyData({ ...activeFields(createDefaultState()), ...state.legacy, ...ownedSlot.empty(state.ownedAccountId) });

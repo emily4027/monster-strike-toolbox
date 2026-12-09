@@ -8,7 +8,7 @@
     <!-- 載入 Noto Sans TC 字體 -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     
     <!-- 工具組共用風格（由工具箱提供，改一處五個工具一起變） -->
@@ -23,13 +23,13 @@
 
     <!-- 標頭區 -->
     <header class="ms-header">
-        <div class="ms-header-icon" aria-hidden="true">🍏</div>
+        <div class="ms-header-icon" aria-hidden="true"><i class="bi bi-apple" aria-hidden="true"></i></div>
         <h1 id="mainTitle" class="ms-title">果實分配</h1>
         <!-- 抽卡統計的附屬工具：轉蛋資料庫 (活動行事曆、卡池與角色) -->
         <nav class="ms-header-links" aria-label="附屬工具">
-            <a href="https://emily4027.github.io/monster-strike-gacha-data/" title="抽卡統計的附屬工具：活動行事曆、卡池與抽到的角色">🗂️ 轉蛋資料庫</a>
-            <a href="https://emily4027.github.io/monster-strike-gacha-data/" title="轉蛋活動行事曆">📅 行事曆</a>
-            <a href="https://emily4027.github.io/monster-strike-gacha-data/characters.html" title="抽到的角色">📖 角色</a>
+            <a href="https://emily4027.github.io/monster-strike-gacha-data/" title="抽卡統計的附屬工具：活動行事曆、卡池與抽到的角色"><i class="bi bi-archive" aria-hidden="true"></i> 轉蛋資料庫</a>
+            <a href="https://emily4027.github.io/monster-strike-gacha-data/" title="轉蛋活動行事曆"><i class="bi bi-calendar-event" aria-hidden="true"></i> 行事曆</a>
+            <a href="https://emily4027.github.io/monster-strike-gacha-data/characters.html" title="抽到的角色"><i class="bi bi-book" aria-hidden="true"></i> 角色</a>
         </nav>
         
         <!-- 雲端狀態指示器 -->
@@ -59,16 +59,16 @@
                     <!-- JS 動態生成 -->
                 </select>
                 <!-- [修改] 重新命名按鈕 - 保持 btn-icon edit 結構，樣式由 CSS 控制 -->
-                <button id="renameSlotBtn" class="btn-icon edit" title="重新命名此存檔">✏️</button>
-                <button id="addSlotBtn" class="btn-icon add" title="新增存檔">➕</button>
-                <button id="deleteSlotBtn" class="btn-icon delete" title="刪除此存檔">🗑️</button>
+                <button id="renameSlotBtn" class="btn-icon edit" title="重新命名此存檔"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                <button id="addSlotBtn" class="btn-icon add" title="新增存檔"><i class="bi bi-plus-lg" aria-hidden="true"></i></button>
+                <button id="deleteSlotBtn" class="btn-icon delete" title="刪除此存檔"><i class="bi bi-trash" aria-hidden="true"></i></button>
             </div>
 
             <!-- 儲存按鈕現在會觸發雲端同步，或手動下載備份 -->
-            <button id="saveData" class="btn btn-plain">💾 下載備份</button>
+            <button id="saveData" class="btn btn-plain"><i class="bi bi-download" aria-hidden="true"></i> 下載備份</button>
             <input type="file" id="loadFile" style="display:none;" accept=".json">
-            <button id="loadData" class="btn btn-plain">📂 載入備份</button>
-            <button id="resetAllData" class="btn btn-red">🔥 全部初始化</button>
+            <button id="loadData" class="btn btn-plain"><i class="bi bi-folder2-open" aria-hidden="true"></i> 載入備份</button>
+            <button id="resetAllData" class="btn btn-red"><i class="bi bi-trash3" aria-hidden="true"></i> 全部初始化</button>
         </div>
     </header>
     <button id="ownedUpgradeBtn" type="button" class="btn btn-green" hidden>升級到持有角色清單</button>
@@ -76,9 +76,9 @@
 
     <!-- 手機分頁 (桌機不顯示)：平時在原位，滑過去後黏在畫面頂端 -->
     <nav class="mobile-tabs" id="mobileTabs" aria-label="切換區塊">
-        <button type="button" data-mtab="character">👥 角色</button>
-        <button type="button" data-mtab="inventory">📦 庫存</button>
-        <button type="button" data-mtab="assign">🍎 分配 (<span id="mobileAssignCount">0</span>)</button>
+        <button type="button" data-mtab="character"><i class="bi bi-people" aria-hidden="true"></i> 角色</button>
+        <button type="button" data-mtab="inventory"><i class="bi bi-box-seam" aria-hidden="true"></i> 庫存</button>
+        <button type="button" data-mtab="assign"><i class="bi bi-apple" aria-hidden="true"></i> 分配 (<span id="mobileAssignCount">0</span>)</button>
     </nav>
 
     <!-- 角色管理 -->
@@ -86,10 +86,10 @@
         <h2>角色管理 (主力需求方)</h2>
         <div class="control-row">
             <input type="text" id="newCharacter" placeholder="輸入主力角色名稱" class="input-wide">
-            <button id="addCharacter" class="btn btn-green">➕ 新增角色</button>
-            <button id="gachaImportBtn" class="btn btn-plain">🎰 從抽卡統計匯入</button>
-            <button id="showCharacterList" class="btn btn-plain">📋 角色清單 (<span id="characterCount">0</span>)</button>
-            <button id="resetCharacterList" class="btn btn-red">🔄 重置角色清單</button>
+            <button id="addCharacter" class="btn btn-green"><i class="bi bi-plus-lg" aria-hidden="true"></i> 新增角色</button>
+            <button id="gachaImportBtn" class="btn btn-plain"><i class="bi bi-bar-chart-line" aria-hidden="true"></i> 從抽卡統計匯入</button>
+            <button id="showCharacterList" class="btn btn-plain"><i class="bi bi-list-ul" aria-hidden="true"></i> 角色清單 (<span id="characterCount">0</span>)</button>
+            <button id="resetCharacterList" class="btn btn-red"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> 重置角色清單</button>
         </div>
     </section>
 
@@ -99,9 +99,9 @@
         
         <!-- 分頁按鈕 -->
         <div class="tabs-header">
-            <button class="tab-btn active" data-tab="tab-overview">📊 總覽</button>
-            <button class="tab-btn" data-tab="tab-bank">🐦 英雄 BANK (鳥籠)</button>
-            <button class="tab-btn" data-tab="tab-storage">📦 角色暫存箱 (<span id="storageCharCount">0</span> 隻)</button>
+            <button class="tab-btn active" data-tab="tab-overview"><i class="bi bi-bar-chart-line" aria-hidden="true"></i> 總覽</button>
+            <button class="tab-btn" data-tab="tab-bank">英雄 BANK (鳥籠)</button>
+            <button class="tab-btn" data-tab="tab-storage"><i class="bi bi-box-seam" aria-hidden="true"></i> 角色暫存箱 (<span id="storageCharCount">0</span> 隻)</button>
         </div>
 
         <!-- 分頁 1: 總覽 (只讀卡片顯示) -->
@@ -110,13 +110,13 @@
             <div class="inventory-container">
                 <!-- 左側：加擊類總覽 -->
                 <div class="inventory-box box-green">
-                    <div class="box-title title-green">⚔️ 加擊類總覽</div>
+                    <div class="box-title title-green">加擊類總覽</div>
                     <div id="attackFruitsOverview" class="fruit-grid col-3"></div>
                 </div>
 
                 <!-- 右側：其他類總覽 -->
                 <div class="inventory-box box-blue">
-                    <div class="box-title title-blue">🎯 其他類總覽</div>
+                    <div class="box-title title-blue">其他類總覽</div>
                     <div id="otherFruitsOverview" class="fruit-grid col-2"></div>
                 </div>
             </div>
@@ -131,8 +131,8 @@
                     <option value="加擊類">加擊類</option>
                     <option value="其他">其他</option>
                 </select>
-                <button id="addFruit" class="btn btn-green">➕ 新增果實</button>
-                <button id="deleteFruitBtn" class="btn btn-red">🗑️ 刪除果實</button>
+                <button id="addFruit" class="btn btn-green"><i class="bi bi-plus-lg" aria-hidden="true"></i> 新增果實</button>
+                <button id="deleteFruitBtn" class="btn btn-red"><i class="bi bi-trash" aria-hidden="true"></i> 刪除果實</button>
             </div>
         </div>
 
@@ -146,7 +146,7 @@
                 </div>
             </div>
             <div style="text-align: center; margin-top: 20px;">
-                <button id="resetBank" class="btn btn-red">🔄 重置所有鳥籠</button>
+                <button id="resetBank" class="btn btn-red"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> 重置所有鳥籠</button>
             </div>
         </div>
 
@@ -154,8 +154,8 @@
         <div id="tab-storage" class="tab-content">
             <div class="control-row" style="margin-bottom: 20px;">
                 <input type="text" id="newStorageChar" placeholder="輸入倉庫角色名稱 (例: 4星角)" class="input-wide">
-                <button id="addStorageChar" class="btn btn-green">➕ 新增倉庫角色</button>
-                <input type="text" id="searchStorageChar" placeholder="🔍 搜尋倉庫..." style="margin-left: 10px;">
+                <button id="addStorageChar" class="btn btn-green"><i class="bi bi-plus-lg" aria-hidden="true"></i> 新增倉庫角色</button>
+                <input type="text" id="searchStorageChar" placeholder="搜尋倉庫" style="margin-left: 10px;">
                 <label class="checkbox-label">
                     <input type="checkbox" id="showFourthStorage">
                     <span>顯示果實 4<span id="fourthCountStorage"></span></span>
@@ -188,13 +188,13 @@
     <section class="section-card ms-card" data-mpanel="assign">
         <h2>果實分配 (主力區) (<span id="uncompletedCharCount">0</span> 待辦)</h2>
         <div style="text-align: center; margin-bottom: 15px;">
-             <button id="resetAssignments" class="btn btn-red">🔄 重置角色果實</button>
-             <button id="autoTagCharacters" class="btn btn-blue">🏷️ 依分配自動加註記</button>
+             <button id="resetAssignments" class="btn btn-red"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> 重置角色果實</button>
+             <button id="autoTagCharacters" class="btn btn-blue"><i class="bi bi-tag" aria-hidden="true"></i> 依分配自動加註記</button>
         </div>
 
         <div class="search-row">
             <!-- 搜尋欄 -->
-            <input type="text" id="searchCharacter" placeholder="🔍 搜尋角色名稱或果實..." class="input-wide">
+            <input type="text" id="searchCharacter" placeholder="搜尋角色名稱或果實" class="input-wide">
             
             <!-- 排序選單 -->
             <select id="sortCharacterBy" class="sort-select">
@@ -234,7 +234,7 @@
                 <button id="presetBtn2" class="btn btn-sky">戰型組合</button>
                 <button id="presetBtn3" class="btn btn-indigo">擊種組合</button>
                 <button id="presetBtn4" class="btn btn-teal">速必雙削</button>
-                <button id="resetPresetCharacter" class="btn btn-red">🔄 重置</button>
+                <button id="resetPresetCharacter" class="btn btn-red"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> 重置</button>
             </div>
         </div>
 
@@ -286,8 +286,8 @@
         </a>
 
         <div class="history-controls">
-            <button type="button" id="undoBtn" class="history-btn" disabled>↩️ 復原</button>
-            <button type="button" id="redoBtn" class="history-btn" disabled>↪️ 重做</button>
+            <button type="button" id="undoBtn" class="history-btn" disabled><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> 復原</button>
+            <button type="button" id="redoBtn" class="history-btn" disabled><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> 重做</button>
         </div>
     </nav>
     <script>
@@ -314,7 +314,7 @@
                 <h3>角色清單</h3>
                 <span class="close-modal">&times;</span>
             </div>
-            <input type="text" id="modalCharacterSearch" placeholder="🔍 搜尋要刪除的角色..." class="full-width-input">
+            <input type="text" id="modalCharacterSearch" placeholder="搜尋要刪除的角色" class="full-width-input">
             <ul id="characterList"></ul>
         </div>
     </div>
@@ -344,17 +344,17 @@
                 <h3>果實轉移</h3>
                 <span class="close-modal transfer-close">&times;</span>
             </div>
-            <p id="transferSourceMessage" style="font-weight: bold;"></p>
+            <p id="transferSourceMessage" style="font-weight: 500;"></p>
             
             <!-- 倉庫果實來源選擇區 -->
             <div id="storageSourceSelector" style="margin-bottom: 15px; display: none;">
-                 <p style="margin-top: 15px; font-weight: bold;">選擇移出果實欄位:</p>
+                 <p style="margin-top: 15px; font-weight: 500;">選擇移出果實欄位:</p>
                  <select id="storageSourceSlotSelect" class="full-width-input"></select>
             </div>
             
             <hr style="margin: 15px 0;">
 
-            <p style="margin-top: 15px; font-weight: bold;">選擇轉移目標：</p>
+            <p style="margin-top: 15px; font-weight: 500;">選擇轉移目標：</p>
             
             <!-- 新增目的地選擇 -->
             <select id="transferDestinationType" class="full-width-input" style="margin-bottom: 10px;">
@@ -385,7 +385,7 @@
                 <h3>搬入果實</h3>
                 <span class="close-modal">&times;</span>
             </div>
-            <p id="pullFruitMessage" style="font-weight: bold;"></p>
+            <p id="pullFruitMessage" style="font-weight: 500;"></p>
             <select id="pullSourceSelect" class="full-width-input"></select>
             <div class="modal-footer">
                 <button class="close-btn-action btn btn-gray">取消</button>
@@ -438,7 +438,7 @@
     <div id="gachaImportModal" class="modal">
         <div class="modal-content gacha-import-modal">
             <div class="modal-header">
-                <h3>🎰 從抽卡統計匯入</h3>
+                <h3><i class="bi bi-bar-chart-line" aria-hidden="true"></i> 從抽卡統計匯入</h3>
                 <span class="close-modal">&times;</span>
             </div>
             <p id="gachaImportSource" class="gi-source"></p>
@@ -452,7 +452,7 @@
             <div class="gi-tabs">
                 <button class="gi-tab active" data-gi-tab="pending">待處理 (<span id="giCountPending">0</span>)</button>
                 <button class="gi-tab" data-gi-tab="imported">已匯入 (<span id="giCountImported">0</span>)</button>
-                <button class="gi-tab" data-gi-tab="trashed">🗑️ 垃圾桶 (<span id="giCountTrash">0</span>)</button>
+                <button class="gi-tab" data-gi-tab="trashed"><i class="bi bi-trash" aria-hidden="true"></i> 垃圾桶 (<span id="giCountTrash">0</span>)</button>
             </div>
             <div id="gachaImportList" class="gi-list"></div>
             <div class="modal-footer">

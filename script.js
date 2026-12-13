@@ -44,38 +44,6 @@ document.addEventListener('DOMContentLoaded', () => {
         cardGrid.appendChild(card);
     });
 
-    // ------------------------------------------------
-    // 1. 原有的 3D 卡片特效 (保留不動)
-    // ------------------------------------------------
-    const cards = document.querySelectorAll('.tool-card');
-
-    cards.forEach(card => {
-        card.addEventListener('mousemove', (e) => {
-            const rect = card.getBoundingClientRect();
-            const x = e.clientX - rect.left;
-            const y = e.clientY - rect.top;
-            const centerX = rect.width / 2;
-            const centerY = rect.height / 2;
-            const rotateX = ((y - centerY) / centerY) * -8;
-            const rotateY = ((x - centerX) / centerX) * 8;
-
-            card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateY(-10px)`;
-
-            const decoration = card.querySelector('.card-decoration');
-            if (decoration) {
-                decoration.style.transform = `translateX(${rotateY * 1.5}px) translateY(${rotateX * 1.5}px) scale(1.1)`;
-            }
-        });
-
-        card.addEventListener('mouseleave', () => {
-            card.style.transform = '';
-            const decoration = card.querySelector('.card-decoration');
-            if (decoration) {
-                decoration.style.transform = '';
-            }
-        });
-    });
-
     console.log('%c 怪物彈珠工具箱 %c Ready ', 'background: #333; color: #fff; border-radius: 3px 0 0 3px; padding: 2px 5px;', 'background: #4caf50; color: #fff; border-radius: 0 3px 3px 0; padding: 2px 5px;');
 
     // 頁尾年份：2025 起算，自動帶入今年

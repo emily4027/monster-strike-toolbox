@@ -672,3 +672,73 @@
 @media (prefers-reduced-motion: reduce) {
     .ms-page *, .ms-page *::before, .ms-page *::after { transition: none !important; animation: none !important; }
 }
+
+/* 緊湊版只套用在試作頁，其他工具沿用原版。 */
+.ms-compact { background-image: none; }
+.ms-compact .ms-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    text-align: left;
+    margin-bottom: 16px;
+}
+.ms-compact .ms-header-icon { width: 38px; height: 38px; font-size: 20px; border-radius: 12px; }
+.ms-compact .ms-title { font-size: 22px; font-weight: 700; overflow-wrap: anywhere; }
+.ms-compact .ms-header-links { grid-column: 1 / 3; justify-content: start; }
+.ms-compact .ms-header-links a { padding: 6px 0; }
+.ms-compact .ms-auth-status { justify-self: end; overflow-wrap: anywhere; }
+.ms-compact :is(.ms-auth, .header-controls) {
+    grid-area: 1 / 3;
+    justify-self: end;
+    margin: 0;
+    min-width: 0;
+}
+.ms-compact :is(.ms-login-btn, .ms-user-chip) {
+    max-width: 100%;
+    font-size: 13px;
+    box-shadow: none;
+    padding-inline: 10px;
+}
+.ms-compact #user-display-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-compact .ms-card { box-shadow: none; }
+.ms-compact .ms-float { z-index: 30; }
+.ms-compact .ms-user-chip { min-width: 0; }
+.ms-compact .ms-header > :is(.ms-auth, .header-controls) { max-width: min(45vw, 320px); }
+@media (max-width: 767.98px) {
+    .ms-compact { --ms-dock-h: 0px; }
+    .ms-compact .ms-shell { padding: 12px; }
+    .ms-compact .ms-title { font-size: 19px; }
+    .ms-compact .ms-header { grid-template-columns: auto minmax(0, 1fr) minmax(0, auto); gap: 4px 8px; }
+    .ms-compact .ms-header-links { grid-column: 1 / -1; }
+    .ms-compact .ms-auth-status { grid-column: 1 / -1; justify-self: start; }
+    .ms-compact .ms-card { padding: 14px; }
+    .ms-compact .ms-float {
+        position: relative;
+        flex-wrap: wrap;
+        padding: 4px 12px;
+        background: var(--ms-surface);
+        border: 0;
+        border-bottom: 1px solid var(--ms-border);
+        backdrop-filter: none;
+    }
+    .ms-compact .ms-float > a, .ms-compact .ms-float :is(.toolbox-main-btn, .toolbox-header, .history-btn) {
+        padding-inline: 6px;
+        background: transparent;
+        color: var(--ms-text-muted);
+        border: 0;
+        box-shadow: none;
+    }
+    .ms-compact .ms-float :is(.toolbox-main-btn, .toolbox-header) { color: var(--ms-accent); }
+    .ms-compact .page-tools :is(.toolbox-main-btn, .toolbox-header)::after { content: "▾"; }
+    .ms-compact .ms-float .is-open :is(.toolbox-items-list, .toolbox-list) {
+        max-height: 70dvh;
+        overflow-y: auto;
+    }
+    .ms-compact .page-tools :is(.toolbox-list, .toolbox-items-list) {
+        top: calc(100% + 4px);
+        bottom: auto;
+    }
+}
+
+/* 精簡版頁首與手機工具列拿掉了陰影，焦點環要另外補回（鍵盤操作看得到停在哪） */
+.ms-compact :is(.ms-login-btn, .ms-user-chip, .ms-float a, .ms-float button):focus-visible { box-shadow: var(--ms-focus); outline: none; }

@@ -21,15 +21,13 @@
     background: var(--ms-surface);
     border: 1px solid var(--ms-border);
     border-radius: var(--ms-r-lg);
-    box-shadow: var(--ms-shadow-md);
     color: inherit;
     text-decoration: none;
     overflow: hidden;
-    transition: box-shadow 0.2s, border-color 0.2s, transform 0.2s;
+    transition: border-color 0.2s;
 }
 .tool-card:hover {
     border-color: color-mix(in srgb, var(--ms-accent) 40%, var(--ms-border));
-    box-shadow: var(--ms-shadow-lg);
 }
 .tool-card:focus-within { box-shadow: var(--ms-focus), var(--ms-shadow-md); }
 .tool-card a:focus-visible { outline: none; }
@@ -56,83 +54,35 @@
 .card-subtool:hover { border-color: var(--ms-accent); color: var(--ms-accent); }
 .card-subtool:focus-visible { outline: none; box-shadow: var(--ms-focus); }
 
-/* 卡片頂端一條代表色，取代原本的裝飾圓圈 */
-.card-decoration {
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 4px;
-    background: var(--ms-accent);
-}
 
 .icon-wrapper {
-    width: 56px;
-    height: 56px;
-    border-radius: var(--ms-r-lg);
+    width: 46px;
+    height: 46px;
     display: grid;
     place-items: center;
-    font-size: 30px;
-    background: var(--card-bg, var(--ms-accent-soft));
+    border-radius: 14px;
+    font-size: 23px;
+    color: var(--ms-accent);
+    background: color-mix(in srgb, var(--ms-accent) 12%, var(--ms-surface));
 }
-:root[data-theme="dark"] .icon-wrapper { background: var(--ms-accent-soft); }
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .icon-wrapper { background: var(--ms-accent-soft); }
+.card-content { flex: 1; }
+.card-content h2 { margin: 0 0 4px; font-size: 18px; }
+.card-content p { margin: 0; font-size: 14px; color: var(--ms-text-muted); }
+.card-footer { position: absolute; top: 18px; right: 18px; color: var(--ms-accent); pointer-events: none; }
+.card-subtools { margin-top: 10px; width: fit-content; }
+.ms-compact .main-header { margin: 32px 0; grid-template-columns: auto 1fr auto; }
+.main-header .ms-subtitle { grid-column: 1 / 3; }
+.ms-compact .main-header > .ms-auth { max-width: 100%; grid-row: 1 / 3; align-items: end; }
+.main-header .ms-note { color: var(--ms-text-muted); }
+.main-header .ms-note.is-error { color: var(--ms-danger); }
+@media (max-width: 900px) {
+    .ms-compact .main-header { margin: 14px 0 20px; }
+    .main-header .ms-subtitle, .ms-compact .main-header > .ms-auth { grid-column: 1 / -1; grid-row: auto; justify-self: start; align-items: start; }
+    .main-header .ms-auth { margin-top: 8px; }
+    .card-grid { grid-template-columns: 1fr; gap: 10px; }
+    .tool-card { flex-direction: row; padding: 16px 40px 16px 14px; }
 }
-
-.card-content {
-    display: flex;
-    flex-direction: column;
-    flex-grow: 1;
-    gap: var(--ms-sp-2);
-}
-.card-content h2 {
-    margin: 0;
-    font-size: var(--ms-fs-xl);
-    font-weight: 700;
-    color: var(--ms-text);
-}
-.card-content p {
-    margin: 0;
-    flex-grow: 1;
-    font-size: var(--ms-fs-md);
-    color: var(--ms-text-muted);
-}
-
-.card-footer { margin-top: var(--ms-sp-3); }
-/* 「前往使用」：外觀同 .ms-btn-primary（卡片本身是連結，這裡只是視覺按鈕） */
-.btn-go {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 40px;
-    border-radius: var(--ms-r-md);
-    background: var(--ms-accent);
-    color: #fff;
-    font-weight: 700;
-    font-size: var(--ms-fs-md);
-}
-.tool-card:hover .btn-go { filter: brightness(1.08); }
-:root[data-theme="dark"] .btn-go { color: var(--ms-accent-contrast); }
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .btn-go { color: var(--ms-accent-contrast); }
-}
-
-/* --- unslop 試改（2026-12-09）：去 AI 味 ---
-   參考 unslop（Damir Sokolovsky，CC BY 4.0，https://github.com/heydamir/unslop）
-   1. 標題 900 → 700：中文筆畫密，700 已足夠分層
-   2. 卡片按鈕不再三種滿版彩色：平時中性，只在滑過卡片時換成工具代表色
-   3. 圖示改線條圖示，代表色只留在圖示上 */
-.ms-title { font-weight: 700; }
-.icon-wrapper { font-size: 26px; color: var(--ms-accent); }
-.btn-go {
-    background: var(--ms-surface-2);
-    color: var(--ms-text);
-    border: 1px solid var(--ms-border);
-    font-weight: 500;
-}
-.tool-card:hover .btn-go { background: var(--ms-accent); color: #fff; border-color: var(--ms-accent); filter: none; }
-:root[data-theme="dark"] .btn-go { color: var(--ms-text); }
-:root[data-theme="dark"] .tool-card:hover .btn-go { color: var(--ms-accent-contrast); }
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .btn-go { color: var(--ms-text); }
-    :root:not([data-theme="light"]) .tool-card:hover .btn-go { color: var(--ms-accent-contrast); }
+@media (max-width: 767.98px) {
+    .ms-compact .ms-float { border-top: 1px solid var(--ms-border); border-bottom: 0; }
+    .ms-compact .ms-footer { margin: 24px 0 8px; }
 }

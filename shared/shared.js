@@ -113,7 +113,8 @@
             const active = t.id === options.toolId;
             const subClass = t.__sub ? ' toolbox-sub' : '';
             const emoji = typeof t.emoji === 'string' && t.emoji ? t.emoji + ' ' : '';
-            const label = escapeHtml(emoji + t.name + (active ? currentLabel : ''));
+            const icon = options.useIcons && /^bi-[a-z0-9-]+$/.test(t.icon) ? `<i class="bi ${t.icon}" aria-hidden="true"></i> ` : '';
+            const label = (icon || escapeHtml(emoji)) + escapeHtml(t.name + (active ? currentLabel : ''));
             if (active && activeAsDiv) return `<div class="${itemClass}${subClass} active">${label}</div>`;
             return `<a href="${escapeHtml(t.url)}" class="${itemClass}${subClass}${active ? ' active' : ''}">${label}</a>`;
         }).join('');
@@ -125,6 +126,7 @@
     function renderToolboxMenu(list, tools, options = {}) {
         if (!list) return false;
         const opts = Object.assign({}, options);
+        opts.useIcons = !!list.closest?.('.ms-compact');
         if (!opts.itemClass) opts.itemClass = list.classList.contains('toolbox-list') ? 'toolbox-link' : 'toolbox-item';
         if (opts.activeAsDiv === undefined) opts.activeAsDiv = opts.itemClass === 'toolbox-link';
         const { html, hasCurrent } = buildToolboxMenuHtml(tools, opts);

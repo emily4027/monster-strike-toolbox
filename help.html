@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>使用說明｜怪物彈珠工具箱</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <!-- 外觀沿用首頁的設定（ms.shared.theme） -->
+    <script>(function () { try { var t = localStorage.getItem('ms.shared.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();</script>
+    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="ms-page ms-compact">
+    <div class="container ms-shell">
+        <header class="main-header ms-header">
+            <div class="ms-header-icon" aria-hidden="true"><i class="bi bi-question-circle"></i></div>
+            <h1 class="ms-title">使用說明</h1>
+            <nav class="ms-header-links" aria-label="回到工具箱">
+                <a href="./"><i class="bi bi-arrow-left" aria-hidden="true"></i> 回工具箱首頁</a>
+            </nav>
+        </header>
+
+        <section class="ms-howto help-section" aria-labelledby="help-home-title">
+            <h2 id="help-home-title" class="help-section-title">工具箱首頁</h2>
+            <div class="ms-howto-body">
+                <ol class="ms-howto-steps">
+                    <li>
+                        <p>首頁有三個工具，點卡片就會打開。</p>
+                        <img src="help/home-1-tools.webp" width="367" height="374" loading="lazy" alt="首頁三張工具卡片：果實分配計算機、抽卡統計工具、羈絆場次工具">
+                    </li>
+                    <li>
+                        <p>抽卡統計卡片上的「轉蛋資料庫」可以查活動行事曆、卡池和角色。</p>
+                        <img src="help/home-2-data.webp" width="367" height="153" loading="lazy" alt="抽卡統計工具卡片，下方有「轉蛋資料庫」小按鈕">
+                    </li>
+                    <li>
+                        <p>按「用 Google 登入」，紀錄會存到雲端，換手機或電腦也看得到；三個工具共用同一次登入。沒登入時資料只存在這台裝置的瀏覽器。</p>
+                        <img src="help/home-3-login.webp" width="367" height="163" loading="lazy" alt="首頁上方的「用 Google 登入」按鈕與隱私說明">
+                    </li>
+                    <li>
+                        <p>畫面太亮或太暗：按「外觀」選淺色、深色，或跟著手機系統。</p>
+                        <img src="help/home-4-theme.webp" width="228" height="108" loading="lazy" alt="外觀選單：淺色、深色、系統">
+                    </li>
+                </ol>
+            </div>
+        </section>
+
+        <section class="ms-howto help-section" aria-labelledby="help-tools-title">
+            <h2 id="help-tools-title" class="help-section-title">各工具怎麼用</h2>
+            <div class="ms-howto-body">
+                <p>每個工具標題下方都有「怎麼用」，點開就是步驟圖。也可以從這裡直接打開：</p>
+                <ul class="help-tool-links">
+                    <li><a href="gacha/#howto"><i class="bi bi-bar-chart-line" aria-hidden="true"></i> 抽卡統計：記每次轉蛋、看各帳號花了多少抽</a></li>
+                    <li><a href="fruit-assign/#howto"><i class="bi bi-apple" aria-hidden="true"></i> 果實分配：排每隻角色的果實、看庫存缺什麼</a></li>
+                    <li><a href="bond/#howto"><i class="bi bi-people" aria-hidden="true"></i> 羈絆場次：算還要打幾場、每場帶哪幾個帳號</a></li>
+                </ul>
+            </div>
+        </section>
+
+        <footer class="main-footer ms-footer">
+            <p>圖中的帳號、隊友都是範例資料。</p>
+        </footer>
+    </div>
+</body>
+</html>

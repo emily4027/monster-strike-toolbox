@@ -742,3 +742,68 @@
 
 /* 精簡版頁首與手機工具列拿掉了陰影，焦點環要另外補回（鍵盤操作看得到停在哪） */
 .ms-compact :is(.ms-login-btn, .ms-user-chip, .ms-float a, .ms-float button):focus-visible { box-shadow: var(--ms-focus); outline: none; }
+
+/* ---------- 使用說明「怎麼用」（2026-12-13）：首頁說明頁與各工具標題下方的可展開步驟 ---------- */
+.ms-howto {
+    margin: 0 0 var(--ms-sp-4);
+    border: 1px solid var(--ms-border);
+    border-radius: var(--ms-r-lg);
+    background: var(--ms-surface);
+    color: var(--ms-text);
+    text-align: left;
+}
+.ms-howto > summary {
+    display: flex;
+    align-items: center;
+    gap: var(--ms-sp-2);
+    min-height: 44px;
+    padding: 0 var(--ms-sp-4);
+    cursor: pointer;
+    color: var(--ms-accent);
+    font-weight: 500;
+    list-style: none;
+}
+.ms-howto > summary::-webkit-details-marker { display: none; }
+.ms-howto > summary::after { content: "展開"; margin-left: auto; font-size: var(--ms-fs-sm); color: var(--ms-text-muted); font-weight: 400; }
+.ms-howto[open] > summary::after { content: "收合"; }
+.ms-howto > summary:focus-visible { outline: none; box-shadow: var(--ms-focus); border-radius: var(--ms-r-lg); }
+.ms-howto-body { padding: 0 var(--ms-sp-4) var(--ms-sp-4); }
+.ms-howto-body > p { margin: 0 0 var(--ms-sp-3); color: var(--ms-text-muted); font-size: var(--ms-fs-sm); }
+.ms-howto-steps {
+    counter-reset: ms-step;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: var(--ms-sp-4);
+}
+.ms-howto-steps > li { counter-increment: ms-step; display: flex; flex-direction: column; gap: var(--ms-sp-2); }
+.ms-howto-steps > li > p { margin: 0; font-size: var(--ms-fs-md); line-height: 1.6; }
+.ms-howto-steps > li > p::before {
+    content: counter(ms-step);
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: var(--ms-accent);
+    color: var(--ms-accent-contrast);
+    font-size: var(--ms-fs-xs);
+    font-weight: 700;
+    vertical-align: 2px;
+}
+.ms-howto-steps img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 340px;
+    object-fit: contain;
+    object-position: left top;
+    border: 1px solid var(--ms-border);
+    border-radius: var(--ms-r-md);
+    background: #f4f6fb; /* 截圖是淺色畫面，深色模式也維持淺底才看得清楚 */
+}
+.ms-howto-more { margin: var(--ms-sp-4) 0 0; font-size: var(--ms-fs-sm); }
+.ms-howto-more a { color: var(--ms-accent); }

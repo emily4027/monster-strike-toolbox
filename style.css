@@ -86,3 +86,21 @@
     .ms-compact .ms-float { border-top: 1px solid var(--ms-border); border-bottom: 0; }
     .ms-compact .ms-footer { margin: 24px 0 8px; }
 }
+
+/* --- 使用說明頁（help.html）與首頁入口 --- */
+.help-section-title { margin: 0; padding: var(--ms-sp-4); font-size: var(--ms-fs-lg); }
+.help-tool-links { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ms-sp-2); }
+.help-tool-links a {
+    display: flex;
+    align-items: center;
+    gap: var(--ms-sp-2);
+    min-height: 44px;
+    padding: var(--ms-sp-2) var(--ms-sp-3);
+    border: 1px solid var(--ms-border);
+    border-radius: var(--ms-r-md);
+    background: var(--ms-surface-2);
+    color: var(--ms-text);
+    text-decoration: none;
+}
+.help-tool-links a:hover { border-color: var(--ms-accent); color: var(--ms-accent); }
+.help-tool-links a:focus-visible { outline: none; box-shadow: var(--ms-focus); }

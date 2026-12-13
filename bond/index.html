@@ -43,6 +43,38 @@
             <div class="today-label">今天（台灣時間）：<span id="todayLabel"></span></div>
         </header>
 
+        <!-- 使用說明：預設收合；網址帶 #howto 時自動展開（首頁「使用說明」連過來） -->
+        <details class="ms-howto" id="howto">
+            <summary><i class="bi bi-question-circle" aria-hidden="true"></i> 怎麼用</summary>
+            <div class="ms-howto-body">
+                <p>記下自己每個帳號在跟誰羈絆，程式會算還要打幾場、每場帶哪幾個帳號最省。圖中帳號和隊友是範例。</p>
+                <ol class="ms-howto-steps">
+                    <li>
+                        <p>按「新增帳號」加入自己的遊戲帳號和等級，點上面的按鈕切換帳號。</p>
+                        <img src="help/bond-1-account.webp" width="359" height="219" loading="lazy" alt="帳號切換按鈕：帳號A、帳號B、新增帳號；下方是帳號B 的等級">
+                    </li>
+                    <li>
+                        <p>「隊友名單」按「新增玩家」，填對方的 LINE 等社群名稱、遊戲名稱和等級。</p>
+                        <img src="help/bond-2-roster.webp" width="359" height="420" loading="lazy" alt="隊友名單：自己的帳號 A、B，其他玩家隊友甲、隊友乙">
+                    </li>
+                    <li>
+                        <p>到帳號底下按「從名單選隊友」（最多 3 位）。卡片會顯示還差幾場、這輪達成幾次。</p>
+                        <img src="help/bond-3-card.webp" width="329" height="511" loading="lazy" alt="隊友卡片：甲的大號，還差 1 場，本輪已達成 3 / 20 次，寶珠券還差 7 天">
+                    </li>
+                    <li>
+                        <p>「今天一起打」點今天會一起打的隊友，表格列出每個帳號和他們還差幾場。</p>
+                        <img src="help/bond-4-play.webp" width="329" height="368" loading="lazy" alt="今天一起打：選了甲的大號和乙的小號，表格列出帳號A、帳號B 各還差幾場">
+                    </li>
+                    <li>
+                        <p>照「下一場帶」組隊，打完按「打完這場」。羈絆條滿了會自動算達成。其實已經滿了：在隊友卡片按「已經滿了」；記錯一場：按「−1 場」；被算達成但其實還沒滿：按跳出提示的「還沒滿」，或在帳號底下展開「今天已羈完」按「還沒滿？放回隊伍」。</p>
+                        <img src="help/bond-5-record.webp" width="329" height="365" loading="lazy" alt="下一場帶帳號A 加帳號B，全部排程最少 2 場，下方是「打完這場」按鈕">
+                    </li>
+                </ol>
+                <p class="ms-howto-more"><a href="../help.html">工具箱使用說明（首頁與其他工具）</a></p>
+            </div>
+        </details>
+        <script>(function () { var d = document.getElementById('howto'); function openHowto() { if (location.hash === '#howto') d.open = true; } openHowto(); addEventListener('hashchange', openHowto); })();</script>
+
         <!-- 隊友名單 -->
         <section id="rosterSection" class="section-card ms-card mb-3"></section>
         <section id="playSection" class="section-card ms-card mb-3"></section>

@@ -54,23 +54,18 @@ body.is-admin .admin-only {
 #stats-dashboard { 
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 20px; 
+    gap: 12px;
 }
 /* 內容放寬後仍維持一列 3 張，不會變成 4～5 張 */
 @media (min-width: 1200px) {
     #stats-dashboard { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .stat-card {
-    min-width: 280px;
+    min-width: 0;
     border: 1px solid var(--accent-light-blue);
     border-radius: 12px;
-    padding: 20px;
+    padding: 16px;
     background-color: var(--ms-surface);
-    box-shadow: var(--ms-shadow-sm);
-    transition: transform 0.2s;
-}
-.stat-card:hover {
-    transform: translateY(-2px);
 }
 .stat-card h5 {
     color: #6c757d;
@@ -526,3 +521,41 @@ tr[data-tag="orb"] { border-left: 5px solid #ffc107; }
     color: var(--ms-text);
 }
 .char-chip-wrap.is-picked .char-chip-minus { border-left-color: var(--ms-border) !important; }
+
+/* 直接沿用編輯模式，保留原本的表單與歷史紀錄編輯流程。 */
+body:not(.edit-mode-active) .record-editor { display: none; }
+.record-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.record-actions .ms-btn { min-height: 40px; font-size: 14px; padding: 0 10px; gap: 5px; }
+.ms-page:not(.edit-mode-active) #mode-toggle-btn {
+    background: var(--ms-accent);
+    color: var(--ms-accent-contrast);
+    border-color: var(--ms-accent);
+}
+#history-table-title { scroll-margin-top: 16px; }
+.dashboard { background: transparent; border: none; }
+.ms-compact .dashboard { padding: 0; }
+.dashboard .ms-card-head { margin: 0 0 10px; padding: 0; border: 0; }
+.stat-card h5 { font-size: 15px; margin-bottom: 12px; }
+.filter-card {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 6px 10px;
+    border-color: color-mix(in srgb, var(--ms-accent) 30%, var(--ms-border));
+}
+#total-pulls-title, #total-pulls, .filter-card .d-block, #tag-filter-group { grid-column: 1 / -1; }
+#total-pulls-title { margin: 0; }
+#total-pulls { font-size: 36px; margin: 0 0 6px; font-variant-numeric: tabular-nums; }
+.filter-card label[for="date-filter"] { grid-area: 3 / 2; }
+.filter-card .stat-filter-label { margin: 0 !important; }
+.filter-card select { padding-left: 8px; }
+#tag-filter-group label { padding-block: 8px; }
+@media (max-width: 767.98px) {
+    .record-actions .ms-btn { flex: auto; font-size: 13px; padding: 0 6px; }
+    #stats-dashboard { grid-template-columns: minmax(0, 1fr); }
+    #gacha-fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #gacha-fieldset > div { width: 100%; min-width: 0; }
+    #gacha-fieldset > :has(#tag-select) { grid-area: 1 / 2; }
+    #event-field-container, #gacha-fieldset > :has(#notes), #char-picker-container, #gacha-fieldset .admin-only { grid-column: 1 / -1; }
+    #gacha-fieldset :is(input, select) { min-width: 0; padding-left: 6px; font-size: 16px; }
+}

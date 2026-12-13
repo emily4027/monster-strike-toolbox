@@ -18,12 +18,39 @@
     <link rel="stylesheet" href="/monster-strike-toolbox/theme.css">
     <link rel="stylesheet" href="style.css">
 </head>
-<body class="ms-page ms-has-dock">
+<body class="ms-page ms-has-dock ms-compact">
+    <!-- 手機放在頁首，桌機沿用側邊工具列 -->
+    <nav class="ms-float page-tools" aria-label="其他工具與連結">
+        <!-- 懸浮工具箱菜單 (工具連結會改用工具箱 tools.js 的清單；讀不到時使用下面的連結) -->
+        <div class="toolbox-menu-wrapper">
+            <div class="toolbox-items-list">
+                <a href="https://emily4027.github.io/monster-strike-toolbox/" class="toolbox-item toolbox-home">
+                    <i class="bi bi-house-fill"></i> 工具箱首頁
+                </a>
+                <a href="https://emily4027.github.io/monster-strike-toolbox/fruit-assign/" class="toolbox-item">
+                    <i class="bi bi-apple"></i> 果實分配
+                </a>
+                <a href="https://emily4027.github.io/monster-strike-toolbox/gacha/" class="toolbox-item active">
+                    <i class="bi bi-bar-chart-line-fill"></i> 抽卡統計 (現行)
+                </a>
+                <a href="https://emily4027.github.io/monster-strike-gacha-data/" class="toolbox-item toolbox-sub"><i class="bi bi-archive" aria-hidden="true"></i> 轉蛋資料庫</a>
+                <a href="https://emily4027.github.io/monster-strike-toolbox/bond/" class="toolbox-item"><i class="bi bi-people" aria-hidden="true"></i> 羈絆場次工具</a>
+            </div>
+            <button type="button" class="toolbox-main-btn" aria-haspopup="true" aria-expanded="false">
+                <i class="bi bi-tools"></i> 工具箱
+            </button>
+        </div>
+
+        <a href="https://github.com/emily4027/monster-strike-toolbox/tree/main/gacha" target="_blank" rel="noopener" class="github-project-link" title="前往 GitHub 專案頁面">
+            <i class="bi bi-github"></i> GitHub
+        </a>
+    </nav>
+
     
     <div class="container main-container ms-shell">
         <header class="app-header ms-header">
             <div class="ms-header-icon" aria-hidden="true"><i class="bi bi-bar-chart-line" aria-hidden="true"></i></div>
-            <h1 class="ms-title">怪物彈珠抽蛋統計工具</h1>
+            <h1 class="ms-title">抽卡統計</h1>
             <!-- 附屬工具：轉蛋資料庫 (活動行事曆、卡池與角色) -->
             <nav class="ms-header-links" aria-label="附屬工具">
                 <a href="https://emily4027.github.io/monster-strike-gacha-data/" title="附屬工具：活動行事曆、卡池與抽到的角色"><i class="bi bi-archive" aria-hidden="true"></i> 轉蛋資料庫</a>
@@ -39,8 +66,8 @@
             
             <!-- Google 登入區塊 -->
             <div id="auth-container" class="ms-auth">
-                <button type="button" id="google-login-btn" class="auth-btn login ms-login-btn" style="display: none;">
-                    <i class="bi bi-google"></i> 用 Google 登入（啟用雲端同步）
+                <button type="button" id="google-login-btn" title="用 Google 登入並啟用雲端同步" class="auth-btn login ms-login-btn" style="display: none;">
+                    <i class="bi bi-google"></i> Google 登入
                 </button>
                 
                 <div id="user-info" class="ms-user-chip" style="display: none;">
@@ -51,19 +78,22 @@
             </div>
         </header>
 
-        <!-- 1. 資料輸入表單 -->
-        <div class="section-card ms-card">
-            <div class="card-header ms-card-head">
-                <h2 class="ms-card-title"><i class="bi bi-pencil-square"></i> 紀錄編輯</h2>
-                <!-- 新增：右上角教學按鈕 -->
-                <button type="button" class="ms-btn ms-btn-sm ms-btn-ghost" data-bs-toggle="modal" data-bs-target="#helpModal">
-                    <i class="bi bi-question-circle-fill"></i> 格式教學與範例
-                </button>
-            </div>
-            <form id="gacha-form" class="p-3">
+        <div class="record-actions">
+            <button type="button" class="ms-btn" id="mode-toggle-btn" aria-controls="gacha-form" title="切換檢視/編輯模式">
+                <i class="bi bi-pencil-square"></i>
+                <span id="mode-toggle-text">編輯紀錄</span>
+            </button>
+            <button type="button" class="ms-btn ms-btn-sm ms-btn-ghost" data-bs-toggle="modal" data-bs-target="#helpModal">
+                <i class="bi bi-question-circle-fill"></i> 格式教學
+            </button>
+            <a href="#history-table-title" class="ms-btn ms-btn-ghost"><i class="bi bi-clock-history"></i> 歷史紀錄</a>
+        </div>
+        <div class="section-card ms-card record-editor">
+            <h2 class="ms-card-title"><i class="bi bi-pencil-square"></i> 紀錄編輯</h2>
+            <form id="gacha-form" class="pt-2">
                 <!-- 將所有欄位包裹在 fieldset 中，預設禁用 -->
-                <fieldset id="gacha-fieldset" class="row g-3" disabled>
-                    <div class="col-md-3">
+                <fieldset id="gacha-fieldset" class="row g-2" disabled>
+                    <div class="col-6 col-md-3">
                         <label for="date" class="form-label">日期</label>
                         <input type="date" class="form-control" id="date" required>
                     </div>
@@ -81,7 +111,7 @@
                             <button type="button" id="cancel-new-event" class="btn btn-link btn-sm p-0 mt-1">取消</button>
                         </div>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-6 col-md-3">
                         <label for="tag-select" class="form-label">標籤</label>
                         <select id="tag-select" class="form-select">
                             <option value="none" selected>-- 選擇標籤 --</option>
@@ -96,7 +126,7 @@
                         <label for="event-end-date" class="form-label">活動結束日 <small class="text-muted">(選填)</small></label>
                         <input type="date" class="form-control" id="event-end-date" title="活動清單用的結束日，行事曆會畫成期間；按「儲存活動到清單」才會存">
                     </div>
-                    <div class="col-md-3" id="account-field-container">
+                    <div class="col-6 col-md-3" id="account-field-container">
                         <label for="account-select" class="form-label">帳號</label>
                         <div class="input-group">
                             <select id="account-select" class="form-select">
@@ -109,7 +139,7 @@
                             <button type="button" id="cancel-new-account" class="btn btn-link btn-sm p-0 mt-1">取消</button>
                         </div>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-6 col-md-3">
                         <label for="pulls" class="form-label">投入抽數</label>
                         <input type="number" class="form-control" id="pulls" min="0" required placeholder="例如: 90">
                     </div>
@@ -126,21 +156,15 @@
                     </div>
                 </fieldset>
                 
-                <!-- 按鈕列獨立於 fieldset 之外 -->
+                <!-- 儲存與取消 -->
                 <div class="row mt-3">
                     <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2 form-actions">
-                        <div> <!-- 儲存/取消按鈕 (左側) -->
+                        <div>
                             <button type="submit" class="ms-btn ms-btn-primary"><i class="bi bi-save"></i> <span id="submit-btn-text">儲存紀錄</span></button>
                             <button type="button" class="ms-btn" id="cancel-edit-btn" style="display: none;"><i class="bi bi-x-circle"></i> 取消編輯</button>
                             <!-- 管理員：活動清單 (預設隱藏) -->
                             <button type="button" class="btn btn-outline-success admin-only" id="save-event-master-btn" title="將上方表單的活動名稱、日期、標籤儲存到雲端活動清單"><i class="bi bi-cloud-arrow-up"></i> 儲存活動到清單</button>
                             <button type="button" class="btn btn-outline-danger admin-only" id="delete-event-master-btn" title="從雲端活動清單移除目前選取的活動"><i class="bi bi-cloud-minus"></i> 從清單刪除活動</button>
-                </div>
-                        <div> <!-- 模式切換按鈕 (右側) -->
-                            <button type="button" class="ms-btn" id="mode-toggle-btn" title="切換檢視/編輯模式">
-                                <i class="bi bi-eye"></i> 
-                                <span id="mode-toggle-text">檢視模式 (點此編輯)</span>
-                            </button>
                         </div>
                     </div>
                 </div>
@@ -148,7 +172,7 @@
         </div>
 
         <!-- 2. 統計儀表板 -->
-        <div class="section-card ms-card mt-4">
+        <div class="section-card ms-card dashboard">
             <div class="card-header ms-card-head">
                 <h2 class="ms-card-title"><i class="bi bi-bar-chart-line-fill"></i> 統計儀表板</h2>
                 <!-- 角色名稱顯示 (各工具共用的設定)；讀到角色名冊才出現 -->
@@ -156,27 +180,29 @@
                     <select id="name-mode-select" class="form-select form-select-sm"></select>
                 </label>
             </div>
-            <div id="stats-dashboard" class="p-2">
+            <div id="stats-dashboard">
                 <!-- 卡片1: 篩選器 & 總抽數 -->
                 <div class="stat-card filter-card">
-                    <h5 id="filter-title"><i class="bi bi-filter"></i> 篩選條件</h5>
+                    <h5 id="total-pulls-title"><i class="bi bi-gem"></i> 總投入抽數</h5>
+                    <h3 id="total-pulls">0</h3>
+                    <h5 id="filter-title" class="visually-hidden"><i class="bi bi-filter"></i> 篩選條件</h5>
                     
                     <!-- 帳號篩選 -->
                     <label for="account-filter" class="form-label stat-filter-label">帳號</label>
-                    <select id="account-filter" class="form-select mb-3">
+                    <select id="account-filter" class="form-select">
                         <option value="all">全部帳號</option>
                     </select>
 
                     <!-- 日期篩選 (合併年份與月份) -->
                     <label for="date-filter" class="form-label stat-filter-label">日期範圍</label>
-                    <select id="date-filter" class="form-select mb-3">
+                    <select id="date-filter" class="form-select">
                         <option value="all">全部日期</option>
                         <!-- JS 動態填入: 2024年, 2024-01, ... -->
                     </select>
 
                     <!-- 標籤多選篩選 -->
                     <label class="form-label stat-filter-label d-block">活動類型 (可多選)</label>
-                    <div class="btn-group w-100 mb-3" role="group" id="tag-filter-group">
+                    <div class="btn-group w-100" role="group" id="tag-filter-group">
                         <input type="checkbox" class="btn-check tag-filter" id="tag-filter-honke" value="honke" autocomplete="off">
                         <label class="btn btn-outline-danger btn-sm" for="tag-filter-honke">本家</label>
 
@@ -190,8 +216,7 @@
                         <label class="btn btn-outline-warning btn-sm" for="tag-filter-orb">寶珠</label>
                     </div>
                     
-                    <h5 id="total-pulls-title" class="mt-3 border-top pt-3"><i class="bi bi-gem"></i> 總投入抽數</h5>
-                    <h3 id="total-pulls">0</h3>
+
                 </div>
                 <!-- 卡片2: 各帳號抽數 -->
                 <div class="stat-card" id="account-stats">
@@ -278,32 +303,7 @@
         </div>
     </div>
 
-    <!-- 浮動列：手機在底部固定一列（不蓋內容），桌機在右下角 -->
-    <nav class="ms-float" aria-label="其他工具與連結">
-        <!-- 懸浮工具箱菜單 (工具連結會改用工具箱 tools.js 的清單；讀不到時使用下面的連結) -->
-        <div class="toolbox-menu-wrapper">
-            <div class="toolbox-items-list">
-                <a href="https://emily4027.github.io/monster-strike-toolbox/" class="toolbox-item toolbox-home">
-                    <i class="bi bi-house-fill"></i> 工具箱首頁
-                </a>
-                <a href="https://emily4027.github.io/monster-strike-toolbox/fruit-assign/" class="toolbox-item">
-                    <i class="bi bi-apple"></i> 果實分配
-                </a>
-                <a href="https://emily4027.github.io/monster-strike-toolbox/gacha/" class="toolbox-item active">
-                    <i class="bi bi-bar-chart-line-fill"></i> 抽卡統計 (現行)
-                </a>
-                <a href="https://emily4027.github.io/monster-strike-gacha-data/" class="toolbox-item toolbox-sub">🗂️ 轉蛋資料庫</a>
-                <a href="https://emily4027.github.io/monster-strike-toolbox/bond/" class="toolbox-item">🤝 羈絆場次工具</a>
-            </div>
-            <button type="button" class="toolbox-main-btn" aria-haspopup="true" aria-expanded="false">
-                <i class="bi bi-tools"></i> 工具箱
-            </button>
-        </div>
 
-        <a href="https://github.com/emily4027/monster-strike-toolbox/tree/main/gacha" target="_blank" rel="noopener" class="github-project-link" title="前往 GitHub 專案頁面">
-            <i class="bi bi-github"></i> GitHub
-        </a>
-    </nav>
     <script>
         // 備援：shared.js 沒載入時自己處理工具箱開關（點按鈕開／關、點選單外或按 Esc 關閉）；
         // shared.js 已處理（外框有 data-toolbox-bound）就跳過

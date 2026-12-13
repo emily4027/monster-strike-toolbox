@@ -1811,7 +1811,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function handleFormSubmit(e) {
         e.preventDefault();
-        if (!globalEditMode) { showToast('請先點擊右下角的 "進入編輯模式"', 'info'); return; }
+        if (!globalEditMode) { showToast('請先點上方的「編輯紀錄」', 'info'); return; }
 
         const date = dateInput.value;
         const tag = tagSelect.value;
@@ -1933,7 +1933,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const idToEdit = parseInt(editButton.getAttribute('data-id'), 10);
             const recordToEdit = records.find((r) => r.id === idToEdit);
             if (!recordToEdit) return;
-            if (!globalEditMode) { showToast('請先點擊右下角的 "進入編輯模式"', 'info'); return; }
+            if (!globalEditMode) { showToast('請先點上方的「編輯紀錄」', 'info'); return; }
 
             showAccountSelectUI();
             eventSelect.value = recordToEdit.event;
@@ -2162,7 +2162,7 @@ document.addEventListener('DOMContentLoaded', () => {
             modeToggleBtn.classList.toggle('btn-primary', globalEditMode);
             modeToggleBtn.innerHTML = globalEditMode
                 ? '<i class="bi bi-check-circle"></i> 完成編輯'
-                : '<i class="bi bi-eye"></i> 檢視模式 (點此編輯)';
+                : '<i class="bi bi-pencil-square"></i> 編輯紀錄';
             resetFormState();
             showToast(globalEditMode ? '已進入編輯模式' : '已退出編輯模式', 'info');
         });
@@ -2437,7 +2437,7 @@ document.addEventListener('DOMContentLoaded', () => {
         gachaFieldset.disabled = true;
 
         modeToggleBtn.classList.add('btn-outline-secondary');
-        modeToggleBtn.innerHTML = '<i class="bi bi-eye"></i> 檢視模式 (點此編輯)';
+        modeToggleBtn.innerHTML = '<i class="bi bi-pencil-square"></i> 編輯紀錄';
         updateAccountEditBtnState();
 
         // 雲端活動清單 (有資料時取代 events.json)，不阻塞畫面

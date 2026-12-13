@@ -302,8 +302,6 @@ input[type="text"]:focus, input[type="search"]:focus, select:focus {
 .diff-less { color: var(--ms-danger); }
 
 /* --- 快速分配 --- */
-.preset-section { background-color: var(--ms-surface-2); padding: 15px; border-radius: 5px; margin-bottom: 20px; }
-.preset-section h3 { margin: 0 0 10px 0; font-size: 16px; }
 .preset-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .preset-controls select { flex-grow: 1; min-width: 200px; }
 
@@ -785,3 +783,51 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
     border-color: var(--ms-accent);
     filter: brightness(1.08);
 }
+
+/* 存檔與分配選項在原位展開，不遮住表格。 */
+.assign-tools:has(input:checked) summary { color: var(--ms-accent); font-weight: 700; }
+.ms-compact .slot-bar {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: start;
+    gap: 10px;
+    flex-wrap: wrap;
+    text-align: left;
+}
+.slot-controls { flex: 1; min-width: 0; }
+.slot-bar .select-minimal { width: 100%; max-width: 320px; min-width: 0; }
+.slot-bar:has(details[open]) .slot-controls { flex-basis: 100%; }
+.slot-menu[open] { width: 100%; }
+.ms-compact summary {
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    padding: 9px 6px;
+    color: var(--ms-text-muted);
+}
+.ms-compact details[open] > summary { color: var(--ms-accent); }
+.slot-actions, .bulk-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.slot-actions .btn-icon { width: auto; min-height: 40px; border-radius: var(--ms-r-md); padding: 0 12px; font-size: 14px; gap: 6px; }
+.section-card h2 { text-align: left; display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding-bottom: 10px; }
+.search-row { justify-content: start; gap: 6px; margin-bottom: 12px; }
+.assign-tools[open] { flex-basis: 100%; }
+.assign-tools .checkbox-group { margin: 10px 0; }
+.assign-tools select { min-width: 0; }
+@media (max-width: 767.98px) {
+    .ms-compact { padding-top: 0; }
+    .ms-compact .ms-float { margin: 0 -12px 10px; padding-inline: 6px; }
+    .ms-compact .ms-float > a { flex: 0 0 auto; }
+    .ms-compact .ms-header { margin-bottom: 2px; }
+    .ms-compact .mobile-tabs { margin-bottom: 4px; }
+    .slot-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .slot-actions :is(.btn-icon, .btn) { padding: 0 3px; font-size: 13px; }
+    .search-row #searchCharacter { flex-basis: 100%; font-size: 16px; }
+    .assign-tools { flex: auto; }
+    .assign-tools summary { font-size: 13px; padding-inline: 0; }
+    .assign-tools .checkbox-group { gap: 12px; }
+    .bulk-actions .btn { flex: auto; padding-inline: 6px; font-size: 13px; }
+}
+
+/* 排序與篩選收起來時，標題旁仍標出有填果實 4 的角色數（沒有就不顯示） */
+.fourth-hint { margin-left: 4px; font-weight: 400; color: var(--ms-text-muted); }
+.fourth-hint:has(#fourthCountMain:empty) { display: none; }

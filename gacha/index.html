@@ -78,6 +78,38 @@
             </div>
         </header>
 
+        <!-- 使用說明：預設收合；網址帶 #howto 時自動展開（首頁「使用說明」連過來） -->
+        <details class="ms-howto" id="howto">
+            <summary><i class="bi bi-question-circle" aria-hidden="true"></i> 怎麼用</summary>
+            <div class="ms-howto-body">
+                <p>每抽完一次轉蛋記一筆，就能看各帳號、各活動花了多少抽。圖中帳號是範例。</p>
+                <ol class="ms-howto-steps">
+                    <li>
+                        <p>按「編輯紀錄」打開表單。只看統計不用按。</p>
+                        <img src="help/gacha-1-edit.webp" width="367" height="56" loading="lazy" alt="頁面上方三個按鈕：編輯紀錄、格式教學、歷史紀錄">
+                    </li>
+                    <li>
+                        <p>選日期、活動、帳號，填這次投入幾抽。清單裡沒有的活動，在活動選單選「-- 新增活動 --」再輸入名稱；沒有的帳號按帳號旁的筆新增。已選好活動時，旁邊的筆是修改這個活動，會連同所有帳號的紀錄一起改，平常不用按。</p>
+                        <img src="help/gacha-2-form.webp" width="345" height="247" loading="lazy" alt="紀錄表單：日期、標籤、活動名稱、帳號、投入抽數欄位">
+                    </li>
+                    <li>
+                        <p>「獲得角色」寫抽到的角色，例如 <code>基度山、三途*2</code>，再按「儲存紀錄」。寫法不確定就按「格式教學」看範例。</p>
+                        <img src="help/gacha-3-chars.webp" width="345" height="203" loading="lazy" alt="獲得角色欄位填了「基度山、三途*2」，下方是儲存紀錄按鈕">
+                    </li>
+                    <li>
+                        <p>存好的紀錄在下方「歷史紀錄」。要改或刪：先按「編輯紀錄」，把表格往右滑到「操作」，按筆或垃圾桶。</p>
+                        <img src="help/gacha-4-history.webp" width="367" height="330" loading="lazy" alt="歷史紀錄表格滑到最右邊，每列有修改（筆）和刪除（垃圾桶）按鈕">
+                    </li>
+                    <li>
+                        <p>上方統計可以只看某個帳號、某個月份或某類活動，總抽數和下面的排行會跟著變。</p>
+                        <img src="help/gacha-5-filter.webp" width="367" height="269" loading="lazy" alt="總投入抽數 280，下面有帳號、日期範圍、活動類型（本家、合作、免費、寶珠）篩選">
+                    </li>
+                </ol>
+                <p class="ms-howto-more"><a href="../help.html">工具箱使用說明（首頁與其他工具）</a></p>
+            </div>
+        </details>
+        <script>(function () { var d = document.getElementById('howto'); function openHowto() { if (location.hash === '#howto') d.open = true; } openHowto(); addEventListener('hashchange', openHowto); })();</script>
+
         <div class="record-actions">
             <button type="button" class="ms-btn" id="mode-toggle-btn" aria-controls="gacha-form" title="切換檢視/編輯模式">
                 <i class="bi bi-pencil-square"></i>

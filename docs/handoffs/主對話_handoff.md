@@ -1,20 +1,23 @@
-# 主對話交接（2026-12-07，local_0506e8a4 交棒）
+# 主對話交接（2026-12-13，前任 local_575d55e1-fec8-48a9-b3bb-14498af1bfcf）
 
-## 已完成
-- 畫面改版上線：gacha-data 1.17.0（91c55f6，250 測試）「我的角色」格子版；fruit-assign 2.3.0（aea571f，109 測試）「加入角色」依月份折疊、修搜尋隱藏勾選仍送出。線上 8 檔與提交相符，線上頁無錯誤。
-- 流程：Codex 與 Fable 交叉討論 → 使用者選「格子」（參考遊戲怪物箱）與「月份折疊」（同舊版匯入視窗）→ Codex 寫 → Sonnet 審（無必修，5 建議已修）→ 127.0.0.1 假資料實測 → 使用者看截圖同意。
-- 截圖：`E:\Computer Science\Data\Monster-Strike\outputs\2026-12-07-UI改版截圖\`。
-- 進度板已更新（舊完成紀錄 4 筆移到 HISTORY）；每週回饋報告 2 份已提交。
+## 已完成（都已提交並上線）
+- 12-07～09：合併 repo、README 門面、介面去 AI 味（細節見進度板完成紀錄）。
+- 12-09：淺色被手機瀏覽器強制染黑 → toolbox 1.10.2（`color-scheme: only light`），待使用者手機確認。
+- 12-10：gacha-data 1.18.0 卡池沒新名字直接合併、有新名字才開 PR（PR #8 還開著，使用者合併或關掉後才開始自動；GitHub Actions 實跑待下次卡池變動確認）。
+- 12-10：流程規則主對話交辦的 A2／A3／B4／B5／C2 已改並回報（5d5ef44）。
+- 12-11：gacha-data 1.18.1 標題贈品「免費」不再誤標免費活動；清單裡 12 月彩獸神祭要使用者在抽卡工具編輯模式手動改回本家（已告知）。
+- 12-13：三頁改版上線 toolbox 1.11.0、gacha 1.16.0、fruit-assign 2.5.0（6.3 Astra 試作、Codex 審 2 必修已修、使用者看截圖同意）。
 
-## 未完成／下一步
-1. （12-07 已處理）local_537d6e2b 已封存。
-2. 搜「信」出現「羌瘣」：查明是形態名「飛信隊副隊長 羌瘣」命中（2.2.0 起搜形態名，非 bug）；使用者 12-07 選「命中形態名時加小字提示」，交 fruit-assign 元件 Session 做。
-3. 「我的角色」改名同步抽卡紀錄、帳號操作在新畫面只有自動測試，真帳號、真手機未測。
-5. 合併 repo 已上線（12-07）：見 docs/notes/toolbox/2026-12-07-合併repo計畫.md；本機舊 3 個資料夾待使用者決定是否刪除；fruit-assign Session local_0567fe7c 遠端控制關不掉（自動模式擋），待使用者從側欄封存。
-4. 進度板「待決事項」照舊（canTrashUnit、階段 4、緩做清單等）。
+## 未完成／進行中
+- 圖文使用說明：已交新 Session [Monster Strike｜工具圖文使用說明](local_a630aef9-534e-4fd3-8a02-e3c815d6f88c)（工作中，toolbox 元件角色）。它做完會給使用者看截圖、上線、刪掉上層 `_localdata/`（使用者真實資料暫存）。它回報後核對結果即可。
+- 改版審查沒採用的建議（之後可做）：抽卡手機表單 Tab 順序、編輯按鈕 aria-expanded、手機工具箱展開底色、果實綠字對比。
+- 工具箱選單與外觀切換仍用 emoji（shared.js THEME_OPTIONS、tools.js emoji），去 AI 味沒改到。
+- 進度板待決事項照舊（Firebase 用量、使用說明、canTrashUnit、階段 4 等）。
+- `docs/reports/feedback_2026-12-13.md` 是每週回饋排程寫的，未提交，非本主對話的檔。
 
 ## 注意
-- Codex 沙箱裡 `.git` 唯讀：交辦前由 Claude 開分支、做完由 Claude commit；交辦寫明「已在分支 X，不要切分支、不要 commit」。
-- 本機實測用 `http://127.0.0.1:8001`（launch.json「catalog」），跟 localhost 不同儲存空間，可放假資料不碰真帳號。
-- toolbox 本機舊分支 `owned-stage1` 已併入 main，可刪可留。
-- 沒有在跑的背景工作。
+- Codex：codex-companion 外掛的 task／adversarial-review 叫不動 gpt-6.3-astra（config 預設就是它，所以 review 也會失敗）；直接用 `codex exec -m <模型> -s read-only|workspace-write` 才行。
+- 本機預覽用 launch.json「catalog」，網址用 127.0.0.1:8001（避開真資料）；背景分頁 CSS 轉場不會跑完，截圖前注入 `*{transition:none!important}`。
+
+## 背景工作
+- 無（預覽伺服器已關）。

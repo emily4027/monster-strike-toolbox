@@ -112,6 +112,43 @@
             </details>
         </div>
     </header>
+
+    <!-- 使用說明：預設收合；網址帶 #howto 時自動展開（首頁「使用說明」連過來） -->
+    <details class="ms-howto" id="howto">
+        <summary><i class="bi bi-question-circle" aria-hidden="true"></i> 怎麼用</summary>
+        <div class="ms-howto-body">
+            <p>先排好每隻角色要吃哪些果實，再看庫存還缺什麼。手機版用上方「角色／庫存／分配」切換區塊。圖中角色是範例。</p>
+            <ol class="ms-howto-steps">
+                <li>
+                    <p>每個遊戲帳號用一個存檔，從選單切換。「存檔與備份」可以改名、新增，也可以下載備份。</p>
+                    <img src="help/fruit-1-slot.webp" width="367" height="192" loading="lazy" alt="存檔選單與展開的「存檔與備份」：更名、新增、刪除、下載備份、載入備份、全部初始化">
+                </li>
+                <li>
+                    <p>「角色」區塊輸入角色名稱按「新增角色」；在抽卡統計記過的角色，按「加入角色」勾選後一次加入（還沒升級的舊存檔，這顆按鈕叫「從抽卡統計匯入」）。</p>
+                    <img src="help/fruit-2-add.webp" width="367" height="238" loading="lazy" alt="角色管理：角色名稱輸入框、新增角色、加入角色、角色清單按鈕">
+                </li>
+                <li>
+                    <p>「分配」區塊替每隻角色選果實 1～3，已經吃到的打勾。</p>
+                    <img src="help/fruit-3-assign.webp" width="337" height="202" loading="lazy" alt="角色卡片：果實 1 到 3 各有下拉選單，果實 1 已打勾">
+                </li>
+                <li>
+                    <p>懶得一格一格選：打開「快速分配組合」，選角色後按同族、戰型、擊種或速必雙削，一次套好三顆。</p>
+                    <img src="help/fruit-4-preset.webp" width="337" height="234" loading="lazy" alt="快速分配組合：角色選單與同族組合、戰型組合、擊種組合、速必雙削按鈕">
+                </li>
+                <li>
+                    <p>「庫存」的總覽會算出每種果實剛好、缺幾顆或多幾顆。英雄 BANK 的鳥籠裡有什麼，在「英雄 BANK」分頁登記。</p>
+                    <img src="help/fruit-5-overview.webp" width="337" height="308" loading="lazy" alt="加擊類總覽：每種果實顯示剛好、多 1 或缺 1，以及分配、已獲得、庫存數量">
+                </li>
+                <li>
+                    <p>按錯了，按左上角「復原」退回上一步，「重做」再做一次。</p>
+                    <img src="help/fruit-6-undo.webp" width="375" height="57" loading="lazy" alt="頁面最上方的復原、重做按鈕">
+                </li>
+            </ol>
+            <p class="ms-howto-more"><a href="../help.html">工具箱使用說明（首頁與其他工具）</a></p>
+        </div>
+    </details>
+    <script>(function () { var d = document.getElementById('howto'); function openHowto() { if (location.hash === '#howto') d.open = true; } openHowto(); addEventListener('hashchange', openHowto); })();</script>
+
     <button id="ownedUpgradeBtn" type="button" class="btn btn-green" hidden>升級到持有角色清單</button>
     <p id="ownedSlotNotice" role="status" hidden></p>
 

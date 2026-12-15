@@ -18,12 +18,35 @@
     <link rel="stylesheet" href="/monster-strike-toolbox/theme.css">
     <link rel="stylesheet" href="style.css">
 </head>
-<body class="ms-page ms-has-dock">
+<body class="ms-page ms-has-dock ms-compact">
+    <!-- 浮動列：手機在底部固定一列（不蓋內容），桌機在右下角 -->
+    <nav class="ms-float page-tools" aria-label="其他工具與連結">
+        <!-- 懸浮工具箱 (工具連結會改用工具箱 tools.js 的清單；讀不到時使用下面的連結) -->
+        <div class="toolbox-menu-wrapper">
+            <div class="toolbox-items-list">
+                <a href="https://emily4027.github.io/monster-strike-toolbox/" class="toolbox-item toolbox-home">
+                    <i class="bi bi-house-fill"></i> 工具箱首頁
+                </a>
+                <a href="https://emily4027.github.io/monster-strike-toolbox/fruit-assign/" class="toolbox-item">🍏 果實分配計算機</a>
+                <a href="https://emily4027.github.io/monster-strike-toolbox/gacha/" class="toolbox-item">📊 抽卡統計工具</a>
+                <a href="https://emily4027.github.io/monster-strike-gacha-data/" class="toolbox-item toolbox-sub">🗂️ 轉蛋資料庫</a>
+                <a href="https://emily4027.github.io/monster-strike-toolbox/bond/" class="toolbox-item active">🤝 羈絆場次工具 (現行)</a>
+            </div>
+            <button type="button" class="toolbox-main-btn" aria-haspopup="true" aria-expanded="false"><i class="bi bi-tools"></i> 工具箱</button>
+        </div>
+
+        <a href="https://github.com/emily4027/monster-strike-toolbox/tree/main/bond" target="_blank" rel="noopener" class="github-project-link" title="前往 GitHub 專案頁面">
+            <i class="bi bi-github"></i> GitHub
+        </a>
+    </nav>
 
     <div class="container main-container ms-shell">
         <header class="app-header ms-header">
             <div class="ms-header-icon" aria-hidden="true"><i class="bi bi-people" aria-hidden="true"></i></div>
-            <h1 class="ms-title">怪物彈珠羈絆場次工具</h1>
+            <div class="bond-title-block">
+                <h1 class="ms-title">羈絆場次</h1>
+                <div class="today-label">今天（台灣時間）：<span id="todayLabel"></span></div>
+            </div>
 
             <div id="cloudStatus" class="cloud-status ms-auth-status">
                 <span class="status-dot" id="statusDot"></span>
@@ -31,8 +54,8 @@
             </div>
 
             <div class="ms-auth">
-                <button type="button" id="google-login-btn" class="auth-btn login ms-login-btn" style="display: none;">
-                    <i class="bi bi-google"></i> 用 Google 登入（啟用雲端同步）
+                <button type="button" id="google-login-btn" title="用 Google 登入並啟用雲端同步" class="auth-btn login ms-login-btn" style="display: none;">
+                    <i class="bi bi-google"></i> Google 登入
                 </button>
                 <div id="user-info" class="ms-user-chip" style="display: none;">
                     <img id="user-avatar" src="" alt="" class="ms-avatar">
@@ -40,7 +63,6 @@
                     <button type="button" id="logout-btn" class="ms-btn ms-btn-sm ms-btn-ghost">登出</button>
                 </div>
             </div>
-            <div class="today-label">今天（台灣時間）：<span id="todayLabel"></span></div>
         </header>
 
         <!-- 使用說明：預設收合；網址帶 #howto 時自動展開（首頁「使用說明」連過來） -->
@@ -107,26 +129,7 @@
         </section>
     </div>
 
-    <!-- 浮動列：手機在底部固定一列（不蓋內容），桌機在右下角 -->
-    <nav class="ms-float" aria-label="其他工具與連結">
-        <!-- 懸浮工具箱 (工具連結會改用工具箱 tools.js 的清單；讀不到時使用下面的連結) -->
-        <div class="toolbox-menu-wrapper">
-            <div class="toolbox-items-list">
-                <a href="https://emily4027.github.io/monster-strike-toolbox/" class="toolbox-item toolbox-home">
-                    <i class="bi bi-house-fill"></i> 工具箱首頁
-                </a>
-                <a href="https://emily4027.github.io/monster-strike-toolbox/fruit-assign/" class="toolbox-item">🍏 果實分配計算機</a>
-                <a href="https://emily4027.github.io/monster-strike-toolbox/gacha/" class="toolbox-item">📊 抽卡統計工具</a>
-                <a href="https://emily4027.github.io/monster-strike-gacha-data/" class="toolbox-item toolbox-sub">🗂️ 轉蛋資料庫</a>
-                <a href="https://emily4027.github.io/monster-strike-toolbox/bond/" class="toolbox-item active">🤝 羈絆場次工具 (現行)</a>
-            </div>
-            <button type="button" class="toolbox-main-btn" aria-haspopup="true" aria-expanded="false"><i class="bi bi-tools"></i> 工具箱</button>
-        </div>
 
-        <a href="https://github.com/emily4027/monster-strike-toolbox/tree/main/bond" target="_blank" rel="noopener" class="github-project-link" title="前往 GitHub 專案頁面">
-            <i class="bi bi-github"></i> GitHub
-        </a>
-    </nav>
     <script>
         // 備援：shared.js 沒載入時自己處理工具箱開關（點按鈕開／關、點選單外或按 Esc 關閉）；
         // shared.js 已處理（外框有 data-toolbox-bound）就跳過

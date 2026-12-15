@@ -309,7 +309,9 @@ input[type="text"]:focus, input[type="search"]:focus, select:focus {
 .table-container { overflow-x: auto; }
 
 .table-scroll-container {
-    max-height: 480px;
+    max-height: 480px; /* dvh 不支援時的後備 */
+    max-height: clamp(480px, 68vh, 900px);
+    max-height: clamp(480px, 68dvh, 900px);
     overflow-y: auto;
     margin-top: 10px;
     border: 1px solid var(--ms-border);
@@ -547,9 +549,10 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
 .ms-page { --content-max: 1568px; --float-rail: 0px; }
 .ms-page > header,
 .ms-page > .ms-howto, /* 「怎麼用」也跟其他區塊同寬、置中 */
+.ms-page > .owned-upgrade-row,
 .ms-page > section {
     max-width: var(--content-max);
-    margin-left: max(0px, (100% - var(--content-max)) / 2);
+    margin-left: max(var(--float-rail), (100% - var(--content-max)) / 2); /* 左右對稱，浮動按鈕不壓內容 */
     margin-right: max(var(--float-rail), (100% - var(--content-max)) / 2);
 }
 @media (min-width: 1200px) {
@@ -832,3 +835,46 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
 /* 排序與篩選收起來時，標題旁仍標出有填果實 4 的角色數（沒有就不顯示） */
 .fourth-hint { margin-left: 4px; font-weight: 400; color: var(--ms-text-muted); }
 .fourth-hint:has(#fourthCountMain:empty) { display: none; }
+
+/* 升級到持有角色清單：兩者都隱藏時不佔空間 */
+@media (min-width: 769px) {
+    .owned-upgrade-row:has(> :not([hidden])) { margin-bottom: var(--ms-sp-4); }
+    .owned-upgrade-row > #ownedSlotNotice { margin: 0; }
+    .owned-upgrade-row > #ownedUpgradeBtn:not([hidden]) + #ownedSlotNotice:not([hidden]) { margin-top: 8px; }
+}
+
+/* --- 電腦版版面微調（手機版 <= 768px 不受影響） --- */
+@media (min-width: 769px) {
+    /* 存檔選單與「存檔與備份」靠近；展開時 flex-basis:100% 的原規則照舊 */
+    .slot-controls { flex: 0 1 320px; }
+    .ms-compact .slot-bar { column-gap: 12px; }
+
+    /* 輸入框不要拉太長，按鈕緊跟在後 */
+    .control-row:has(#newCharacter) { justify-content: flex-start; }
+    .add-fruit-row { justify-content: flex-start; }
+    #newCharacter, #newFruitName { max-width: 480px; }
+    .search-row input[type="text"]#searchCharacter { max-width: 640px; }
+
+    /* 果實庫存管理：內距縮小（只限此區塊） */
+    [data-mpanel="inventory"] .tabs-header { margin-bottom: 12px; padding-bottom: 8px; }
+    #tab-overview .inventory-container { margin-bottom: 12px; }
+    #tab-overview .inventory-box { padding: 12px; }
+    #tab-overview .box-title { margin-bottom: 12px; }
+    #tab-overview .fruit-grid { gap: 12px; }
+    #tab-overview .add-fruit-row { margin-top: 12px; padding-top: 12px; }
+}
+
+/* 庫存總覽：左 3 欄右 2 欄，兩邊卡片接近等寬 */
+@media (min-width: 1000px) {
+    #tab-overview .inventory-container {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+        align-items: start;
+        gap: 16px;
+    }
+    #tab-overview .inventory-box { min-width: 0; }
+    /* 窄桌機（約 1000～1250px）格子變窄時，長果實名稱不撐破卡片 */
+    #tab-overview .col-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #tab-overview .col-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #tab-overview .fruit-grid > * { overflow-wrap: anywhere; }
+}

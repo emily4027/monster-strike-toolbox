@@ -149,8 +149,10 @@
     </details>
     <script>(function () { var d = document.getElementById('howto'); function openHowto() { if (location.hash === '#howto') d.open = true; } openHowto(); addEventListener('hashchange', openHowto); })();</script>
 
-    <button id="ownedUpgradeBtn" type="button" class="btn btn-green" hidden>升級到持有角色清單</button>
-    <p id="ownedSlotNotice" role="status" hidden></p>
+    <div class="owned-upgrade-row">
+        <button id="ownedUpgradeBtn" type="button" class="btn btn-green" hidden>升級到持有角色清單</button>
+        <p id="ownedSlotNotice" role="status" hidden></p>
+    </div>
 
     <!-- 手機分頁 (桌機不顯示)：平時在原位，滑過去後黏在畫面頂端 -->
     <nav class="mobile-tabs" id="mobileTabs" aria-label="切換區塊">

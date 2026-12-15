@@ -3657,13 +3657,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 const hasDestination = getAvailableDestinationSlots(fruitName);
                 if (neededSlots.length > 0 || hasDestination.bank.length > 0 || hasDestination.storage.length > 0) {
                     const transferBtn = document.createElement('button');
-                    transferBtn.className = 'btn btn-green';
+                    transferBtn.className = 'btn btn-transfer';
                     transferBtn.style.cssText = 'font-size: 12px; padding: 4px 8px; margin-top: 5px; width: 100%;';
                     transferBtn.innerHTML = '<i class="bi bi-arrow-left-right" aria-hidden="true"></i> 轉移果實';
                     transferBtn.onclick = () => initTransferModal(fruitName, 'bank', i);
                     container.appendChild(transferBtn);
                 } else {
                     const placeholder = document.createElement('div');
+                    placeholder.className = 'bank-note';
                     placeholder.textContent = '✓ 無需轉移或無空位';
                     placeholder.style.cssText = 'font-size: 12px; color: var(--ms-success); margin-top: 5px;';
                     container.appendChild(placeholder);

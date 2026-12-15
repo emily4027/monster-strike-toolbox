@@ -110,6 +110,8 @@ input[type="text"]:focus, input[type="search"]:focus, select:focus {
 .btn-indigo { background-color: #6610f2; }
 .btn-sky { background-color: #2f7fd8; } /* 快速分配「戰型組合」：和同族（綠）區分 */
 .btn-teal { background-color: #20c997; }
+.btn-transfer { background-color: color-mix(in srgb, var(--ms-info) 12%, var(--ms-surface)); border-color: color-mix(in srgb, var(--ms-info) 45%, transparent); color: color-mix(in srgb, var(--ms-info) 75%, var(--ms-text)); }
+.btn-transfer:hover:not(:disabled) { filter: none; background-color: color-mix(in srgb, var(--ms-info) 22%, var(--ms-surface)); }
 .btn-gray { background-color: var(--ms-surface-2); border-color: var(--ms-border-strong); color: var(--ms-text); }
 
 /* [新增] 編輯按鈕樣式 (Indigo 靛青色) */
@@ -243,6 +245,13 @@ input[type="text"]:focus, input[type="search"]:focus, select:focus {
 .bank-slot select {
     width: 100%;
     margin-top: 8px;
+}
+.bank-title { text-align: left; margin-bottom: 15px; }
+.bank-reset-row { text-align: left; margin-top: 20px; }
+.inventory-item.bank-slot { justify-content: flex-start; } /* 蓋過 .inventory-item 的 space-between，選單一律接在標題下 */
+@media (min-width: 769px) {
+    .bank-container { align-items: stretch; }
+    #bankFruitSelectors { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }
 
 .inventory-box { border: 1px solid; border-radius: 5px; padding: 15px; flex: 1; min-width: 300px; }
@@ -747,13 +756,13 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
 :is(.inventory-box, .box-title) { border-color: var(--ms-border); }
 .box-title { color: var(--ms-text); }
 
-.ms-page :is(.btn, .btn-icon, .ms-login-btn, .ms-btn, .close-btn-action, .history-btn, .tab-btn, .gi-tab, .gi-month-title, button[data-mtab]):not(:where(.btn-red, .btn-icon.delete)) {
+.ms-page :is(.btn, .btn-icon, .ms-login-btn, .ms-btn, .close-btn-action, .history-btn, .tab-btn, .gi-tab, .gi-month-title, button[data-mtab]):not(:where(.btn-red, .btn-transfer, .btn-icon.delete)) {
     background: var(--ms-surface-2);
     border: 1px solid var(--ms-border);
     color: var(--ms-text);
     font-weight: 500;
 }
-.ms-page :is(.btn, .btn-icon, .ms-login-btn, .ms-btn, .close-btn-action, .history-btn, .tab-btn, .gi-tab, .gi-month-title, button[data-mtab]):not(:where(:disabled, .btn-red, .btn-icon.delete)):hover {
+.ms-page :is(.btn, .btn-icon, .ms-login-btn, .ms-btn, .close-btn-action, .history-btn, .tab-btn, .gi-tab, .gi-month-title, button[data-mtab]):not(:where(:disabled, .btn-red, .btn-transfer, .btn-icon.delete)):hover {
     background: var(--ms-surface);
     border-color: var(--ms-border-strong);
     filter: none;
@@ -814,7 +823,23 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
 .slot-actions .btn-icon { width: auto; min-height: 40px; border-radius: var(--ms-r-md); padding: 0 12px; font-size: 14px; gap: 6px; }
 .section-card h2 { text-align: left; display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding-bottom: 10px; }
 .search-row { justify-content: start; gap: 6px; margin-bottom: 12px; }
-.assign-tools[open] { flex-basis: 100%; }
+/* 電腦版：展開的工具自成下一行（order 移到最後），沒展開的 summary 留在搜尋框那一行 */
+@media (min-width: 769px) {
+    .assign-tools[open] {
+        order: 99;
+        flex-basis: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        column-gap: 16px;
+    }
+    .assign-tools[open] > summary { flex-basis: 100%; }
+    /* details 的內容在 ::details-content 裡，要在這層排橫列（不支援的瀏覽器照舊直排） */
+    .assign-tools[open]::details-content { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; flex-basis: 100%; }
+    .assign-tools[open] > .sort-select { flex: 0 0 260px; width: 260px; }
+    .assign-tools[open] > :is(.preset-controls, .bulk-actions) { flex: 1 1 100%; }
+}
+.assign-tools[open] { flex-basis: 100%; } /* 手機與桌機都換行；桌機的排法在 min-width:769px 那段 */
 .assign-tools .checkbox-group { margin: 10px 0; }
 .assign-tools select { min-width: 0; }
 @media (max-width: 767.98px) {

@@ -546,6 +546,7 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
 /* 內容上限 1568px（加左右邊距 16px 共 1600px）；桌機右邊至少留 --float-rail 給懸浮按鈕，不夠時內容變窄、往左靠 */
 .ms-page { --content-max: 1568px; --float-rail: 0px; }
 .ms-page > header,
+.ms-page > .ms-howto, /* 「怎麼用」也跟其他區塊同寬、置中 */
 .ms-page > section {
     max-width: var(--content-max);
     margin-left: max(0px, (100% - var(--content-max)) / 2);

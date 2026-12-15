@@ -29,6 +29,12 @@
         margin-right: max(132px, calc((100% - 1600px) / 2));
     }
 }
+/* ≥1200px：左右邊距對稱（都不小於懸浮按鈕預留寬度），內容不再偏左 */
+@media (min-width: 1200px) {
+    .main-container {
+        margin-left: max(132px, calc((100% - 1600px) / 2));
+    }
+}
 
 /* --- App Header & 標題 --- */
 /* 附屬工具 (轉蛋資料庫) 的入口 */

@@ -271,8 +271,9 @@
             <!-- 搜尋欄 -->
             <input type="text" id="searchCharacter" aria-label="搜尋角色名稱或果實" placeholder="搜尋角色名稱或果實" class="input-wide">
             
-            <details class="assign-tools">
+            <details class="assign-tools" name="assign-tools">
                 <summary>排序與篩選<span class="fourth-hint">・果實 4<span id="fourthCountMain"></span></span></summary>
+                <div class="assign-panel">
                 <select id="sortCharacterBy" aria-label="角色排序" class="sort-select">
                     <option value="default">預設排序 (添加時間)</option>
                     <option value="unassigned_asc">未完成分配數量 (少到多)</option>
@@ -298,9 +299,11 @@
                         <select id="nameModeSelect"></select>
                     </label>
                 </div>
+                </div>
             </details>
-            <details class="assign-tools">
+            <details class="assign-tools" name="assign-tools">
                 <summary>快速分配組合</summary>
+                <div class="assign-panel">
                 <div class="preset-controls">
                     <select id="presetCharacter">
                         <option value="">選擇角色</option>
@@ -311,12 +314,15 @@
                     <button id="presetBtn4" class="btn btn-teal">速必雙削</button>
                     <button id="resetPresetCharacter" class="btn btn-red"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> 重置</button>
                 </div>
+                </div>
             </details>
-            <details class="assign-tools">
+            <details class="assign-tools" name="assign-tools">
                 <summary>批次操作</summary>
+                <div class="assign-panel">
                 <div class="bulk-actions">
                     <button id="resetAssignments" class="btn btn-red"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> 重置角色果實</button>
                     <button id="autoTagCharacters" class="btn btn-blue"><i class="bi bi-tag" aria-hidden="true"></i> 依分配自動加註記</button>
+                </div>
                 </div>
             </details>
         </div>

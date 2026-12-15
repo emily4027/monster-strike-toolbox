@@ -5764,6 +5764,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
     // =====================================================
+    // 主力分配工具列：同時只開一個；電腦版把展開面板高度寫進 --assign-panel-h，讓表格往下推
+    // =====================================================
+    (function initAssignTools() {
+        const row = document.querySelector('.search-row');
+        const tools = [...document.querySelectorAll('.assign-tools')];
+        if (!row || !tools.length) return;
+        const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(syncHeight) : null;
+        function syncHeight() {
+            const panel = row.querySelector('.assign-tools[open] > .assign-panel');
+            row.style.setProperty('--assign-panel-h', panel ? panel.offsetHeight + 'px' : '0px');
+        }
+        tools.forEach((d) => {
+            const panel = d.querySelector('.assign-panel');
+            if (ro && panel) ro.observe(panel);
+            d.addEventListener('toggle', () => {
+                // 不支援 name 互斥的瀏覽器：手動關掉其他（關閉只會觸發 open 為 false 的 toggle，不會再迴圈）
+                if (d.open) tools.forEach((o) => { if (o !== d && o.open) o.open = false; });
+                syncHeight();
+            });
+        });
+        window.addEventListener('resize', syncHeight);
+        syncHeight();
+    })();
+
+    // =====================================================
     // 啟動
     // =====================================================
     bindEvents();

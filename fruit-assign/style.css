@@ -823,23 +823,29 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
 .slot-actions .btn-icon { width: auto; min-height: 40px; border-radius: var(--ms-r-md); padding: 0 12px; font-size: 14px; gap: 6px; }
 .section-card h2 { text-align: left; display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding-bottom: 10px; }
 .search-row { justify-content: start; gap: 6px; margin-bottom: 12px; }
-/* 電腦版：展開的工具自成下一行（order 移到最後），沒展開的 summary 留在搜尋框那一行 */
+/* 電腦版：三個 summary 固定留在搜尋框右邊；展開的內容（.assign-panel）絕對定位在工具列正下方、與工具列同寬。
+   高度由 script.js 寫進 --assign-panel-h，工具列用 margin-bottom 把表格往下推。 */
 @media (min-width: 769px) {
-    .assign-tools[open] {
-        order: 99;
-        flex-basis: 100%;
+    .search-row { position: relative; }
+    .assign-tools[open] > .assign-panel {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: calc(100% + 8px);
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         column-gap: 16px;
+        background: var(--ms-surface); /* 高度晚一拍更新時也不會透出底下的表頭 */
+        z-index: 11;
     }
-    .assign-tools[open] > summary { flex-basis: 100%; }
-    /* details 的內容在 ::details-content 裡，要在這層排橫列（不支援的瀏覽器照舊直排） */
-    .assign-tools[open]::details-content { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; flex-basis: 100%; }
-    .assign-tools[open] > .sort-select { flex: 0 0 260px; width: 260px; }
-    .assign-tools[open] > :is(.preset-controls, .bulk-actions) { flex: 1 1 100%; }
+    .search-row:has(.assign-tools[open]) { margin-bottom: calc(var(--assign-panel-h, 0px) + 20px); }
+    .assign-panel > .sort-select { flex: 0 0 260px; width: 260px; }
+    .assign-panel > :is(.preset-controls, .bulk-actions) { flex: 1 1 100%; }
 }
-.assign-tools[open] { flex-basis: 100%; } /* 手機與桌機都換行；桌機的排法在 min-width:769px 那段 */
+@media (max-width: 768.98px) {
+    .assign-tools[open] { flex-basis: 100%; } /* 手機：展開的工具換到下一行，內容照一般排版 */
+}
 .assign-tools .checkbox-group { margin: 10px 0; }
 .assign-tools select { min-width: 0; }
 @media (max-width: 767.98px) {

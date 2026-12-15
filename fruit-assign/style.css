@@ -909,3 +909,12 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
     #tab-overview .col-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #tab-overview .fruit-grid > * { overflow-wrap: anywhere; }
 }
+
+/* --- 電腦版：「存檔與備份」summary 固定在選單右邊；展開的按鈕列在下一行靠左，把下面內容往下推 --- */
+@media (min-width: 769px) {
+    .slot-bar { position: relative; row-gap: 0; }
+    .slot-bar:has(details[open]) .slot-controls { flex-basis: 320px; }
+    .slot-menu { flex: 1 0 100%; }
+    .slot-menu > summary { position: absolute; top: 0; left: calc(320px + 12px); } /* 320 = .slot-controls 寬，12 = 欄距；要改一起改 */
+    .slot-menu > .slot-actions { margin-top: 10px; }
+}

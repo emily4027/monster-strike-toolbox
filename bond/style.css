@@ -261,8 +261,6 @@
 .ms-header .cloud-status { margin: 0; }
 .bond-title-block { min-width: 0; text-align: left; }
 .bond-title-block .ms-title { margin: 0; }
-/* 頁首沒有附屬連結列：電腦版把登入狀態放在右欄第二列（手機版照 theme.css 換到整列） */
-@media (min-width: 768px) { .ms-compact .ms-header > .ms-auth-status { grid-column: 3; } }
 .ms-header .today-label { font-size: var(--ms-fs-sm); color: var(--ms-text-muted); }
 .ms-auth #user-info { gap: var(--ms-sp-2); padding-right: var(--ms-sp-1); }
 .ms-auth .ms-avatar[src=""] { display: none; }

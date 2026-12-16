@@ -41,13 +41,14 @@
     </nav>
 
     <div class="container main-container ms-shell">
-        <header class="app-header ms-header">
+        <header class="app-header ms-header ms-toolhead">
             <div class="ms-header-icon" aria-hidden="true"><i class="bi bi-people" aria-hidden="true"></i></div>
-            <div class="bond-title-block">
+            <div class="bond-title-block ms-toolhead-id">
                 <h1 class="ms-title">羈絆場次</h1>
                 <div class="today-label">今天（台灣時間）：<span id="todayLabel"></span></div>
             </div>
 
+            <div class="ms-toolhead-side">
             <div id="cloudStatus" class="cloud-status ms-auth-status">
                 <span class="status-dot" id="statusDot"></span>
                 <span id="cloudStatusText">連線中...</span>
@@ -62,6 +63,7 @@
                     <span id="user-display-name" class="fw-bold"></span>
                     <button type="button" id="logout-btn" class="ms-btn ms-btn-sm ms-btn-ghost">登出</button>
                 </div>
+            </div>
             </div>
         </header>
 

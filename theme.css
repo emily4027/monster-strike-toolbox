@@ -743,6 +743,127 @@
 /* 精簡版頁首與手機工具列拿掉了陰影，焦點環要另外補回（鍵盤操作看得到停在哪） */
 .ms-compact :is(.ms-login-btn, .ms-user-chip, .ms-float a, .ms-float button):focus-visible { box-shadow: var(--ms-focus); outline: none; }
 
+/* ---------- 工具頁頁首（2026-12-16 重新設計）：抽卡統計／果實分配／羈絆場次共用 ----------
+   一張卡片：左邊「圖示＋標題＋副行（附屬連結或日期）」，右邊「雲端狀態＋帳號」排成一排；
+   手機版把狀態與帳號收成卡片底部的一條狀態列。只作用在加了 .ms-toolhead 的頁首，
+   首頁、說明頁、轉蛋資料庫不受影響。 */
+.ms-compact .ms-toolhead {
+    --toolhead-pad: 18px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 14px;
+    padding: 14px var(--toolhead-pad);
+    margin-bottom: 16px;
+    background: var(--ms-surface);
+    border: 1px solid var(--ms-border);
+    border-radius: var(--ms-r-lg);
+}
+.ms-compact .ms-toolhead .ms-header-icon {
+    width: 42px;
+    height: 42px;
+    font-size: 20px;
+    border-radius: 12px;
+    background: var(--ms-accent);
+    color: var(--ms-accent-contrast);
+}
+.ms-toolhead-id { display: grid; gap: 2px; min-width: 0; text-align: left; }
+.ms-compact .ms-toolhead .ms-title { margin: 0; font-size: 21px; line-height: 1.3; }
+.ms-compact .ms-toolhead .ms-header-links { justify-content: flex-start; gap: 0 14px; }
+/* 連結字比強調色深一點（深色模式則亮一點）：綠色等較淺的強調色在白底上才夠清楚 */
+.ms-compact .ms-toolhead .ms-header-links a { display: inline-flex; align-items: center; gap: 5px; padding: 3px 0; color: color-mix(in srgb, var(--ms-accent) 75%, var(--ms-text)); }
+.ms-toolhead-side { display: flex; align-items: center; justify-self: end; gap: 12px; min-width: 0; }
+.ms-page .ms-toolhead .ms-auth-status {
+    gap: 6px;
+    min-width: 0;
+    padding: 4px 12px 4px 0; /* 右邊的細線把「狀態」和「帳號」分成兩組 */
+    border-right: 1px solid var(--ms-border);
+    font-size: var(--ms-fs-xs);
+    line-height: 1.3;
+}
+/* 狀態文字可換行、不截斷：儲存失敗時的「請先下載備份」提示一定要看得完整 */
+.ms-toolhead #cloudStatusText { max-width: min(22em, 24vw); overflow-wrap: anywhere; }
+.ms-page .ms-toolhead .ms-login-btn { flex: none; min-height: 36px; white-space: nowrap; }
+.ms-page .ms-toolhead :is(.ms-auth, .header-controls) {
+    grid-area: auto;
+    flex: none;
+    flex-flow: row nowrap;
+    margin: 0;
+    max-width: none;
+    min-width: 0;
+}
+.ms-page .ms-toolhead .ms-user-chip {
+    gap: 8px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    cursor: default;
+}
+.ms-toolhead .ms-avatar { width: 30px; height: 30px; }
+.ms-toolhead #user-display-name { max-width: min(12em, 16vw); font-weight: 500; }
+.ms-page .ms-toolhead #user-info #logout-btn {
+    min-height: 32px;
+    margin-right: -8px; /* 文字按鈕：字的右緣對齊卡片內距 */
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--ms-r-sm);
+    background: transparent;
+    color: var(--ms-text-muted);
+    font-size: var(--ms-fs-sm);
+}
+.ms-page .ms-toolhead #user-info #logout-btn:hover { background: var(--ms-surface-2); color: var(--ms-text); }
+@media (max-width: 767.98px) {
+    .ms-compact .ms-toolhead {
+        --toolhead-pad: 14px;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 0 12px;
+        padding: 12px var(--toolhead-pad) 0;
+        margin-bottom: 12px;
+        overflow: hidden; /* 底部狀態列的底色要跟著卡片圓角裁掉 */
+    }
+    .ms-compact .ms-toolhead .ms-header-icon { width: 38px; height: 38px; font-size: 19px; border-radius: 11px; }
+    .ms-compact .ms-toolhead .ms-title { font-size: 19px; }
+    .ms-toolhead-side {
+        grid-column: 1 / -1;
+        order: 9; /* 排在存檔列之後，當卡片的最後一列 */
+        justify-self: stretch;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        row-gap: 6px;
+        min-height: 44px;
+        margin: 12px calc(-1 * var(--toolhead-pad)) 0;
+        padding: 5px var(--toolhead-pad);
+        border-top: 1px solid var(--ms-border);
+        background: var(--ms-surface-2);
+    }
+    /* 狀態文字太長（例如儲存失敗提示）時自己佔一整列、帳號換到下一列；帳號名稱最多 8 個字 */
+    .ms-page .ms-toolhead .ms-auth-status { padding: 0; border: 0; flex: 1 1 auto; }
+    .ms-toolhead #cloudStatusText { max-width: none; }
+    .ms-page .ms-toolhead :is(.ms-auth, .header-controls) { margin-left: auto; flex: none; }
+    .ms-toolhead #user-display-name { max-width: 8em; }
+}
+
+/* 登入後：狀態移到名稱正下方，和帳號合成一組（頭像｜名稱／狀態｜登出）。
+   JS 用 style.display='flex' 顯示 #user-info，所以靠它判斷已登入；未登入時維持「狀態＋登入鈕」。 */
+.ms-toolhead-side:has(#user-info[style*="flex"]) {
+    display: grid;
+    grid-template-columns: auto auto auto;
+    grid-template-areas: "av name out" "av st out";
+    column-gap: 10px;
+    row-gap: 1px;
+    align-items: center;
+}
+.ms-toolhead-side:has(#user-info[style*="flex"]) :is(.ms-auth, .header-controls, #user-info) { display: contents !important; }
+.ms-toolhead-side:has(#user-info[style*="flex"]) #user-avatar { grid-area: av; }
+.ms-toolhead-side:has(#user-info[style*="flex"]) #user-display-name { grid-area: name; align-self: end; line-height: 1.25; }
+.ms-page .ms-toolhead .ms-toolhead-side:has(#user-info[style*="flex"]) > #cloudStatus { grid-area: st; align-self: start; padding: 0; border: 0; }
+.ms-toolhead-side:has(#user-info[style*="flex"]) #logout-btn { grid-area: out; margin-left: 4px; }
+@media (max-width: 767.98px) {
+    .ms-toolhead-side:has(#user-info[style*="flex"]) { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .ms-toolhead-side:has(#user-info[style*="flex"]) #user-display-name { max-width: 12em; }
+}
+
 /* ---------- 使用說明「怎麼用」（2026-12-13）：首頁說明頁與各工具標題下方的可展開步驟 ---------- */
 .ms-howto {
     margin: 0 0 var(--ms-sp-4);

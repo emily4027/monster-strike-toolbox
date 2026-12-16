@@ -571,7 +571,6 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
 .ms-header .cloud-status { margin: 0; }
 .ms-header #user-info { gap: var(--ms-sp-2); padding-right: var(--ms-sp-1); }
 .ms-header .ms-avatar[src=""] { display: none; }
-.ms-header .header-controls { margin-top: var(--ms-sp-2); }
 
 .ms-float .history-controls { display: flex; gap: var(--ms-sp-2); }
 .ms-float .history-btn {
@@ -799,18 +798,65 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
 
 /* 存檔與分配選項在原位展開，不遮住表格。 */
 .assign-tools:has(input:checked) summary { color: var(--ms-accent); font-weight: 700; }
-.ms-compact .slot-bar {
+/* 存檔列（2026-12-16 重新設計）：頁首卡片的第二列，用細線和標題列分開。
+   「存檔與備份」固定在選單右邊（絕對定位），展開的按鈕排在下一行，把下面內容往下推。 */
+.ms-toolhead .slot-bar {
+    --slot-w: 220px; /* 選單的寬度；「存檔與備份」的位置跟著它算 */
     grid-column: 1 / -1;
+    position: relative;
     display: flex;
-    align-items: start;
-    gap: 10px;
     flex-wrap: wrap;
+    align-items: center;
+    margin: 14px calc(-1 * var(--toolhead-pad)) 0;
+    padding: 12px var(--toolhead-pad) 0;
+    border-top: 1px solid var(--ms-border);
     text-align: left;
 }
-.slot-controls { flex: 1; min-width: 0; }
-.slot-bar .select-minimal { width: 100%; max-width: 320px; min-width: 0; }
-.slot-bar:has(details[open]) .slot-controls { flex-basis: 100%; }
-.slot-menu[open] { width: 100%; }
+.ms-toolhead .slot-controls { flex: 0 0 var(--slot-w); min-width: 0; }
+.ms-toolhead .select-minimal {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ms-r-md);
+    background-color: var(--ms-surface-2);
+    font-size: 15px;
+}
+.ms-toolhead .select-minimal:hover { background-color: color-mix(in srgb, var(--ms-text) 8%, var(--ms-surface)); }
+.ms-toolhead .select-minimal:focus-visible { box-shadow: var(--ms-focus); }
+.ms-toolhead .slot-menu { flex: 1 0 100%; }
+.ms-compact .ms-toolhead .slot-menu > summary {
+    position: absolute;
+    top: 12px;
+    left: calc(var(--toolhead-pad) + var(--slot-w) + 8px);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: var(--ms-r-md);
+    list-style: none;
+    white-space: nowrap;
+}
+.ms-toolhead .slot-menu > summary::-webkit-details-marker { display: none; }
+.ms-toolhead .slot-menu > summary::after { content: "▾"; font-size: 12px; }
+.ms-toolhead .slot-menu[open] > summary { background: var(--ms-accent-soft); }
+.ms-toolhead .slot-menu[open] > summary::after { content: "▴"; }
+.ms-toolhead .slot-menu > summary:hover { background: var(--ms-surface-2); }
+.ms-toolhead .slot-menu > summary:focus-visible { outline: none; box-shadow: var(--ms-focus); }
+/* 「怎麼用」跟其他工具一樣的內距與顏色（上面 .ms-compact summary 的通用規則會蓋掉 theme.css 的設定） */
+.ms-compact .ms-howto > summary { padding: 0 var(--ms-sp-4); color: var(--ms-accent); font-size: inherit; }
+.ms-toolhead .slot-menu > .slot-actions { margin-top: 12px; }
+@media (max-width: 767.98px) {
+    .ms-toolhead .slot-bar { --slot-w: calc(100% - 116px); margin-top: 12px; padding-top: 10px; }
+    .ms-compact .ms-toolhead .slot-menu > summary { top: 10px; left: auto; right: calc(var(--toolhead-pad) - 6px); padding: 0 8px; height: 40px; }
+    .ms-toolhead .select-minimal { height: 40px; }
+}
+@media (max-width: 359.98px) {
+    .ms-toolhead .slot-actions { grid-template-columns: repeat(2, 1fr); } /* 很窄的手機：三欄會擠破，改兩欄 */
+}
 .ms-compact summary {
     font-size: 14px;
     font-weight: 500;
@@ -852,7 +898,6 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
     .ms-compact { padding-top: 0; }
     .ms-compact .ms-float { margin: 0 -12px 10px; padding-inline: 6px; }
     .ms-compact .ms-float > a { flex: 0 0 auto; }
-    .ms-compact .ms-header { margin-bottom: 2px; }
     .ms-compact .mobile-tabs { margin-bottom: 4px; }
     .slot-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
     .slot-actions :is(.btn-icon, .btn) { padding: 0 3px; font-size: 13px; }
@@ -876,10 +921,6 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
 
 /* --- 電腦版版面微調（手機版 <= 768px 不受影響） --- */
 @media (min-width: 769px) {
-    /* 存檔選單與「存檔與備份」靠近；展開時 flex-basis:100% 的原規則照舊 */
-    .slot-controls { flex: 0 1 320px; }
-    .ms-compact .slot-bar { column-gap: 12px; }
-
     /* 輸入框不要拉太長，按鈕緊跟在後 */
     .control-row:has(#newCharacter) { justify-content: flex-start; }
     .add-fruit-row { justify-content: flex-start; }
@@ -908,13 +949,4 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
     #tab-overview .col-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     #tab-overview .col-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #tab-overview .fruit-grid > * { overflow-wrap: anywhere; }
-}
-
-/* --- 電腦版：「存檔與備份」summary 固定在選單右邊；展開的按鈕列在下一行靠左，把下面內容往下推 --- */
-@media (min-width: 769px) {
-    .slot-bar { position: relative; row-gap: 0; }
-    .slot-bar:has(details[open]) .slot-controls { flex-basis: 320px; }
-    .slot-menu { flex: 1 0 100%; }
-    .slot-menu > summary { position: absolute; top: 0; left: calc(320px + 12px); } /* 320 = .slot-controls 寬，12 = 欄距；要改一起改 */
-    .slot-menu > .slot-actions { margin-top: 10px; }
 }

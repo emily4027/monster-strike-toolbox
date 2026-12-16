@@ -58,8 +58,9 @@
 
 
     <!-- 標頭區 -->
-    <header class="ms-header">
+    <header class="ms-header ms-toolhead">
         <div class="ms-header-icon" aria-hidden="true"><i class="bi bi-apple" aria-hidden="true"></i></div>
+        <div class="ms-toolhead-id">
         <h1 id="mainTitle" class="ms-title">果實分配</h1>
         <!-- 抽卡統計的附屬工具：轉蛋資料庫 (活動行事曆、卡池與角色) -->
         <nav class="ms-header-links" aria-label="附屬工具">
@@ -67,7 +68,10 @@
             <a href="https://emily4027.github.io/monster-strike-gacha-data/" title="轉蛋活動行事曆"><i class="bi bi-calendar-event" aria-hidden="true"></i> 行事曆</a>
             <a href="https://emily4027.github.io/monster-strike-gacha-data/characters.html" title="抽到的角色"><i class="bi bi-book" aria-hidden="true"></i> 角色</a>
         </nav>
-        
+        </div>
+
+        <!-- 右側：雲端狀態＋帳號 -->
+        <div class="ms-toolhead-side">
         <!-- 雲端狀態指示器 -->
         <div id="cloudStatus" class="cloud-status ms-auth-status" style="display: none;">
             <span class="status-dot ms-dot"></span>
@@ -89,6 +93,7 @@
                 <button type="button" id="logout-btn" class="ms-btn ms-btn-sm ms-btn-ghost">登出</button>
             </div>
 
+        </div>
         </div>
         <div class="slot-bar">
             <!-- 存檔切換選單 (方案 A：極簡風 + 整合更名功能) -->

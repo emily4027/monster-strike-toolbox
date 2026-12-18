@@ -867,12 +867,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 onclick: () => { playNext = on ? next.filter((x) => x !== id) : [...next, id]; renderPlay(); },
             }, accName(id));
         }));
+        // 結算只修改副本，預告只取有效段數，點擊時再以當下資料記錄。
+        const added = plan.total && next.length ? L.recordPlayTogether(data, next, playMembers, t).added : 0;
         const recordBlock = plan.total === 0 ? null : h('div', { class: 'play-record' },
             h('div', { class: 'play-label', text: playNext ? '這一場實際帶了誰？（已改過，和建議不同）' : '這一場實際帶了誰？（預設照「下一場帶」）' }), nextPicker,
             h('button', {
-                type: 'button', class: 'btn btn-accent mt-2', disabled: next.length === 0,
+                type: 'button', class: 'btn btn-accent mt-2', disabled: added === 0,
                 onclick: () => recordPlay(next, playMembers),
-            }, icon('bi-plus-lg'), ` 打完這場（${next.length * playMembers.length} 段各 +1）`));
+            }, icon('bi-plus-lg'), ` 打完這場（${added} 段各 +1）`));
 
         box.replaceChildren(h('div', {}, head, ...pickers, grid,
             notes.map((n) => h('div', { class: 'form-text', text: n })),
@@ -890,15 +892,16 @@ document.addEventListener('DOMContentLoaded', () => {
         renderPlay();
         const memberName = (id) => ((L.findMember(data.roster, id) || {}).member || {}).name;
         const accName = (id) => (data.accounts.find((a) => a.id === id) || {}).name;
-        const parts = [];
+        const done = r.skipped.filter((s) => s.reason === 'doneToday').length;
+        const parts = [`+${r.added} 段` + (done ? `（${done} 段今天已完成，已略過）` : '')];
         if (r.completions.length) parts.push('達成：' + r.completions.map((c) => `${accName(c.accountId)}×${memberName(c.memberId)} 第 ${c.completion.number} 次 ${c.completion.reward.name}`).join('；'));
         const full = r.skipped.filter((s) => s.reason === 'full');
         if (full.length) parts.push('隊伍已滿沒加進去：' + full.map((s) => `${accName(s.accountId)}×${memberName(s.memberId)}`).join('、'));
         if (r.completions.length === 1 && !full.length) {
             const c = r.completions[0];
-            showToast(parts[0], 'reward', { label: '還沒滿', run: () => undoCompletion(c.accountId, c.bondId) });
-        } else if (parts.length) showToast(parts.join('。') + (r.completions.length ? '（還沒滿的話，到帳號底下「今天已羈完」按「還沒滿」）' : ''), r.completions.length ? 'reward' : 'error');
-        else showToast(`已記錄一場，${r.added} 段羈絆各 +1 場`);
+            showToast(parts.join('。'), 'reward', { label: '還沒滿', run: () => undoCompletion(c.accountId, c.bondId) });
+        } else if (r.completions.length) showToast(parts.join('。') + '（還沒滿的話，到帳號底下「今天已羈完」按「還沒滿」）', 'reward');
+        else showToast(parts.join('。'), full.length ? 'error' : 'success');
     }
 
     function renderTabs() {

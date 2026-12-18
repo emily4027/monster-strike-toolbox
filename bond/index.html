@@ -12,51 +12,50 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <!-- 外觀（深色／淺色／跟隨系統）：載入樣式前先套用，開頁不閃。由懸浮工具箱選單切換，5 個工具共用 ms.shared.theme -->
+    <!-- 外觀（深色／淺色／跟隨系統）：載入樣式前先套用，開頁不閃。由工具箱選單切換，5 個工具共用 ms.shared.theme -->
     <script>(function () { try { var t = localStorage.getItem('ms.shared.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();</script>
     <!-- 工具組共用風格（由工具箱提供，改一處五個工具一起變） -->
     <link rel="stylesheet" href="/monster-strike-toolbox/theme.css">
     <link rel="stylesheet" href="style.css">
 </head>
-<body class="ms-page ms-has-dock ms-compact">
-    <!-- 浮動列：手機在底部固定一列（不蓋內容），桌機在右下角 -->
-    <nav class="ms-float page-tools" aria-label="其他工具與連結">
-        <!-- 懸浮工具箱 (工具連結會改用工具箱 tools.js 的清單；讀不到時使用下面的連結) -->
-        <div class="toolbox-menu-wrapper">
-            <div class="toolbox-items-list">
-                <a href="https://emily4027.github.io/monster-strike-toolbox/" class="toolbox-item toolbox-home">
-                    <i class="bi bi-house-fill"></i> 工具箱首頁
-                </a>
-                <a href="https://emily4027.github.io/monster-strike-toolbox/fruit-assign/" class="toolbox-item">🍏 果實分配計算機</a>
-                <a href="https://emily4027.github.io/monster-strike-toolbox/gacha/" class="toolbox-item">📊 抽卡統計工具</a>
-                <a href="https://emily4027.github.io/monster-strike-gacha-data/" class="toolbox-item toolbox-sub">🗂️ 轉蛋資料庫</a>
-                <a href="https://emily4027.github.io/monster-strike-toolbox/bond/" class="toolbox-item active">🤝 羈絆場次工具 (現行)</a>
-            </div>
-            <button type="button" class="toolbox-main-btn" aria-haspopup="true" aria-expanded="false"><i class="bi bi-tools"></i> 工具箱</button>
+<body class="ms-page ms-compact">
+    <main class="container main-container ms-shell">
+        <div class="page-bar">
+            <nav class="ms-float page-tools" aria-label="其他工具與連結">
+                <!-- 工具箱 (工具連結會改用工具箱 tools.js 的清單；讀不到時使用下面的連結) -->
+                <div class="toolbox-menu-wrapper">
+                    <button type="button" class="toolbox-main-btn" aria-haspopup="true" aria-expanded="false"><i class="bi bi-tools" aria-hidden="true"></i> 工具箱</button>
+                    <div class="toolbox-items-list">
+                        <a href="https://emily4027.github.io/monster-strike-toolbox/" class="toolbox-item toolbox-home">
+                            <i class="bi bi-house-fill" aria-hidden="true"></i> 工具箱首頁
+                        </a>
+                        <a href="https://emily4027.github.io/monster-strike-toolbox/fruit-assign/" class="toolbox-item">🍏 果實分配計算機</a>
+                        <a href="https://emily4027.github.io/monster-strike-toolbox/gacha/" class="toolbox-item">📊 抽卡統計工具</a>
+                        <a href="https://emily4027.github.io/monster-strike-gacha-data/" class="toolbox-item toolbox-sub">🗂️ 轉蛋資料庫</a>
+                        <a href="https://emily4027.github.io/monster-strike-toolbox/bond/" class="toolbox-item active">🤝 羈絆場次工具 (現行)</a>
+                    </div>
+                </div>
+            </nav>
+            <button type="button" id="howto-toggle" aria-expanded="false" aria-controls="howto" hidden>
+                <i class="bi bi-question-circle" aria-hidden="true"></i> 怎麼用
+            </button>
         </div>
-
-        <a href="https://github.com/emily4027/monster-strike-toolbox/tree/main/bond" target="_blank" rel="noopener" class="github-project-link" title="前往 GitHub 專案頁面">
-            <i class="bi bi-github"></i> GitHub
-        </a>
-    </nav>
-
-    <div class="container main-container ms-shell">
         <header class="app-header ms-header ms-toolhead">
             <div class="ms-header-icon" aria-hidden="true"><i class="bi bi-people" aria-hidden="true"></i></div>
             <div class="bond-title-block ms-toolhead-id">
                 <h1 class="ms-title">羈絆場次</h1>
-                <div class="today-label">今天（台灣時間）：<span id="todayLabel"></span></div>
+                <div class="today-label">今天（台灣時間）<span id="todayLabel"></span></div>
             </div>
 
             <div class="ms-toolhead-side">
-            <div id="cloudStatus" class="cloud-status ms-auth-status">
+            <div id="cloudStatus" role="status" class="cloud-status ms-auth-status">
                 <span class="status-dot" id="statusDot"></span>
                 <span id="cloudStatusText">連線中...</span>
             </div>
 
             <div class="ms-auth">
                 <button type="button" id="google-login-btn" title="用 Google 登入並啟用雲端同步" class="auth-btn login ms-login-btn" style="display: none;">
-                    <i class="bi bi-google"></i> Google 登入
+                    <i class="bi bi-google" aria-hidden="true"></i> Google 登入
                 </button>
                 <div id="user-info" class="ms-user-chip" style="display: none;">
                     <img id="user-avatar" src="" alt="" class="ms-avatar">
@@ -74,63 +73,81 @@
                 <p>記下自己每個帳號在跟誰羈絆，程式會算還要打幾場、每場帶哪幾個帳號最省。圖中帳號和隊友是範例。</p>
                 <ol class="ms-howto-steps">
                     <li>
-                        <p>按「新增帳號」加入自己的遊戲帳號和等級，點上面的按鈕切換帳號。</p>
-                        <img src="help/bond-1-account.webp" width="359" height="219" loading="lazy" alt="帳號切換按鈕：帳號A、帳號B、新增帳號；下方是帳號B 的等級">
+                        <p>按「新增帳號」加入自己的遊戲帳號和等級，在「各帳號明細」切換帳號。</p>
+                        <img src="help/bond-1-account.webp" width="367" height="239" loading="lazy" alt="帳號切換按鈕：帳號A、帳號B、新增帳號；下方是帳號B 的等級">
                     </li>
                     <li>
                         <p>「隊友名單」按「新增玩家」，填對方的 LINE 等社群名稱、遊戲名稱和等級。</p>
-                        <img src="help/bond-2-roster.webp" width="359" height="420" loading="lazy" alt="隊友名單：自己的帳號 A、B，其他玩家隊友甲、隊友乙">
+                        <img src="help/bond-2-roster.webp" width="367" height="420" loading="lazy" alt="隊友名單：自己的帳號 A、B，其他玩家隊友甲、隊友乙">
                     </li>
                     <li>
                         <p>到帳號底下按「從名單選隊友」（最多 3 位）。卡片會顯示還差幾場、這輪達成幾次。</p>
-                        <img src="help/bond-3-card.webp" width="329" height="511" loading="lazy" alt="隊友卡片：甲的大號，還差 1 場，本輪已達成 3 / 20 次，寶珠券還差 7 天">
+                        <img src="help/bond-3-card.webp" width="337" height="506" loading="lazy" alt="隊友卡片：甲的大號，還差 1 場，本輪已達成 3 / 20 次，寶珠券還差 7 天">
                     </li>
                     <li>
-                        <p>「今天一起打」點今天會一起打的隊友，表格列出每個帳號和他們還差幾場。</p>
-                        <img src="help/bond-4-play.webp" width="329" height="368" loading="lazy" alt="今天一起打：選了甲的大號和乙的小號，表格列出帳號A、帳號B 各還差幾場">
+                        <p>在「今天一起打」按「調整組隊」，勾選同行隊友和參與排程的自己帳號。展開「完整排程」可查看各段剩餘場次。</p>
+                        <img src="help/bond-4-play.webp" width="337" height="385" loading="lazy" alt="今天一起打：同行隊友為甲的大號和乙的小號，帳號A、帳號B 參與排程">
                     </li>
                     <li>
-                        <p>照「下一場帶」組隊，打完按「打完這場」。羈絆條滿了會自動算達成。其實已經滿了：在隊友卡片按「已經滿了」；記錯一場：按「−1 場」；被算達成但其實還沒滿：按跳出提示的「還沒滿」，或在帳號底下展開「今天已羈完」按「還沒滿？放回隊伍」。</p>
-                        <img src="help/bond-5-record.webp" width="329" height="365" loading="lazy" alt="下一場帶帳號A 加帳號B，全部排程最少 2 場，下方是「打完這場」按鈕">
+                        <p>確認「下一場建議」與「實際出場」，要換人可按「修改出場」。核對預計增加的段數，打完按「打完這場」。羈絆條滿了會自動算達成。其實已經滿了：在隊友卡片按「已經滿了」；記錯一場：按「−1 場」；被算達成但其實還沒滿：按跳出提示的「還沒滿」，或在帳號底下展開「今天已羈完」按「還沒滿？放回隊伍」。</p>
+                        <img src="help/bond-5-record.webp" width="337" height="418" loading="lazy" alt="下一場建議帳號A 加帳號B，全部排程最少 2 場，下方是「打完這場」按鈕">
                     </li>
                 </ol>
                 <p class="ms-howto-more"><a href="../help.html">工具箱使用說明（首頁與其他工具）</a></p>
             </div>
         </details>
-        <script>(function () { var d = document.getElementById('howto'); function openHowto() { if (location.hash === '#howto') d.open = true; } openHowto(); addEventListener('hashchange', openHowto); })();</script>
+        <script>
+            (() => {
+                const help = document.getElementById('howto');
+                const button = document.getElementById('howto-toggle');
+                const sync = () => button.setAttribute('aria-expanded', String(help.open));
+                const openHowto = () => { if (location.hash === '#howto') help.open = true; };
+                button.addEventListener('click', () => { help.open = !help.open; sync(); });
+                help.addEventListener('toggle', sync);
+                addEventListener('hashchange', openHowto);
+                openHowto();
+                sync();
+                help.querySelector('summary').hidden = true;
+                button.hidden = false;
+            })();
+        </script>
 
-        <!-- 隊友名單 -->
-        <section id="rosterSection" class="section-card ms-card mb-3"></section>
-        <section id="playSection" class="section-card ms-card mb-3"></section>
-
-        <!-- 帳號切換 -->
-        <nav class="account-tabs" id="accountTabs" aria-label="帳號"></nav>
-
-        <!-- 目前帳號 -->
-        <main id="accountPanel"></main>
-
-        <!-- 設定與資料管理 -->
-        <section class="section-card ms-card mt-4 mb-5">
-            <div class="card-header ms-card-head">
-                <h2 class="ms-card-title"><i class="bi bi-gear-fill"></i> 設定與資料</h2>
-            </div>
-            <div class="p-2">
-                <div class="row g-3 align-items-end">
-                    <div class="col-sm-6 col-md-4">
-                        <label for="globalStaminaPerGame" class="form-label">每場體力（預設值）</label>
-                        <input type="number" inputmode="numeric" min="1" class="form-control" id="globalStaminaPerGame">
-                        <div class="form-text">每段羈絆也可以個別設定。</div>
-                    </div>
-                    <div class="col-md-8 d-flex flex-wrap gap-2">
-                        <button type="button" id="exportBtn" class="btn btn-secondary"><i class="bi bi-download"></i> 下載備份</button>
-                        <button type="button" id="importBtn" class="btn btn-secondary"><i class="bi bi-folder2-open"></i> 載入備份</button>
-                        <input type="file" id="importFile" accept=".json" hidden>
-                    </div>
-                </div>
-            </div>
+        <div class="daily-heading" id="dailyHeading" hidden>
+            <h2><i class="bi bi-controller" aria-hidden="true"></i> 今天一起打</h2>
+            <a href="#accountsSection" class="desktop-only">各帳號明細</a>
+            <a href="#rosterSection">隊友名單</a>
+        </div>
+        <section id="playSection" class="section-card ms-card" aria-label="今天一起打"></section>
+        <div id="playAnnouncement" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+        <section id="accountsSection" hidden>
+            <h2 class="accounts-heading"><i class="bi bi-people" aria-hidden="true"></i> 各帳號明細</h2>
+            <nav class="account-tabs" id="accountTabs" aria-label="帳號"></nav>
+            <section id="accountPanel" tabindex="-1"></section>
         </section>
-    </div>
+        <section id="rosterSection"></section>
 
+        <details class="disclosure">
+            <summary>羈絆設定 <span id="staminaSummary"></span></summary>
+            <label for="globalStaminaPerGame" class="form-label">每場體力（預設值）</label>
+            <input type="number" inputmode="numeric" min="1" max="999" class="form-control level-input" id="globalStaminaPerGame">
+            <p class="form-text">每段羈絆也可以在隊友明細中個別設定。修改體力後，受影響的場數會重新估算。</p>
+        </details>
+        <details class="disclosure data-management">
+            <summary>資料管理與備份</summary>
+            <p>備份包含自己的帳號、隊友名單、羈絆進度及設定。</p>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" id="exportBtn" class="btn btn-outline-secondary"><i class="bi bi-download" aria-hidden="true"></i> 下載備份</button>
+                <button type="button" id="importBtn" class="btn btn-outline-secondary"><i class="bi bi-folder2-open" aria-hidden="true"></i> 載入備份</button>
+                <input type="file" id="importFile" accept=".json" hidden>
+            </div>
+            <p class="text-danger mt-2">載入備份會取代目前資料。登入時，雲端資料也會一併被取代。</p>
+        </details>
+        <footer class="text-end">
+            <a href="https://github.com/emily4027/monster-strike-toolbox/tree/main/bond" target="_blank" rel="noopener" class="github-project-link" title="前往 GitHub 專案頁面">
+                <i class="bi bi-github" aria-hidden="true"></i> GitHub
+            </a>
+        </footer>
+    </main>
 
     <script>
         // 備援：shared.js 沒載入時自己處理工具箱開關（點按鈕開／關、點選單外或按 Esc 關閉）；
@@ -155,7 +172,7 @@
 
     <!-- Modal：帳號 -->
     <div class="modal fade" id="accountModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <form class="modal-content" id="accountForm" novalidate>
                 <div class="modal-header">
                     <h5 class="modal-title" id="accountModalTitle">新增帳號</h5>
@@ -187,7 +204,7 @@
                     <div id="pickList" class="list-group"></div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-outline-primary me-auto" id="pickNewPlayer"><i class="bi bi-person-plus"></i> 名單裡沒有？新增玩家</button>
+                    <button type="button" class="btn btn-outline-primary me-auto" id="pickNewPlayer"><i class="bi bi-person-plus" aria-hidden="true"></i> 名單裡沒有？新增玩家</button>
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
                 </div>
             </div>
@@ -216,7 +233,7 @@
 
     <!-- Modal：名單玩家 -->
     <div class="modal fade" id="playerModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <form class="modal-content" id="playerForm" novalidate>
                 <div class="modal-header">
                     <h5 class="modal-title" id="playerModalTitle">新增玩家到名單</h5>
@@ -248,7 +265,7 @@
 
     <!-- Modal：修改次數 -->
     <div class="modal fade" id="countsModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <form class="modal-content" id="countsForm" novalidate>
                 <div class="modal-header">
                     <h5 class="modal-title" id="countsModalTitle">修改次數</h5>

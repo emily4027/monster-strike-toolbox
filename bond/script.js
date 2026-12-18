@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const CLOUD_LOCK_WAIT_MS = 15000;
     const TOAST_DURATION_MS = 3500;
     const TOAST_ACTION_DURATION_MS = 8000;
-    const TOAST_COLORS = { error: '#dc3545', info: '#0d6efd', success: '#28a745', reward: '#c2185b' };
+    const TOAST_COLORS = { error: '#ae2439', info: '#1e549b', success: '#16653f', reward: '#a81e53' };
     const PLATFORM_ICONS = { LINE: 'bi-line', Discord: 'bi-discord', Facebook: 'bi-facebook', Instagram: 'bi-instagram', 其他: 'bi-person-badge' };
 
     // ---------------- 狀態 ----------------
@@ -32,6 +32,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentUser = null;
     let isCloudMode = false;
     let isCloudLoading = false;
+    let awaitingAuth = true;
     let saveTimer = null;
     let hasPendingCloudSave = false;
     let lastRenderedDate = L.getGameDate();
@@ -182,6 +183,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function updateCloudStatus(status, text) {
         $('cloudStatusText').textContent = text;
         $('statusDot').className = 'status-dot status-' + status;
+        if (!data.accounts.length && !awaitingAuth) renderPlay();
     }
 
     function renderAuthUI(user) {
@@ -486,12 +488,23 @@ document.addEventListener('DOMContentLoaded', () => {
     async function initFirebaseAuth() {
         const ready = await waitForFirebase(() => window.firebaseAuth && window.onAuthStateChanged);
         if (!ready) {
+            awaitingAuth = false;
             updateCloudStatus('offline', 'SDK 載入失敗 (離線模式)');
             renderAuthUI(null);
             return;
         }
         window.onAuthStateChanged(window.firebaseAuth, async (user) => {
             const previous = currentUser;
+            // 首次還原登入狀態時，使用者可能已用本機資料調整出場。
+            const userChanged = !awaitingAuth && previous?.uid !== user?.uid;
+            awaitingAuth = false;
+            if (userChanged) {
+                lastResult = null;
+                finishedMembers = [];
+                setupOpen = null;
+                actualPickerOpen = scheduleOpen = joinOpen = false;
+                playNext = null;
+            }
             authRevision++;
             clearTimeout(saveTimer);
             hasPendingCloudSave = false;
@@ -499,6 +512,7 @@ document.addEventListener('DOMContentLoaded', () => {
             wipeBackup = null;
             if (previous && (!user || previous.uid !== user.uid)) clearLocalCopy(previous.uid);
             currentUser = user;
+            if (userChanged && data.accounts.length) renderPlay();
             if (user) {
                 const u = { uid: user.uid, displayName: user.displayName, photoURL: user.photoURL };
                 store.set(USER_CACHE_KEY, JSON.stringify(u), true);
@@ -551,7 +565,9 @@ document.addEventListener('DOMContentLoaded', () => {
     function selectAccount(id) {
         currentAccountId = id;
         store.set(CURRENT_ACCOUNT_KEY, id);
-        render();
+        renderTabs();
+        renderAccount();
+        $('tab-' + id).focus({ preventScroll: true });
     }
 
     function socialLabel(social) {
@@ -565,6 +581,8 @@ document.addEventListener('DOMContentLoaded', () => {
         lastRenderedDate = today();
         $('todayLabel').textContent = lastRenderedDate;
         $('globalStaminaPerGame').value = data.settings.staminaPerGame;
+        $('staminaSummary').textContent = '每場體力 ' + data.settings.staminaPerGame;
+        $('dailyHeading').hidden = $('accountsSection').hidden = !data.accounts.length;
         renderRoster();
         renderPlay();
         renderTabs();
@@ -630,11 +648,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 const target = from || acc;
                 return h('button', {
                     type: 'button', class: 'roster-chip' + (s.completedToday ? ' done' : ''), title: `切換到 ${target.name}`,
-                    onclick: () => selectAccount(target.id),
+                    onclick: () => viewAccount(target.id),
                 }, (s.completedToday ? `${name}：已羈完` : `${name}：還差 ${s.remainingGames} 場`) + `・本輪 ${b.cycleCount}/${L.CYCLE_LENGTH}`);
             }));
         const progressBtn = (ref) => h('button', {
-            type: 'button', class: 'btn btn-sm btn-outline-primary', onclick: () => openProgressModal(ref),
+            type: 'button', class: 'btn btn-sm btn-outline-primary', id: 'progress-' + refKey(ref), onclick: () => openProgressModal(ref),
         }, icon('bi-sliders'), ' 調整進度');
         let toggleBtn = null;
         const allRowsNow = () => [...box.querySelectorAll('.roster-row')];
@@ -686,13 +704,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     progressBtn({ type: 'player', id: m.id })),
                 h('div', { class: 'roster-status' }, relationItems(ml)))));
             return row(name, meta, { type: 'person', id: p.id },
-                [h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', 'aria-label': `編輯 ${name}`, onclick: () => openPlayerModal(p.id) }, icon('bi-pencil'), ' 編輯'),
+                [h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', 'aria-label': `編輯 ${name}`, id: 'editPlayer-' + p.id, onclick: () => openPlayerModal(p.id) }, icon('bi-pencil'), ' 編輯'),
                     h('button', { type: 'button', class: 'btn btn-sm btn-outline-danger', 'aria-label': `刪除 ${name}`, onclick: () => deletePlayer(p.id) }, icon('bi-trash'), ' 刪除')], list, body);
         });
         const allRows = [...own, ...players];
         const anyOpen = allRows.some((r) => r.open);
         const toggleAll = allRows.length ? h('button', {
-            type: 'button', class: 'btn btn-sm btn-outline-secondary',
+            type: 'button', id: 'toggleRoster', class: 'btn btn-sm btn-outline-secondary',
             onclick: () => {
                 const keys = [...(data.accounts.length >= 2 ? data.accounts.map((a) => refKey({ type: 'account', id: a.id })) : []),
                     ...data.roster.map((p) => refKey({ type: 'person', id: p.id }))];
@@ -700,41 +718,33 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (allRowsNow().some((r) => r.open)) rosterOpen.clear(); else keys.forEach((k) => rosterOpen.add(k));
                 saveRosterOpen();
                 renderRoster();
+                $('toggleRoster').focus({ preventScroll: true });
             },
         }, anyOpen ? '全部收合' : '全部展開') : null;
         toggleBtn = toggleAll;
         const sortSelect = data.roster.length > 1 ? h('select', {
-            class: 'form-select form-select-sm roster-sort', 'aria-label': '其他玩家排序方式',
-            onchange: (ev) => { rosterSort = ev.target.value; store.set(ROSTER_SORT_KEY, rosterSort); renderRoster(); },
+            id: 'rosterSort', class: 'form-select form-select-sm roster-sort', 'aria-label': '其他玩家排序方式',
+            onchange: (ev) => { rosterSort = ev.target.value; store.set(ROSTER_SORT_KEY, rosterSort); renderRoster(); $('rosterSort').focus({ preventScroll: true }); },
         }, ROSTER_SORTS.map(([k, label]) => h('option', { value: k, text: label, selected: k === rosterSort }))) : null;
 
-        // 隊伍裡的都是還沒羈完的 (羈完會自動退出)
-        // 自己兩個帳號之間的羈絆兩邊都有一份，只算一次
-        const once = (acc, e) => !e.partnerAccountId || !data.accounts.some((a) => a.id === e.partnerAccountId) || acc.id < e.partnerAccountId;
-        const pendingTotal = data.accounts.reduce((n, acc) => n + acc.bonds.filter((e) => once(acc, e)).length, 0);
-        const doneTotal = data.accounts.reduce((n, acc) => n + acc.history.filter((e) => e.lastCompletedDate === today() && once(acc, e)).length, 0);
-        const summary = pendingTotal === 0
-            ? (doneTotal ? `今天已羈完 ${doneTotal} 段，隊伍都空出來了` : '')
-            : `今天還有 ${pendingTotal} 段沒羈完` + (doneTotal ? `・已羈完 ${doneTotal} 段` : '');
-
+        const summary = `其他玩家 ${players.length} 位・遊戲帳號 ${L.rosterMembers(data.roster).length} 個`;
         box.replaceChildren(h('div', {},
             h('div', { class: 'roster-head' },
                 h('h2', { class: 'section-title m-0' }, icon('bi-person-lines-fill'), ' 隊友名單'),
                 summary ? h('span', { class: 'roster-summary', text: summary }) : null,
                 h('span', { class: 'ms-auto d-flex gap-2' }, toggleAll,
-                    h('button', { type: 'button', class: 'btn btn-sm btn-outline-primary', onclick: () => openPlayerModal(null) }, icon('bi-person-plus'), ' 新增玩家'))),
-            own.length ? h('div', { class: 'roster-group-title', text: '自己的帳號' }) : null,
-            own.length ? h('ul', { class: 'roster-list' }, own) : null,
-            h('div', { class: 'roster-group-title roster-group-row' }, h('span', { text: '其他玩家' }), sortSelect),
-            players.length ? h('ul', { class: 'roster-list' }, players)
-                : h('p', { class: 'text-muted small mb-0', text: '還沒有其他玩家。按「新增玩家」建立後，再到帳號底下「從名單選隊友」。' })));
+                    h('button', { type: 'button', class: 'btn btn-sm btn-outline-primary', id: 'addPlayer', onclick: () => openPlayerModal(null) }, icon('bi-person-plus'), ' 新增玩家'))),
+            h('div', { class: 'section-card ms-card roster-groups' },
+                own.length ? h('div', {}, h('h3', { class: 'roster-group-title' }, '自己的帳號'), own) : null,
+                h('div', {}, h('div', { class: 'roster-group-row' }, h('h3', { class: 'roster-group-title' }, '其他玩家'), sortSelect),
+                    players.length ? players : h('p', { class: 'text-muted' }, '還沒有其他玩家。新增玩家後，就能選擇今天一起打的隊友。')))));
     }
 
     // ---------------- 今天一起打：選好其他玩家的遊戲帳號，程式排出每場帶哪幾個自己的帳號 ----------------
     // 選擇只記在這台瀏覽器 (今天要跟誰打是當下的事，不需要同步)
     const PLAY_MEMBERS_KEY = 'bond_play_members_v1';
     const PLAY_ACCOUNTS_KEY = 'bond_play_accounts_v1';
-    const readIds = (key) => { try { const v = JSON.parse(store.get(key) || 'null'); return Array.isArray(v) ? v : null; } catch (e) { return null; } };
+    const readIds = (key) => { try { const v = JSON.parse(store.get(key) || 'null'); return Array.isArray(v) ? [...new Set(v)] : null; } catch (e) { return null; } };
     let playMembers = readIds(PLAY_MEMBERS_KEY) || [];
     let playAccounts = readIds(PLAY_ACCOUNTS_KEY);   // null = 全部帳號
     let playNext = null;                              // 這一場要記錄的自己帳號 (使用者改過的話)；null = 照建議
@@ -743,142 +753,246 @@ document.addEventListener('DOMContentLoaded', () => {
     // 自己的每個帳號一個固定顏色 (分頁、今天一起打都用同一個顏色，比較好認)
     const ACCOUNT_COLORS = ['#5c6bc0', '#26a69a', '#ef6c00', '#8e24aa', '#1e88e5', '#6d4c41', '#c0ca33', '#d81b60'];
     const accColor = (id) => ACCOUNT_COLORS[Math.max(0, data.accounts.findIndex((a) => a.id === id)) % ACCOUNT_COLORS.length];
-    const accPill = (id) => h('span', { class: 'acc-pill', style: `--acc:${accColor(id)}`, text: (data.accounts.find((a) => a.id === id) || {}).name || '?' });
+    const accPill = (id) => h('span', { class: 'acc-pill', style: `--acc:${accColor(id)}`, text: accountName(id) || '?' });
     const pillsJoined = (ids) => ids.flatMap((id, i) => (i ? [h('span', { class: 'acc-plus', text: '+' }), accPill(id)] : [accPill(id)]));
 
-    function renderPlay() {
+    let setupOpen = null, actualPickerOpen = false, scheduleOpen = false, joinOpen = false;
+    let finishedMembers = [], lastResult = null;
+    const action = (label, onclick, props = {}) => h('button', { type: 'button', class: 'text-action', onclick, ...props }, label);
+    const accountName = (id) => data.accounts.find((a) => a.id === id)?.name;
+    function memberLabel(id) {
+        const found = L.findMember(data.roster, id);
+        if (!found) return '';
+        const { member, player } = found;
+        const duplicate = data.roster.some((p) => p.members.some((m) => m.id !== id && m.name === member.name));
+        return duplicate ? `${member.name}（${L.playerName(player)}）` : member.name;
+    }
+
+    function getTodayOverview() {
+        // 自己帳號間的同一段只算一次。
+        const once = (acc, e) => !e.partnerAccountId || !data.accounts.some((a) => a.id === e.partnerAccountId) || acc.id < e.partnerAccountId;
+        const pending = data.accounts.reduce((n, acc) => n + acc.bonds.filter((e) => once(acc, e)).length, 0);
+        const done = data.accounts.reduce((n, acc) => n + acc.history.filter((e) => e.lastCompletedDate === today() && once(acc, e)).length, 0);
+        return h('div', { class: 'today-overview' }, '今日進度・全部帳號',
+            pending ? h('div', { class: 'totals' },
+                h('span', {}, h('strong', {}, pending), ' 段未完成'),
+                h('span', {}, h('strong', {}, done), ' 段已羈完'))
+                : h('div', {}, done ? `今天已羈完 ${done} 段，目前隊伍已清空` : '目前沒有隊伍中的羈絆'));
+    }
+
+    function viewAccount(id, completed = false) {
+        selectAccount(id);
+        const target = completed ? $('doneToday') : $('accountPanel');
+        if (completed) target.open = true;
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'start' });
+    }
+
+    function skippedSummary(skipped) {
+        const done = skipped.filter((s) => s.reason === 'doneToday').length;
+        const full = skipped.filter((s) => s.reason === 'full');
+        const reasons = [done && `${done} 段今天已完成`, full.length && `${full.length} 段隊伍已滿`].filter(Boolean);
+        return { done, full, text: reasons.length ? `略過 ${done + full.length} 段：${reasons.join('、')}` : '' };
+    }
+
+    function announcePreview(text) {
+        const live = $('playAnnouncement');
+        if (live.textContent !== text) live.textContent = text;
+    }
+
+    function renderPlay(focusId) {
         const box = $('playSection');
-        const members = L.rosterMembers(data.roster);
-        playMembers = playMembers.filter((id) => members.some((x) => x.member.id === id));
+        const restore = focusId || (document.activeElement && box.contains(document.activeElement) ? document.activeElement.id : '');
         const accIds = data.accounts.map((a) => a.id);
-        const chosenAccounts = (playAccounts || accIds).filter((id) => accIds.includes(id));
-        // 某個遊戲帳號今天已經和幾個「參加排程的自己帳號」羈完
-        const tNow = today();
-        const doneCount = (memberId) => chosenAccounts.filter((accId) => {
-            const acc = data.accounts.find((a) => a.id === accId);
-            const f = acc && L.findPair(acc, { type: 'player', id: memberId });
-            return f && f.entry.lastCompletedDate === tNow;
-        }).length;
-        const allDone = (memberId) => chosenAccounts.length > 0 && doneCount(memberId) === chosenAccounts.length;
-        // 和自己的帳號都羈完了 → 自動取消選取 (今天不用再跟他打)
-        const before = playMembers.length;
-        playMembers = playMembers.filter((id) => !allDone(id));
-        if (playMembers.length !== before) store.set(PLAY_MEMBERS_KEY, JSON.stringify(playMembers));
-        if (members.length === 0 || data.accounts.length === 0) {
-            box.replaceChildren(h('div', {},
-                h('h2', { class: 'section-title m-0' }, icon('bi-controller'), ' 今天一起打'),
-                h('p', { class: 'text-muted small mb-0 mt-2', text: '先新增自己的帳號和名單上的其他玩家，就能在這裡選今天要一起打的人，程式會排出每場帶哪幾個帳號最省場數。' })));
+        if (!accIds.length) {
+            announcePreview('');
+            box.replaceChildren(isCloudLoading || awaitingAuth
+                ? h('p', { role: 'status', text: '正在載入羈絆資料' })
+                : h('div', { class: 'welcome' }, h('h2', {}, '開始記錄羈絆'),
+                    h('ol', {}, ['新增自己的遊戲帳號和等級', '新增一起打的隊友', '選擇出場帳號，打完就能記錄'].map((text) => h('li', { text }))),
+                    action('＋ 新增帳號', () => openAccountModal(null), { class: 'btn btn-accent', id: 'firstAccount' }),
+                    h('div', {}, '已有備份？', action('載入備份', () => $('importBtn').click()))));
+            return;
+        }
+        if (!data.roster.some((p) => p.members.length)) {
+            announcePreview('');
+            playMembers = [];
+            playNext = null;
+            box.replaceChildren(h('div', { class: 'welcome' }, getTodayOverview(),
+                h('h3', {}, '已建立', accPill(accIds[0])),
+                '再新增一位同行隊友，就能安排每場帶哪些帳號。',
+                action('＋ 新增玩家', () => openPlayerModal(null), { class: 'btn btn-outline-primary', id: 'firstPlayer' }),
+                '也可以在帳號明細中，選擇自己的其他帳號作為隊友。'), resultLine());
             return;
         }
         const t = today();
-
-        // 1. 選其他玩家的遊戲帳號 (最多 3 個：一場 4 人，至少要留 1 個位子給自己)
-        const memberPicker = h('div', { class: 'play-pick' }, data.roster.map((p) => h('div', { class: 'play-person' },
-            h('span', { class: 'play-person-name', text: L.playerName(p) }),
-            p.members.map((m) => {
-                const on = playMembers.includes(m.id);
-                const n = doneCount(m.id);
-                const done = allDone(m.id);
-                return h('button', {
-                    type: 'button', class: 'play-chip' + (on ? ' on' : '') + (done ? ' done' : ''), 'aria-pressed': on ? 'true' : 'false',
-                    title: done ? '今天已經和你的帳號都羈完' : n ? `今天已和 ${n} 個帳號羈完` : null,
-                    disabled: done || (!on && playMembers.length >= MAX_PLAY_MEMBERS),
-                    onclick: () => {
-                        playMembers = on ? playMembers.filter((id) => id !== m.id) : [...playMembers, m.id];
-                        store.set(PLAY_MEMBERS_KEY, JSON.stringify(playMembers));
-                        playNext = null;
-                        renderPlay();
-                    },
-                }, done ? icon('bi-check-lg') : null, done ? ' ' : '', `${m.name}・${m.level}`,
-                n && !done ? h('span', { class: 'play-chip-count', text: `✓ ${n}/${chosenAccounts.length}` }) : null);
-            }))));
-
-        // 2. 要一起羈絆的自己帳號
-        const accountPicker = h('div', { class: 'play-pick-row' }, data.accounts.map((a) => {
-            const on = chosenAccounts.includes(a.id);
-            return h('button', {
-                type: 'button', class: 'play-chip own' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', style: `--acc:${accColor(a.id)}`,
-                onclick: () => {
-                    const next = on ? chosenAccounts.filter((id) => id !== a.id) : [...chosenAccounts, a.id];
-                    playAccounts = accIds.every((id) => next.includes(id)) ? null : next;
-                    store.set(PLAY_ACCOUNTS_KEY, playAccounts ? JSON.stringify(playAccounts) : '');
-                    playNext = null;
-                    renderPlay();
-                },
-            }, a.name);
-        }));
-
-        const head = h('div', { class: 'roster-head' }, h('h2', { class: 'section-title m-0' }, icon('bi-controller'), ' 今天一起打'));
-        const pickers = [
-            h('div', { class: 'play-label', text: `這幾場的其他玩家（最多 ${MAX_PLAY_MEMBERS} 個遊戲帳號）` }), memberPicker,
-            h('div', { class: 'play-label', text: '參加排程的自己帳號（點一下排除 / 加回）' }), accountPicker,
-        ];
-        if (playMembers.length === 0 || chosenAccounts.length === 0) {
-            box.replaceChildren(h('div', {}, head, ...pickers,
-                h('p', { class: 'text-muted small mb-0 mt-2', text: '選好其他玩家的遊戲帳號，就會算出每場帶哪幾個自己的帳號、總共要打幾場。' })));
-            return;
+        const chosenAccounts = (playAccounts || accIds).filter((id) => accIds.includes(id));
+        const doneCount = (id) => chosenAccounts.filter((accountId) => {
+            const acc = data.accounts.find((a) => a.id === accountId);
+            return L.findPair(acc, { type: 'player', id })?.entry.lastCompletedDate === t;
+        }).length;
+        const allDone = (id) => chosenAccounts.length > 0 && doneCount(id) === chosenAccounts.length;
+        const valid = playMembers.filter((id) => L.findMember(data.roster, id)).slice(0, MAX_PLAY_MEMBERS);
+        playMembers = valid.filter((id) => !allDone(id));
+        if (valid.length !== playMembers.length) {
+            finishedMembers = playMembers.length ? [] : valid;
+            store.set(PLAY_MEMBERS_KEY, JSON.stringify(playMembers));
         }
-
+        const finished = finishedMembers.length && finishedMembers.every((id) => L.findMember(data.roster, id) && allDone(id));
+        if (!finished) finishedMembers = [];
+        const ready = playMembers.length > 0 && chosenAccounts.length > 0;
+        // 缺少選擇時首次自動展開，之後允許使用者手動收合。
+        const showSetup = setupOpen ?? (!ready && !finished);
         const plan = L.planPlayTogether(data, chosenAccounts, playMembers, t);
-        const memberOf = (id) => L.findMember(data.roster, id).member;
-        const accName = (id) => (data.accounts.find((a) => a.id === id) || {}).name;
-
-        // 3. 每個帳號 × 每個遊戲帳號還差幾場
-        const cellText = (c) => (c.state === 'doneToday' ? '已羈完' : c.state === 'notInTeam' ? `不在隊伍・約 ${c.need} 場` : `還差 ${c.need} 場`);
-        const grid = h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm play-table mb-2' },
-            h('thead', {}, h('tr', {}, h('th', { text: '' }), playMembers.map((id) => h('th', { text: memberOf(id).name })))),
-            h('tbody', {}, plan.rows.map((r) => h('tr', { class: r.full ? 'text-muted' : '' },
-                h('th', { scope: 'row' }, accPill(r.accountId), r.full ? h('div', { class: 'small text-danger', text: '隊伍位子不夠' }) : null),
-                r.cells.map((c) => h('td', { class: c.state === 'doneToday' ? 'text-success' : '', text: cellText(c) })))))));
-
-        const fullNames = plan.rows.filter((r) => r.full).map((r) => accName(r.accountId));
-        const notes = [];
-        if (fullNames.length) notes.push(`${fullNames.join('、')} 的隊伍位子不夠（最多 ${L.MAX_BONDS_PER_ACCOUNT} 位），先結束一位才能一起排。`);
-        if (plan.rows.some((r) => !r.full && r.toAdd > 0)) notes.push('「不在隊伍」的會在記錄第一場時自動加進隊伍；以前羈絆過的會接續次數。');
-
-        // 4. 排程：一步一步
-        let planBlock;
-        if (plan.total === 0) {
-            planBlock = h('div', { class: 'play-plan done', text: '和這幾位今天都羈完了（或沒有可以排的帳號）' });
-        } else {
-            const first = plan.steps[0];
-            planBlock = h('div', { class: 'play-plan' },
-                // 最醒目：下一場帶誰
-                h('div', { class: 'play-next' },
-                    h('div', { class: 'play-next-label', text: '下一場帶' }),
-                    h('div', { class: 'play-next-pills' }, pillsJoined(first.accountIds)),
-                    h('div', { class: 'play-next-sub', text: (first.accountIds.length < plan.slots ? '其他位子隨意・' : '') + `這個組合還要打 ${first.games} 場` })),
-                h('div', { class: 'play-plan-title', text: `全部排程：最少 ${plan.total} 場（每場帶 ${plan.slots} 個自己的帳號）` }),
-                h('ol', { class: 'play-steps' }, plan.steps.map((s, i) => h('li', { class: i === 0 ? 'current' : '' },
-                    h('span', { class: 'play-step-pills' }, pillsJoined(s.accountIds)),
-                    h('span', { class: 'play-step-games', text: `× ${s.games} 場` }),
-                    i === 0 ? h('span', { class: 'play-step-now', text: '現在' }) : null))));
-        }
-
-        // 5. 記錄這一場：預設照建議的第一步，可以改
         const suggested = plan.steps.length ? plan.steps[0].accountIds : [];
-        const next = (playNext || suggested).filter((id) => chosenAccounts.includes(id));
-        const nextPicker = h('div', { class: 'play-pick-row' }, chosenAccounts.map((id) => {
-            const on = next.includes(id);
-            const row = plan.rows.find((r) => r.accountId === id);
-            return h('button', {
-                type: 'button', class: 'play-chip own' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false',
-                disabled: (!on && next.length >= plan.slots) || (row && row.full), style: `--acc:${accColor(id)}`,
-                onclick: () => { playNext = on ? next.filter((x) => x !== id) : [...next, id]; renderPlay(); },
-            }, accName(id));
-        }));
-        // 結算只修改副本，預告只取有效段數，點擊時再以當下資料記錄。
-        const added = plan.total && next.length ? L.recordPlayTogether(data, next, playMembers, t).added : 0;
-        const recordBlock = plan.total === 0 ? null : h('div', { class: 'play-record' },
-            h('div', { class: 'play-label', text: playNext ? '這一場實際帶了誰？（已改過，和建議不同）' : '這一場實際帶了誰？（預設照「下一場帶」）' }), nextPicker,
-            h('button', {
-                type: 'button', class: 'btn btn-accent mt-2', disabled: added === 0,
-                onclick: () => recordPlay(next, playMembers),
-            }, icon('bi-plus-lg'), ` 打完這場（${added} 段各 +1）`));
+        const next = (playNext || suggested).filter((id) => chosenAccounts.includes(id)
+            && !plan.rows.some((r) => r.accountId === id && r.full)).slice(0, plan.slots);
+        if (playNext) playNext = next;
+        const preview = plan.total && next.length ? L.recordPlayTogether(data, next, playMembers, t) : null;
+        const added = preview ? preview.added : 0;
+        const skipped = skippedSummary(preview?.skipped || []).text;
+        const estimate = `${added} 段羈絆各 +1 場`;
+        const prompt = next.length ? '' : plan.total ? '請選擇實際出場帳號' : '目前沒有可排程的帳號';
+        announcePreview(ready ? [`預計 ${estimate}`, skipped, prompt].filter(Boolean).join('。') : '');
+        const joins = plan.rows.filter((r) => next.includes(r.accountId)).flatMap((r) =>
+            r.cells.filter((c) => c.state === 'notInTeam').map((c) => `${accountName(r.accountId)} × ${memberLabel(c.memberId)}`));
+        const manual = suggested.length !== next.length || next.some((id) => !suggested.includes(id));
+        const toggle = (id, panel, open, label, change) => action(label, () => {
+            change(!open);
+            renderPlay(id);
+        }, { id, 'aria-controls': panel, 'aria-expanded': String(open) });
+        const chooseOthers = () => {
+            finishedMembers = [];
+            setupOpen = true;
+            renderPlay('playSetupToggle');
+        };
+        const suggestion = plan.total ? h('div', { class: 'play-next' },
+            h('strong', {}, '下一場建議'), h('div', { class: 'play-next-pills' }, pillsJoined(suggested)),
+            `這個組合還要打 ${plan.steps[0].games} 場`,
+            suggested.length < plan.slots && h('div', {}, '其他位子可自由安排。'))
+            : finished ? h('div', { class: 'play-next' },
+                h('strong', { id: 'playFinished', tabindex: '-1' }, '✓ 這幾位今天都羈完了'),
+                h('div', {}, action('選其他隊友', chooseOthers), action('查看今天已羈完', () => {
+                    const acc = data.accounts.find((a) => chosenAccounts.includes(a.id) && a.history.some((e) => e.lastCompletedDate === t));
+                    if (acc) viewAccount(acc.id, true);
+                })))
+                : h('div', { class: 'play-next', role: 'status', text: !chosenAccounts.length ? '至少選 1 個自己的帳號'
+                    : !ready ? '選擇今天一起打的隊友，就能算出最少場次。' : '目前沒有可排程的帳號' });
+        const summary = h('div', { class: 'roster-head' },
+            h('span', {}, '同行隊友'), h('span', {}, playMembers.map(memberLabel).join('、') || '尚未選擇'),
+            h('span', {}, '參與排程'), h('span', {}, `${chosenAccounts.length} / ${accIds.length} 個帳號`),
+            toggle('playSetupToggle', 'playSetup', showSetup, showSetup ? '收合組隊' : [icon('bi-pencil'), ' 調整組隊'], (v) => { setupOpen = v; }));
+        const planBlock = h('div', { class: 'play-plan' },
+            h('div', { class: 'result-box' }, getTodayOverview(), suggestion), summary);
 
-        box.replaceChildren(h('div', {}, head, ...pickers, grid,
-            notes.map((n) => h('div', { class: 'form-text', text: n })),
-            planBlock, recordBlock));
+        const record = h('div', { class: 'play-record' },
+            ready && h('div', { class: 'split' }, h('h3', {}, `實際出場  ${next.length} / ${plan.slots}`),
+                toggle('actualPickerToggle', 'actualPicker', actualPickerOpen, actualPickerOpen ? '完成修改' : '修改出場', (v) => { actualPickerOpen = v; })),
+            ready && !actualPickerOpen && h('div', { class: 'actual-summary' },
+                next.map((id) => h('span', {}, icon('bi-check-circle-fill'), accPill(id)))),
+            ready && actualPicker(plan, next),
+            ready && next.length > 0 && (manual ? h('div', { class: 'text-secondary' }, '本場已調整，下一場仍會重新計算。')
+                : h('div', { class: 'desktop-only text-secondary' }, '照下一場建議出場')),
+            h('div', { class: 'play-confirm', hidden: !ready },
+                ready && joins.length > 0 && h('div', { id: 'joinHint' },
+                    `記錄時會自動加入 ${joins.length} 段羈絆`,
+                    toggle('joinToggle', 'joinList', joinOpen, joinOpen ? '收合' : '查看', (v) => { joinOpen = v; }),
+                    h('div', { id: 'joinList', hidden: !joinOpen }, joins.map((text) => h('div', { text })), '以前羈絆過的會接續原有進度。')),
+                h('div', { id: 'playPreview', hidden: !ready },
+                    '預計 ', h('strong', {}, estimate),
+                    skipped && h('div', {}, skipped),
+                    prompt && h('div', {}, prompt))),
+            action('＋ 打完這場', () => recordPlay(next, playMembers), {
+                class: 'btn btn-accent', id: 'recordPlayBtn', hidden: !ready, disabled: !added,
+                'aria-describedby': joins.length ? 'playPreview joinHint' : 'playPreview',
+            }), resultLine());
+        box.replaceChildren(planBlock, teamPicker(accIds, chosenAccounts, doneCount, showSetup), record,
+            ...schedule(plan, ready, toggle));
+        if (restore) {
+            const target = $(restore);
+            (target && !target.disabled ? target : $('playSetupToggle')).focus({ preventScroll: true });
+        }
+    }
+
+    function resultLine() {
+        return h('div', { id: 'playResult', hidden: !lastResult }, lastResult || '');
+    }
+
+    function teamPicker(accIds, chosen, doneCount, showSetup) {
+        function change(key, value, focus) {
+            store.set(key, value ? JSON.stringify(value) : '');
+            playNext = null;
+            finishedMembers = [];
+            setupOpen = true;
+            renderPlay(focus);
+        }
+        return h('div', { id: 'playSetup', hidden: !showSetup },
+            h('h3', { class: 'play-label' }, `同行隊友  ${playMembers.length} / ${MAX_PLAY_MEMBERS}`),
+            h('div', { class: 'play-pick', role: 'group', 'aria-label': '同行隊友' }, '最多選 3 個遊戲帳號',
+                data.roster.map((p) => h('div', { class: 'play-person' }, h('strong', {}, L.playerName(p)),
+                    p.members.map((m) => {
+                        const on = playMembers.includes(m.id);
+                        const done = doneCount(m.id);
+                        const complete = done > 0 && done === chosen.length;
+                        const id = 'member-' + m.id;
+                        return action(`${memberLabel(m.id)}・${m.level}` + (complete ? ' 今天已羈完' : done ? ` 已羈完 ${done}／${chosen.length}` : ''), () => {
+                            playMembers = on ? playMembers.filter((x) => x !== m.id) : [...playMembers, m.id];
+                            change(PLAY_MEMBERS_KEY, playMembers, id);
+                        }, { id, class: 'play-chip', 'aria-pressed': String(on), disabled: complete || (!on && playMembers.length >= MAX_PLAY_MEMBERS) });
+                    })))),
+            h('h3', { class: 'play-label' }, `參與排程的自己帳號  ${chosen.length} / ${accIds.length}`),
+            h('div', { class: 'play-pick-row', role: 'group', 'aria-label': '參與排程' },
+                '勾選今天要一起安排的帳號。', accIds.map((id) => {
+                    const on = chosen.includes(id);
+                    return action(accPill(id), () => {
+                        const ids = on ? chosen.filter((x) => x !== id) : [...chosen, id];
+                        playAccounts = accIds.every((x) => ids.includes(x)) ? null : ids;
+                        change(PLAY_ACCOUNTS_KEY, playAccounts, 'plan-' + id);
+                    }, { id: 'plan-' + id, class: 'play-chip', 'aria-pressed': String(on), 'aria-label': accountName(id) + '，參與排程' });
+                })),
+            h('div', { class: 'split' }, action('＋ 新增玩家', () => openPlayerModal(null), { id: 'setupAdd' }),
+                action('完成調整', () => { setupOpen = false; renderPlay('playSetupToggle'); }, { class: 'btn btn-outline-secondary' })));
+    }
+
+    function actualPicker(plan, next) {
+        return h('div', { id: 'actualPicker', hidden: !actualPickerOpen, role: 'group', 'aria-label': '本場實際出場' },
+            h('div', { class: 'play-pick-row' }, plan.rows.map(({ accountId: id, full }) => {
+                const on = next.includes(id);
+                return action([accPill(id), full && ' 隊伍位子不足'], () => {
+                    playNext = on ? next.filter((x) => x !== id) : [...next, id];
+                    renderPlay('actual-' + id);
+                }, { id: 'actual-' + id, class: 'play-chip', 'aria-pressed': String(on), disabled: full || (!on && next.length >= plan.slots),
+                    'aria-label': accountName(id) + '，本場實際出場' + (full ? '，隊伍位子不足' : '') });
+            })),
+            h('div', {}, `最多帶 ${plan.slots} 個自己的帳號，要換人請先取消一個已選帳號。`),
+            action('恢復建議', () => { playNext = null; renderPlay('resetActual'); }, { id: 'resetActual' }));
+    }
+
+    function schedule(plan, ready, toggle) {
+        if (!ready) return [];
+        const cellText = (c) => c.state === 'doneToday' ? '✓ 今天已羈完'
+            : c.state === 'notInTeam' ? `不在隊伍・約 ${c.need} 場` : `還差 ${c.need} 場`;
+        const rowTitle = (r) => [accPill(r.accountId), r.full && h('div', { class: 'text-danger' }, '隊伍位子不足')];
+        return [
+            ...plan.rows.filter((r) => r.full).map(({ accountId: id }) =>
+                h('div', { class: 'warning text-danger', role: 'alert' }, accountName(id) + ' 的隊伍位子不足，未排入這次組合。',
+                    action('查看' + accountName(id), () => viewAccount(id)))),
+            toggle('scheduleToggle', 'schedulePanel', scheduleOpen,
+                [h('strong', {}, '完整排程'), plan.total ? `最少 ${plan.total} 場・${plan.steps.length} 組出場組合` : '目前沒有可排程的帳號'],
+                (v) => { scheduleOpen = v; }),
+            h('div', { id: 'schedulePanel', hidden: !scheduleOpen }, `每場最多帶 ${plan.slots} 個自己的帳號`,
+                h('ol', { class: 'play-steps' }, plan.steps.map((step, i) => h('li', {},
+                    pillsJoined(step.accountIds), ` × ${step.games} 場`, i === 0 && h('strong', {}, ' 下一場')))),
+                h('div', { class: 'table-responsive' }, h('table', { class: 'play-table' },
+                    h('caption', {}, '各段剩餘場次'),
+                    h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, '自己帳號'),
+                        playMembers.map((id) => h('th', { scope: 'col' }, memberLabel(id))))),
+                    h('tbody', {}, plan.rows.map((r) => h('tr', {},
+                        h('th', { scope: 'row' }, rowTitle(r)), r.cells.map((c) => h('td', {}, cellText(c)))))))),
+                h('div', { class: 'play-mobile-list' }, '各段剩餘場次', plan.rows.map((r) =>
+                    h('div', {}, h('strong', {}, rowTitle(r)), r.cells.map((c) =>
+                        h('div', { class: 'split' }, h('span', {}, memberLabel(c.memberId)), h('span', {}, cellText(c))))))))
+        ];
     }
 
     function recordPlay(accountIds, memberIds) {
@@ -889,14 +1003,16 @@ document.addEventListener('DOMContentLoaded', () => {
             data = r.data;
         });
         playNext = null;
-        renderPlay();
-        const memberName = (id) => ((L.findMember(data.roster, id) || {}).member || {}).name;
-        const accName = (id) => (data.accounts.find((a) => a.id === id) || {}).name;
-        const done = r.skipped.filter((s) => s.reason === 'doneToday').length;
+        actualPickerOpen = joinOpen = false;
+        const { done, full, text } = skippedSummary(r.skipped);
+        lastResult = `✓ 已記錄 ${r.added} 段`
+            + (text ? `，${text}` : '')
+            + (r.completions.length ? `，其中 ${r.completions.length} 段羈絆達成\n`
+                + r.completions.map((c) => `${accountName(c.accountId)} × ${memberLabel(c.memberId)}`).join('、') : '');
+        renderPlay(finishedMembers.length ? 'playFinished' : 'recordPlayBtn');
         const parts = [`+${r.added} 段` + (done ? `（${done} 段今天已完成，已略過）` : '')];
-        if (r.completions.length) parts.push('達成：' + r.completions.map((c) => `${accName(c.accountId)}×${memberName(c.memberId)} 第 ${c.completion.number} 次 ${c.completion.reward.name}`).join('；'));
-        const full = r.skipped.filter((s) => s.reason === 'full');
-        if (full.length) parts.push('隊伍已滿沒加進去：' + full.map((s) => `${accName(s.accountId)}×${memberName(s.memberId)}`).join('、'));
+        if (r.completions.length) parts.push('達成：' + r.completions.map((c) => `${accountName(c.accountId)}×${memberLabel(c.memberId)} 第 ${c.completion.number} 次 ${c.completion.reward.name}`).join('；'));
+        if (full.length) parts.push('隊伍已滿沒加進去：' + full.map((s) => `${accountName(s.accountId)}×${memberLabel(s.memberId)}`).join('、'));
         if (r.completions.length === 1 && !full.length) {
             const c = r.completions[0];
             showToast(parts.join('。'), 'reward', { label: '還沒滿', run: () => undoCompletion(c.accountId, c.bondId) });
@@ -909,11 +1025,12 @@ document.addEventListener('DOMContentLoaded', () => {
         nav.replaceChildren(
             ...data.accounts.map((a) => h('button', {
                 type: 'button',
+                id: 'tab-' + a.id, 'aria-label': `查看${a.name}的羈絆明細`,
                 class: 'account-tab' + (a.id === currentAccountId ? ' active' : ''),
                 'aria-pressed': String(a.id === currentAccountId),
                 onclick: () => selectAccount(a.id),
             }, h('span', { class: 'acc-dot', style: `--acc:${accColor(a.id)}`, 'aria-hidden': 'true' }), `${a.name}（${a.level}）`)),
-            h('button', { type: 'button', class: 'account-tab add', onclick: () => openAccountModal(null) }, icon('bi-plus-lg'), ' 新增帳號'),
+            h('button', { type: 'button', class: 'account-tab add', id: 'addAccount', onclick: () => openAccountModal(null) }, icon('bi-plus-lg'), ' 新增帳號'),
         );
     }
 
@@ -921,10 +1038,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const panel = $('accountPanel');
         const acc = currentAccount();
         if (!acc) {
-            panel.replaceChildren(h('section', { class: 'section-card empty-state' },
-                h('p', { class: 'fs-5 mb-2', text: '還沒有帳號' }),
-                h('p', { text: '先新增自己的遊戲帳號和等級，再加入羈絆隊友。' }),
-                h('button', { type: 'button', class: 'btn btn-accent', onclick: () => openAccountModal(null) }, icon('bi-plus-lg'), ' 新增帳號')));
+            panel.replaceChildren();
             return;
         }
         const t = today();
@@ -938,40 +1052,28 @@ document.addEventListener('DOMContentLoaded', () => {
         levelInput.addEventListener('change', () => changeMyLevel(acc.id, levelInput));
 
         const head = h('div', { class: 'account-head' },
-            h('h2', { text: acc.name }),
+            h('h3', {}, accPill(acc.id)),
             h('label', { class: 'inline-field' }, '我的等級', levelInput),
             h('div', { class: 'actions' },
-                h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', onclick: () => openAccountModal(acc.id) }, icon('bi-pencil'), ' 改名'),
+                h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', id: 'renameAccount', onclick: () => openAccountModal(acc.id) }, icon('bi-pencil'), ' 改名'),
                 h('button', { type: 'button', class: 'btn btn-sm btn-outline-danger', onclick: () => deleteAccount(acc.id) }, icon('bi-trash'), ' 刪除帳號')));
 
         // 羈完的隊友會自動退出隊伍，所以隊伍裡都是今天還沒羈完的
         const doneToday = acc.history.filter((e) => e.lastCompletedDate === t);
-        let overview;
-        if (pending.length === 0) {
-            overview = doneToday.length ? h('div', { class: 'overview' }, h('span', { class: 'overview-title', text: `今天已羈完 ${doneToday.length} 位，可以再從名單選其他隊友` })) : null;
-        } else {
-            overview = h('div', { class: 'overview' },
-                h('span', { class: 'overview-title', text: `今天還有 ${pending.length} 位沒羈完` + (doneToday.length ? `（已羈完 ${doneToday.length} 位）` : '') }),
-                ...pending.map(({ bond, s }) => h('span', { class: 'overview-item' }, partnerIcon(bond), bond.partnerAccountId ? ' ' : '', `${bond.partnerGameName}：還差 ${s.remainingGames} 場`)),
-                h('span', { class: 'overview-hint', text: '打完一場到上面「今天一起打」記錄' }));
-        }
-
+        const overview = h('div', { class: 'overview' }, `今天還有 ${pending.length} 段沒羈完・已羈完 ${doneToday.length} 段`);
         const full = acc.bonds.length >= L.MAX_BONDS_PER_ACCOUNT;
         const addBtn = h('button', {
             type: 'button', class: 'btn btn-outline-primary', disabled: full,
-            onclick: () => openPickModal(),
+            id: 'pickPartner', onclick: () => openPickModal(),
         }, icon('bi-person-plus'), ' 從名單選隊友');
 
-        const bondsArea = acc.bonds.length === 0
-            ? h('div', { class: 'empty-state' }, h('p', { text: '還沒有羈絆隊友。' }), addBtn)
-            : h('div', {}, h('div', { class: 'bond-grid' }, statuses.map(({ bond, s }) => bondCard(acc, bond, s))),
-                h('div', { class: 'mt-3 d-flex align-items-center gap-2 flex-wrap' }, addBtn,
-                    full ? h('span', { class: 'text-muted small', text: `一個帳號最多同時和 ${L.MAX_BONDS_PER_ACCOUNT} 位隊友羈絆。` }) : null));
-
-        panel.replaceChildren(h('section', { class: 'section-card' },
+        panel.replaceChildren(h('div', { class: 'section-card ms-card' },
             head, overview,
-            h('h3', { class: 'section-title' }, icon('bi-people-fill'), ` 羈絆隊友（${acc.bonds.length} / ${L.MAX_BONDS_PER_ACCOUNT}）`),
-            bondsArea,
+            h('div', { class: 'split' },
+                h('h3', {}, icon('bi-people-fill'), ` 羈絆隊友  ${acc.bonds.length} / ${L.MAX_BONDS_PER_ACCOUNT}`), addBtn),
+            full && h('p', { class: 'text-muted' }, `一個帳號最多同時和 ${L.MAX_BONDS_PER_ACCOUNT} 位隊友羈絆。`),
+            acc.bonds.length ? h('div', { class: 'bond-grid' }, statuses.map(({ bond, s }) => bondCard(acc, bond, s)))
+                : h('p', { class: 'empty-state' }, '目前沒有羈絆隊友。從名單選一位，或直接在「今天一起打」選擇同行隊友。'),
             doneTodaySection(acc, doneToday),
             historySection(acc)));
     }
@@ -1006,7 +1108,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const barLabel = h('span', { class: 'bar-label' },
             s.completedToday ? `羈絆條：上限 ${s.limit} 場` : `羈絆條：${s.played} / ${s.limit} 場`,
             h('span', { class: 'tag', text: s.overridden ? '已修正' : `估算（約 ${s.stamina} 體）` }));
-        const progress = (pct, cls, label) => h('div', { class: 'progress', role: 'progressbar', 'aria-label': label, 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 },
+        const progress = (pct, cls, label) => h('div', { class: 'progress', role: 'progressbar', 'aria-label': bond.partnerGameName + ' ' + label, 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 },
             h('div', { class: 'progress-bar ' + cls, style: `width:${pct}%` }));
 
         const buttons = s.completedToday
@@ -1016,7 +1118,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     : h('button', { type: 'button', class: 'btn btn-outline-secondary', disabled: true }, '今天已達成'))
             : h('div', { class: 'btn-row' },
                 // 記錄場數統一在「今天一起打」；這裡只留修正用的按鈕
-                h('button', { type: 'button', class: 'btn btn-outline-secondary', 'aria-label': '記錯了，減 1 場', disabled: s.played === 0, onclick: () => minusGame(acc.id, bond.id) }, '−1 場（記錯了）'),
+                h('button', { type: 'button', class: 'btn btn-outline-secondary', 'aria-label': bond.partnerGameName + '，記錯了，減 1 場', disabled: s.played === 0, onclick: () => minusGame(acc.id, bond.id) }, '−1 場（記錯了）'),
                 h('button', { type: 'button', class: 'btn btn-outline-success', onclick: () => markFull(acc.id, bond.id) }, '已經滿了'));
 
         const nextNo = bond.cycleCount + 1;
@@ -1035,21 +1137,23 @@ document.addEventListener('DOMContentLoaded', () => {
                     socialLine,
                     player && player.note ? h('div', { class: 'bond-note', text: player.note }) : null),
                 h('div', { class: 'actions' },
-                    player ? h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary icon-btn', title: '編輯隊友資料', 'aria-label': '編輯隊友資料', onclick: () => openPlayerModal(player.id) }, icon('bi-pencil')) : null,
-                    h('button', { type: 'button', class: 'btn btn-sm btn-outline-danger icon-btn', title: '結束羈絆', 'aria-label': '結束羈絆', onclick: () => endBond(acc.id, bond.id) }, icon('bi-box-arrow-right')))),
-            h('div', { class: 'bond-level' },
-                levelField,
-                h('span', { text: `等級差 ${s.diff}` })),
-            needBox,
-            h('div', { class: 'bar-row' }, barLabel, progress(gamesPct, 'games', '羈絆條進度')),
-            buttons,
-            h('div', { class: 'bar-row' },
-                h('span', { class: 'bar-label', text: `本輪已達成 ${bond.cycleCount} / ${L.CYCLE_LENGTH} 次` + (bond.totalCycles ? `・已完成 ${bond.totalCycles} 輪` : '') }),
-                progress(Math.round((bond.cycleCount / L.CYCLE_LENGTH) * 100), 'cycle', '本輪達成次數')),
-            h('div', { class: 'reward-line' + (nextReward.orbTicket ? ' orb' : ''), text: `下一次：第 ${nextNo} 次 ${nextReward.name}` }),
-            h('div', { class: 'ticket-line' + (ticketNow ? ' now' : ''), text: ticketText }),
-            h('div', { class: 'btn-row' },
-                h('button', { type: 'button', class: 'btn btn-sm btn-link text-secondary', style: 'min-height:auto', onclick: () => openCountsModal(bond.id) }, icon('bi-sliders'), ' 修改次數 / 設定')));
+                    player ? h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', 'aria-label': `編輯${bond.partnerGameName}所屬玩家`, id: 'editBond-' + bond.id, onclick: () => openPlayerModal(player.id) }, icon('bi-pencil'), ' 編輯') : null,
+                    h('button', { type: 'button', class: 'btn btn-sm btn-outline-danger', 'aria-label': `結束${acc.name}與${bond.partnerGameName}的羈絆`, onclick: () => endBond(acc.id, bond.id) }, icon('bi-box-arrow-right'), ' 結束羈絆'))),
+            h('div', { class: 'game-info' },
+                h('div', { class: 'bond-level' },
+                    levelField,
+                    h('span', { text: `等級差 ${s.diff}` })),
+                needBox,
+                h('div', { class: 'bar-row' }, barLabel, progress(gamesPct, 'games', '羈絆條進度')),
+                buttons),
+            h('div', { class: 'reward-info' },
+                h('div', { class: 'bar-row' },
+                    h('span', { class: 'bar-label', text: `本輪已達成 ${bond.cycleCount} / ${L.CYCLE_LENGTH} 次` + (bond.totalCycles ? `・已完成 ${bond.totalCycles} 輪` : '') }),
+                    progress(Math.round((bond.cycleCount / L.CYCLE_LENGTH) * 100), 'cycle', '本輪達成次數')),
+                h('div', { class: 'reward-line' + (nextReward.orbTicket ? ' orb' : ''), text: `下一次：第 ${nextNo} 次 ${nextReward.name}` }),
+                h('div', { class: 'ticket-line' + (ticketNow ? ' now' : ''), text: ticketText }),
+                h('div', { class: 'btn-row' },
+                    h('button', { type: 'button', class: 'btn btn-sm btn-link text-secondary', id: 'counts-' + bond.id, onclick: () => openCountsModal(bond.id) }, icon('bi-sliders'), ' 修改次數／設定'))));
     }
 
     // 今天已羈完 (已退出隊伍) 的隊友：顯示這次拿到的獎勵，按錯可以放回隊伍
@@ -1057,7 +1161,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (doneToday.length === 0) return null;
         const t = today();
         // 預設收起來，點開才看每一位拿到的獎勵和「還沒滿」
-        return h('details', { class: 'mt-4 done-today' },
+        return h('details', { class: 'done-today', id: 'doneToday', tabindex: '-1' },
             h('summary', { class: 'section-title' }, icon('bi-check2-circle'), ` 今天已羈完（${doneToday.length}）`),
             h('ul', { class: 'list-group mt-2' }, doneToday.map((e) => {
                 const number = e.cycleCount === 0 ? L.CYCLE_LENGTH : e.cycleCount;
@@ -1076,8 +1180,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const t = today();
         const older = acc.history.filter((e) => e.lastCompletedDate !== t);
         if (older.length === 0) return null;
-        return h('details', { class: 'mt-4' },
-            h('summary', { class: 'fw-bold' }, `歷史紀錄（${older.length}）`),
+        return h('details', { class: 'bond-history' },
+            h('summary', { class: 'section-title' }, `歷史紀錄（${older.length}）`),
             h('div', { class: 'form-text', text: '從名單再選回同一位隊友時，會自動接續之前的次數。' }),
             h('ul', { class: 'list-group mt-2' }, older.map((e) => h('li', { class: 'list-group-item history-item' },
                 h('strong', {}, partnerIcon(e), e.partnerAccountId ? ' ' : '', e.partnerGameName),
@@ -1195,6 +1299,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ---------------- Modal：帳號 ----------------
+    // 送出後會重畫觸發按鈕，用穩定的 ID 找回焦點。
+    let modalTrigger;
+    document.addEventListener('show.bs.modal', () => {
+        if (!document.activeElement?.closest('.modal')) modalTrigger = document.activeElement;
+    });
+    document.addEventListener('hidden.bs.modal', () => {
+        if (document.querySelector('.modal.show')) return;
+        const button = modalTrigger?.isConnected ? modalTrigger : $(modalTrigger?.id);
+        const target = button && !button.disabled ? button : $('tab-' + currentAccountId) || $('firstAccount');
+        target?.focus({ preventScroll: true });
+    });
     const modal = (id) => window.bootstrap.Modal.getOrCreateInstance($(id));
     let editingAccountId = null;
 

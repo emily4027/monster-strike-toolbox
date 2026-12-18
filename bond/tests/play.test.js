@@ -1,12 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const vm = require('node:vm');
+const screen = require('./play-dom');
 const L = require('../bond.js');
-
-// 只執行一起打的畫面與點擊流程，避免啟動瀏覽器儲存和雲端同步。
-const source = readFileSync(require.resolve('../script.js'), 'utf8');
-const play = source.slice(source.indexOf('const pillsJoined ='), source.indexOf('function renderTabs()'));
 const day = '2026-11-08';
 
 function playRound(previous) {
@@ -16,30 +11,21 @@ function playRound(previous) {
     let data = L.normalizeData({
         settings: { staminaPerGame: 60 },
         accounts: ['A', 'B', 'C'].map((id) => ({ ...L.makeAccount({ name: id, level: 1500 }), id })),
-        roster: [{ id: 'p', members: [{ id: 'X', name: 'X', level: 1000 }, { id: 'Y', name: 'Y', level: 1250 }] }],
+        roster: [{ id: 'p', social: { platform: 'LINE', handle: '隊友' }, members: [{ id: 'X', name: 'X', level: 1000 }, { id: 'Y', name: 'Y', level: 1250 }] }],
     }, day).data;
     for (let i = 0; i < previous; i++) {
         data = L.normalizeData(L.recordPlayTogether(data, accounts, members, day).data, day).data;
     }
-    let button, message;
-    const context = {
-        L, data, today: () => day, playAccounts: null, playNext: accounts, playMembers: members,
-        MAX_PLAY_MEMBERS: 3, accColor: () => '', accPill: () => '', icon: () => '',
-        $: () => ({ replaceChildren() {} }),
-        h(tag, props, ...children) {
-            if (tag === 'button' && children.join('').includes('打完這場')) {
-                button = { label: children.join(''), ...props };
-            }
-        },
-        commit: (mutate) => mutate(),
-        showToast: (text) => { message = text; },
-    };
     const before = structuredClone(data);
-    vm.runInNewContext(play + '\nrenderPlay();', context);
-    assert.deepEqual(context.data, before);
-    const preview = button;
-    if (!preview.disabled) preview.onclick();
-    return { preview, message };
+    const ui = screen(data, members);
+    ui.run('playNext = ["A", "B"]; renderPlay();');
+    assert.deepEqual(ui.context.data, before);
+    const button = ui.get('recordPlayBtn');
+    const preview = { label: ui.get('playPreview').label, disabled: !!button.disabled };
+    assert.equal(button.label, '＋ 打完這場');
+    assert.equal(preview.disabled, previous === 2);
+    if (!preview.disabled) button.click();
+    return { preview, message: ui.context.message };
 }
 
 test('第一場預告與記錄都是 4 段，保留達成提示', () => {

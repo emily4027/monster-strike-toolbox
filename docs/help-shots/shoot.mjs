@@ -65,7 +65,7 @@ const SHOTS = [
     { file: 'bond/help/bond-1-account.webp', url: 'bond/', target: `[__h.$('#accountTabs'), __h.$('#accountPanel .account-head')]` },
     { file: 'bond/help/bond-2-roster.webp', url: 'bond/', maxH: 420, target: `[__h.$('#rosterSection')]` },
     { file: 'bond/help/bond-3-card.webp', url: 'bond/', target: `[__h.$('.bond-grid > *')]` },
-    { file: 'bond/help/bond-4-play.webp', url: 'bond/', target: `[...document.querySelectorAll('#playSection > div > :is(.roster-head, .play-label, .play-pick, .play-pick-row, .table-responsive)')]` },
+    { file: 'bond/help/bond-4-play.webp', url: 'bond/', setup: `__h.click('#playSetupToggle'); await __h.sleep(400);`, target: `[...document.querySelectorAll('#playSection > div > :is(.roster-head, .play-label, .play-pick, .play-pick-row, .table-responsive)')]` },
     { file: 'bond/help/bond-5-record.webp', url: 'bond/', target: `[__h.$('#playSection .play-plan'), __h.$('#playSection .play-record')]` },
 ];
 

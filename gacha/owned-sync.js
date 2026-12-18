@@ -86,6 +86,20 @@
         return records.filter((record) => missingGroups([record], previous, index, renameName).length > 0);
     }
 
+    function quantities(groups) {
+        return groups.map(({ rid, name, missing }) => ({ rid, name, quantity: missing }));
+    }
+
+    // 預覽沿用手動補入的比對規則，同筆紀錄可能只缺部分角色。
+    function pendingSummary(records, data, renameName = identity) {
+        const missing = quantities(missingGroups(records, new Map(), sourceIndex(data, renameName), renameName));
+        const ids = new Set(missing.map(({ rid }) => rid));
+        const pending = records.filter((record) => ids.has(String(record.id)));
+        const accounts = new Map();
+        for (const { account } of pending) accounts.set(account, (accounts.get(account) || 0) + 1);
+        return { records: pending, accounts, missing, total: missing.reduce((sum, group) => sum + group.quantity, 0) };
+    }
+
     function mappedAccount(data, name) {
         return data.accounts.filter((account) => account.state === 'owned' && account.gachaNames.includes(name))
             .map((account) => ({ account, count: (data.units[account.id] || []).filter(({ state }) => state === 'owned').length }))
@@ -150,7 +164,7 @@
         const byRecord = (records) => new Map(records.map((record) => [String(record.id), counts(record, renameName)]));
 
         async function apply(store, {
-            before = [], after = [], accountChange, add = true, manual = false, editedRecordId,
+            before = [], after = [], accountChange, add = true, manual = false, editedRecordId, confirmedMissing,
             checkActive = () => {}, checkRename = () => {}, onRenameCancelled = () => {},
             onSaved = () => {}, prepareLookup = () => {}, onAccountMove = () => {}
         }) {
@@ -265,9 +279,17 @@
                 }
                 skipped.delete(name);
 
+                const ids = new Set(entries.map(({ id }) => String(id)));
+                const expected = confirmedMissing?.filter(({ rid }) => ids.has(rid));
                 data = await store.update((latest) => {
                     checkActive();
                     const missing = missingGroups(entries, previous, sourceIndex(latest, renameName), renameName);
+                    // 交易重試時也要重新核對，連缺額變成零都不能略過。
+                    if (expected && JSON.stringify(quantities(missing)) !== JSON.stringify(expected)) {
+                        const error = new Error('持有資料已變更，請重新預覽並確認待加入的紀錄。');
+                        error.code = 'stale-preview';
+                        throw error;
+                    }
                     if (!linkOnly && !missing.length) return latest;
                     const stamp = now();
                     let account = mappedAccount(latest, name);
@@ -313,7 +335,7 @@
         if (saved !== null) return syncRecords(saved);
     }
 
-    const api = { createOwnedSync, detectRename, pendingRecords, saveThenSync };
+    const api = { createOwnedSync, detectRename, pendingRecords, pendingSummary, saveThenSync };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.GachaOwnedSync = api;
 })(this);

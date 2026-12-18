@@ -19,115 +19,121 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body class="ms-page ms-has-dock ms-compact">
-    <!-- 手機放在頁首，桌機沿用側邊工具列 -->
-    <nav class="ms-float page-tools" aria-label="其他工具與連結">
-        <!-- 懸浮工具箱菜單 (工具連結會改用工具箱 tools.js 的清單；讀不到時使用下面的連結) -->
-        <div class="toolbox-menu-wrapper">
-            <div class="toolbox-items-list">
-                <a href="https://emily4027.github.io/monster-strike-toolbox/" class="toolbox-item toolbox-home">
-                    <i class="bi bi-house-fill"></i> 工具箱首頁
-                </a>
-                <a href="https://emily4027.github.io/monster-strike-toolbox/fruit-assign/" class="toolbox-item">
-                    <i class="bi bi-apple"></i> 果實分配
-                </a>
-                <a href="https://emily4027.github.io/monster-strike-toolbox/gacha/" class="toolbox-item active">
-                    <i class="bi bi-bar-chart-line-fill"></i> 抽卡統計 (現行)
-                </a>
-                <a href="https://emily4027.github.io/monster-strike-gacha-data/" class="toolbox-item toolbox-sub"><i class="bi bi-archive" aria-hidden="true"></i> 轉蛋資料庫</a>
-                <a href="https://emily4027.github.io/monster-strike-toolbox/bond/" class="toolbox-item"><i class="bi bi-people" aria-hidden="true"></i> 羈絆場次工具</a>
-            </div>
-            <button type="button" class="toolbox-main-btn" aria-haspopup="true" aria-expanded="false">
-                <i class="bi bi-tools"></i> 工具箱
+    <main class="container main-container ms-shell">
+        <div class="page-bar">
+            <nav class="ms-float page-tools" aria-label="其他工具與連結">
+                <!-- 懸浮工具箱菜單 (工具連結會改用工具箱 tools.js 的清單；讀不到時使用下面的連結) -->
+                <div class="toolbox-menu-wrapper">
+                    <div class="toolbox-items-list">
+                        <a href="https://emily4027.github.io/monster-strike-toolbox/" class="toolbox-item toolbox-home">
+                            <i class="bi bi-house-fill"></i> 工具箱首頁
+                        </a>
+                        <a href="https://emily4027.github.io/monster-strike-toolbox/fruit-assign/" class="toolbox-item">
+                            <i class="bi bi-apple"></i> 果實分配
+                        </a>
+                        <a href="https://emily4027.github.io/monster-strike-toolbox/gacha/" class="toolbox-item active">
+                            <i class="bi bi-bar-chart-line-fill"></i> 抽卡統計 (現行)
+                        </a>
+                        <a href="https://emily4027.github.io/monster-strike-gacha-data/" class="toolbox-item toolbox-sub"><i class="bi bi-archive" aria-hidden="true"></i> 轉蛋資料庫</a>
+                        <a href="https://emily4027.github.io/monster-strike-toolbox/bond/" class="toolbox-item"><i class="bi bi-people" aria-hidden="true"></i> 羈絆場次工具</a>
+                    </div>
+                    <button type="button" class="toolbox-main-btn" aria-haspopup="true" aria-expanded="false">
+                        <i class="bi bi-tools"></i> 工具箱
+                    </button>
+                </div>
+            </nav>
+            <label id="name-mode-group" class="name-mode-group" hidden>名稱顯示
+                <select id="name-mode-select" class="form-select form-select-sm"></select>
+            </label>
+            <button type="button" class="ms-btn ms-btn-ghost" id="howto-toggle" aria-controls="howto" aria-expanded="false">
+                <i class="bi bi-question-circle" aria-hidden="true"></i> 怎麼用
             </button>
         </div>
-
-        <a href="https://github.com/emily4027/monster-strike-toolbox/tree/main/gacha" target="_blank" rel="noopener" class="github-project-link" title="前往 GitHub 專案頁面">
-            <i class="bi bi-github"></i> GitHub
-        </a>
-    </nav>
-
-    
-    <div class="container main-container ms-shell">
         <header class="app-header ms-header ms-toolhead">
             <div class="ms-header-icon" aria-hidden="true"><i class="bi bi-bar-chart-line" aria-hidden="true"></i></div>
             <div class="ms-toolhead-id">
-            <h1 class="ms-title">抽卡統計</h1>
-            <!-- 附屬工具：轉蛋資料庫 (活動行事曆、卡池與角色) -->
-            <nav class="ms-header-links" aria-label="附屬工具">
-                <a href="https://emily4027.github.io/monster-strike-gacha-data/" title="附屬工具：活動行事曆、卡池與抽到的角色"><i class="bi bi-archive" aria-hidden="true"></i> 轉蛋資料庫</a>
-                <a href="https://emily4027.github.io/monster-strike-gacha-data/" title="轉蛋活動行事曆"><i class="bi bi-calendar-event" aria-hidden="true"></i> 行事曆</a>
-                <a href="https://emily4027.github.io/monster-strike-gacha-data/characters.html" title="抽到的角色"><i class="bi bi-book" aria-hidden="true"></i> 角色</a>
-            </nav>
+                <h1 class="ms-title">抽卡統計</h1>
+                <!-- 附屬工具：轉蛋資料庫 (活動行事曆、卡池與角色) -->
+                <nav class="ms-header-links" aria-label="附屬工具">
+                    <a href="https://emily4027.github.io/monster-strike-gacha-data/" title="轉蛋活動行事曆"><i class="bi bi-calendar-event" aria-hidden="true"></i> 行事曆</a>
+                    <a href="https://emily4027.github.io/monster-strike-gacha-data/characters.html"><i class="bi bi-book" aria-hidden="true"></i> 抽到的角色</a>
+                    <a href="https://emily4027.github.io/monster-strike-gacha-data/owned.html"><i class="bi bi-collection" aria-hidden="true"></i> 我的角色</a>
+                </nav>
             </div>
 
             <!-- 右側：雲端狀態＋帳號 -->
             <div class="ms-toolhead-side">
-            <!-- 雲端狀態指示器 -->
-            <div id="cloudStatus" class="cloud-status ms-auth-status" style="display: none;">
-                <span class="status-dot ms-dot"></span>
-                <span id="cloudStatusText">連線中...</span>
-            </div>
-            
-            <!-- Google 登入區塊 -->
-            <div id="auth-container" class="ms-auth">
-                <button type="button" id="google-login-btn" title="用 Google 登入並啟用雲端同步" class="auth-btn login ms-login-btn" style="display: none;">
-                    <i class="bi bi-google"></i> Google 登入
-                </button>
-                
-                <div id="user-info" class="ms-user-chip" style="display: none;">
-                    <img id="user-avatar" src="" alt="使用者頭像" class="ms-avatar">
-                    <span id="user-display-name" class="fw-bold"></span>
-                    <button type="button" id="logout-btn" class="auth-btn logout ms-btn ms-btn-sm ms-btn-ghost">登出</button>
+                <!-- 雲端狀態指示器 -->
+                <div id="cloudStatus" class="cloud-status ms-auth-status" role="status" style="display: none;">
+                    <span class="status-dot ms-dot"></span>
+                    <span id="cloudStatusText">連線中...</span>
                 </div>
-            </div>
+
+                <!-- Google 登入區塊 -->
+                <div id="auth-container" class="ms-auth">
+                    <button type="button" id="google-login-btn" title="用 Google 登入並啟用雲端同步" class="auth-btn login ms-login-btn" style="display: none;">
+                        <i class="bi bi-google"></i> Google 登入
+                    </button>
+
+                    <div id="user-info" class="ms-user-chip" style="display: none;">
+                        <img id="user-avatar" src="" alt="使用者頭像" class="ms-avatar">
+                        <span id="user-display-name" class="fw-bold"></span>
+                        <button type="button" id="logout-btn" class="auth-btn logout ms-btn ms-btn-sm ms-btn-ghost">登出</button>
+                    </div>
+                </div>
             </div>
         </header>
 
         <!-- 使用說明：預設收合；網址帶 #howto 時自動展開（首頁「使用說明」連過來） -->
-        <details class="ms-howto" id="howto">
-            <summary><i class="bi bi-question-circle" aria-hidden="true"></i> 怎麼用</summary>
+        <section class="ms-howto" id="howto" aria-labelledby="howto-toggle" hidden>
             <div class="ms-howto-body">
-                <p>每抽完一次轉蛋記一筆，就能看各帳號、各活動花了多少抽。圖中帳號是範例。</p>
+                <p>按「編輯紀錄」打開表單。只看統計時，直接選帳號、日期或活動類型就能篩選。</p>
                 <ol class="ms-howto-steps">
                     <li>
-                        <p>按「編輯紀錄」打開表單。只看統計不用按。</p>
-                        <img src="help/gacha-1-edit.webp" width="367" height="56" loading="lazy" alt="頁面上方三個按鈕：編輯紀錄、格式教學、歷史紀錄">
-                    </li>
-                    <li>
-                        <p>選日期、活動、帳號，填這次投入幾抽。清單裡沒有的活動，在活動選單選「-- 新增活動 --」再輸入名稱；沒有的帳號按帳號旁的筆新增。已選好活動時，旁邊的筆是修改這個活動，會連同所有帳號的紀錄一起改，平常不用按。</p>
-                        <img src="help/gacha-2-form.webp" width="345" height="247" loading="lazy" alt="紀錄表單：日期、標籤、活動名稱、帳號、投入抽數欄位">
+                        <p>選日期、活動、帳號，填這次投入幾抽。清單裡沒有的活動或帳號，選「新增」後按旁邊的筆輸入。已選好活動時，按活動旁的筆會進入批次編輯，預設修改這個活動的全部帳號。</p>
+                        <img src="help/gacha-2-form.webp" width="345" height="249" loading="lazy" alt="紀錄表單：日期、標籤、活動名稱、帳號、投入抽數欄位">
                     </li>
                     <li>
                         <p>「獲得角色」寫抽到的角色，例如 <code>基度山、三途*2</code>，再按「儲存紀錄」。寫法不確定就按「格式教學」看範例。</p>
-                        <img src="help/gacha-3-chars.webp" width="345" height="203" loading="lazy" alt="獲得角色欄位填了「基度山、三途*2」，下方是儲存紀錄按鈕">
-                    </li>
-                    <li>
-                        <p>存好的紀錄在下方「歷史紀錄」。要改或刪：先按「編輯紀錄」，把表格往右滑到「操作」，按筆或垃圾桶。</p>
-                        <img src="help/gacha-4-history.webp" width="367" height="330" loading="lazy" alt="歷史紀錄表格滑到最右邊，每列有修改（筆）和刪除（垃圾桶）按鈕">
-                    </li>
-                    <li>
-                        <p>上方統計可以只看某個帳號、某個月份或某類活動，總抽數和下面的排行會跟著變。</p>
-                        <img src="help/gacha-5-filter.webp" width="367" height="269" loading="lazy" alt="總投入抽數 280，下面有帳號、日期範圍、活動類型（本家、合作、免費、寶珠）篩選">
+                        <img src="help/gacha-3-chars.webp" width="345" height="204" loading="lazy" alt="獲得角色欄位填了「基度山、三途*2」，下方是儲存紀錄按鈕">
                     </li>
                 </ol>
+                <p>要修改或刪除，先按「編輯紀錄」，再到歷史紀錄選擇要處理的那一筆。修改後記得按「更新紀錄」，再離開編輯。</p>
+                <p>「一次加入持有清單」只補入篩選結果中尚缺的角色，確認前可查看各帳號筆數。</p>
                 <p class="ms-howto-more"><a href="../help.html">工具箱使用說明（首頁與其他工具）</a></p>
             </div>
-        </details>
-        <script>(function () { var d = document.getElementById('howto'); function openHowto() { if (location.hash === '#howto') d.open = true; } openHowto(); addEventListener('hashchange', openHowto); })();</script>
+        </section>
+        <script>
+            const howto = document.getElementById('howto');
+            const howtoToggle = document.getElementById('howto-toggle');
+            function showHowto(open) {
+                howto.hidden = !open;
+                howtoToggle.setAttribute('aria-expanded', String(open));
+            }
+            howtoToggle.addEventListener('click', () => showHowto(howto.hidden));
+            if (location.hash === '#howto') showHowto(true);
+            addEventListener('hashchange', () => { if (location.hash === '#howto') showHowto(true); });
+        </script>
 
         <div class="record-actions">
-            <button type="button" class="ms-btn" id="mode-toggle-btn" aria-controls="gacha-form" title="切換檢視/編輯模式">
-                <i class="bi bi-pencil-square"></i>
-                <span id="mode-toggle-text">編輯紀錄</span>
-            </button>
-            <button type="button" class="ms-btn ms-btn-sm ms-btn-ghost" data-bs-toggle="modal" data-bs-target="#helpModal">
-                <i class="bi bi-question-circle-fill"></i> 格式教學
-            </button>
-            <a href="#history-table-title" class="ms-btn ms-btn-ghost"><i class="bi bi-clock-history"></i> 歷史紀錄</a>
+            <h2 class="ms-card-title overview-title"><i class="bi bi-bar-chart-line" aria-hidden="true"></i> 統計總覽</h2>
+            <div class="record-mode-bar">
+                <h2 class="ms-card-title"><i class="bi bi-pencil-square" aria-hidden="true"></i> 編輯模式</h2>
+                <button type="button" class="ms-btn" id="mode-toggle-btn" aria-controls="gacha-form" aria-expanded="false">
+                    <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                    <span id="mode-toggle-text">編輯紀錄</span>
+                </button>
+            </div>
+            <div class="record-tools">
+                <span id="record-save-hint">新增紀錄</span>
+                <button type="button" class="ms-btn ms-btn-sm ms-btn-ghost" data-bs-toggle="modal" data-bs-target="#helpModal">
+                    <i class="bi bi-question-circle" aria-hidden="true"></i> 格式教學
+                </button>
+                <a href="#history-table-title" class="ms-btn ms-btn-ghost"><i class="bi bi-clock-history" aria-hidden="true"></i> 歷史紀錄</a>
+            </div>
         </div>
         <div class="section-card ms-card record-editor">
-            <h2 class="ms-card-title"><i class="bi bi-pencil-square"></i> 紀錄編輯</h2>
-            <form id="gacha-form" class="pt-2">
+            <form id="gacha-form">
                 <!-- 將所有欄位包裹在 fieldset 中，預設禁用 -->
                 <fieldset id="gacha-fieldset" class="row g-2" disabled>
                     <div class="col-6 col-md-3">
@@ -184,7 +190,7 @@
                         <label for="notes" class="form-label">獲得角色</label>
                         <input type="text" class="form-control" id="notes" placeholder="例如：虹夏*3、麒麟兒 x2">
                         <div class="form-text mt-1" style="font-size: 0.85rem; color: var(--ms-text-muted);">
-                            <i class="bi bi-magic"></i> 儲存時自動整理 (例: 亞森 x2 尼奧、2隻杏子 → 亞森*2、杏子*2、尼奧)
+                            <i class="bi bi-magic"></i> 儲存時自動整理，例如「亞森 x2 尼奧」會存成「亞森*2、尼奧」。
                         </div>
                     </div>
                     <!-- 卡池角色按鈕：選好活動後顯示，點一下加 1 隻 (資料來自角色圖鑑) -->
@@ -203,92 +209,94 @@
                             <button type="button" class="btn btn-outline-success admin-only" id="save-event-master-btn" title="將上方表單的活動名稱、日期、標籤儲存到雲端活動清單"><i class="bi bi-cloud-arrow-up"></i> 儲存活動到清單</button>
                             <button type="button" class="btn btn-outline-danger admin-only" id="delete-event-master-btn" title="從雲端活動清單移除目前選取的活動"><i class="bi bi-cloud-minus"></i> 從清單刪除活動</button>
                         </div>
+                        <span id="record-save-result" hidden></span>
                     </div>
                 </div>
             </form>
         </div>
 
-        <!-- 2. 統計儀表板 -->
-        <div class="section-card ms-card dashboard">
-            <div class="card-header ms-card-head">
-                <h2 class="ms-card-title"><i class="bi bi-bar-chart-line-fill"></i> 統計儀表板</h2>
-                <!-- 角色名稱顯示 (各工具共用的設定)；讀到角色名冊才出現 -->
-                <label id="name-mode-group" class="name-mode-group" hidden>名稱顯示
-                    <select id="name-mode-select" class="form-select form-select-sm"></select>
-                </label>
-            </div>
+        <section class="section-card ms-card dashboard" aria-label="抽卡統計">
             <div id="stats-dashboard">
-                <!-- 卡片1: 篩選器 & 總抽數 -->
-                <div class="stat-card filter-card">
-                    <h5 id="total-pulls-title"><i class="bi bi-gem"></i> 總投入抽數</h5>
-                    <h3 id="total-pulls">0</h3>
-                    <h5 id="filter-title" class="visually-hidden"><i class="bi bi-filter"></i> 篩選條件</h5>
-                    
-                    <!-- 帳號篩選 -->
-                    <label for="account-filter" class="form-label stat-filter-label">帳號</label>
-                    <select id="account-filter" class="form-select">
-                        <option value="all">全部帳號</option>
-                    </select>
-
-                    <!-- 日期篩選 (合併年份與月份) -->
-                    <label for="date-filter" class="form-label stat-filter-label">日期範圍</label>
-                    <select id="date-filter" class="form-select">
-                        <option value="all">全部日期</option>
-                        <!-- JS 動態填入: 2024年, 2024-01, ... -->
-                    </select>
-
-                    <!-- 標籤多選篩選 -->
-                    <label class="form-label stat-filter-label d-block">活動類型 (可多選)</label>
-                    <div class="btn-group w-100" role="group" id="tag-filter-group">
-                        <input type="checkbox" class="btn-check tag-filter" id="tag-filter-honke" value="honke" autocomplete="off">
-                        <label class="btn btn-outline-danger btn-sm" for="tag-filter-honke">本家</label>
-
-                        <input type="checkbox" class="btn-check tag-filter" id="tag-filter-collab" value="collab" autocomplete="off">
-                        <label class="btn btn-outline-primary btn-sm" for="tag-filter-collab">合作</label>
-
-                        <input type="checkbox" class="btn-check tag-filter" id="tag-filter-free" value="free" autocomplete="off">
-                        <label class="btn btn-outline-success btn-sm" for="tag-filter-free">免費</label>
-
-                        <input type="checkbox" class="btn-check tag-filter" id="tag-filter-orb" value="orb" autocomplete="off">
-                        <label class="btn btn-outline-warning btn-sm" for="tag-filter-orb">寶珠</label>
+                <div class="filter-card" role="group" aria-labelledby="filter-title">
+                    <span id="filter-title" class="visually-hidden">篩選條件</span>
+                    <div>
+                        <label for="account-filter" class="form-label stat-filter-label">帳號</label>
+                        <select id="account-filter" class="form-select">
+                            <option value="all">全部帳號</option>
+                        </select>
                     </div>
-                    
+                    <div>
+                        <label for="date-filter" class="form-label stat-filter-label">日期範圍</label>
+                        <select id="date-filter" class="form-select">
+                            <option value="all">全部日期</option>
+                        </select>
+                    </div>
+                    <div class="type-filter">
+                        <span class="form-label stat-filter-label" id="type-label">活動類型 <span>可多選</span></span>
+                        <div role="group" id="tag-filter-group" aria-labelledby="type-label">
+                            <input type="checkbox" class="btn-check tag-filter" id="tag-filter-honke" value="honke" autocomplete="off">
+                            <label class="btn" for="tag-filter-honke">本家</label>
+                            <input type="checkbox" class="btn-check tag-filter" id="tag-filter-collab" value="collab" autocomplete="off">
+                            <label class="btn" for="tag-filter-collab">合作</label>
+                            <input type="checkbox" class="btn-check tag-filter" id="tag-filter-free" value="free" autocomplete="off">
+                            <label class="btn" for="tag-filter-free">免費</label>
+                            <input type="checkbox" class="btn-check tag-filter" id="tag-filter-orb" value="orb" autocomplete="off">
+                            <label class="btn" for="tag-filter-orb">寶珠</label>
+                        </div>
+                    </div>
+                </div>
 
+                <div class="results" aria-live="polite" aria-atomic="true">
+                    <dl class="metrics">
+                        <div>
+                            <dt id="total-pulls-title">總投入抽數</dt>
+                            <dd><strong id="total-pulls">0</strong> 抽</dd>
+                        </div>
+                        <div>
+                            <dt>抽到角色</dt>
+                            <dd><strong id="total-characters">0</strong> 隻</dd>
+                        </div>
+                        <div>
+                            <dt>平均每隻</dt>
+                            <dd><strong id="average-pulls">—</strong><span id="average-unit" hidden> 抽</span></dd>
+                        </div>
+                    </dl>
+                    <p class="ratio-summary">角色數與平均抽數只計本家、合作<span id="ratio-range"></span></p>
                 </div>
-                <!-- 卡片2: 各帳號抽數 -->
-                <div class="stat-card" id="account-stats">
-                    <h5><i class="bi bi-people-fill"></i> 各帳號總抽數</h5>
+
+                <div class="breakdown">
+                    <section class="stat-card" id="account-stats">
+                        <h3><i class="bi bi-people" aria-hidden="true"></i> 各帳號總抽數</h3>
+                        <div id="account-stats-content"></div>
+                    </section>
+                    <section class="stat-card" id="event-stats">
+                        <h3><i class="bi bi-calendar-event" aria-hidden="true"></i> 各活動總抽數</h3>
+                        <div id="event-stats-content"></div>
+                    </section>
                 </div>
-                <!-- 卡片3: 各活動抽數 (可滾動) -->
-                <div class="stat-card" id="event-stats">
-                    <h5><i class="bi bi-calendar-event-fill"></i> 各活動總抽數</h5>
-                </div>
-                <!-- 卡片4: 每月投入趨勢 -->
-                <div class="stat-card" id="trend-stats">
-                    <h5><i class="bi bi-graph-up"></i> 每月投入趨勢</h5>
-                </div>
-                <!-- 卡片5: 活動類型比例 -->
-                <div class="stat-card" id="tag-share-stats">
-                    <h5><i class="bi bi-pie-chart-fill"></i> 活動類型比例</h5>
-                </div>
-                <!-- 卡片6: 抽到最多的角色 (前 20 名，可滾動) -->
-                <div class="stat-card" id="char-rank-stats">
-                    <h5><i class="bi bi-trophy-fill"></i> 抽到最多的角色</h5>
-                </div>
+                <details id="more-stats" class="disclosure">
+                    <summary><i class="bi bi-chevron-right" aria-hidden="true"></i> 更多統計 <span>每月趨勢、活動比例、角色排行</span></summary>
+                    <div class="more-grid">
+                        <section class="stat-card" id="trend-stats"></section>
+                        <section class="stat-card" id="tag-share-stats"></section>
+                        <section class="stat-card" id="char-rank-stats"></section>
+                    </div>
+                </details>
             </div>
-        </div>
-
+        </section>
         <!-- 3. 歷史紀錄表格 -->
-        <div class="section-card ms-card mt-4">
+        <section class="section-card ms-card history" aria-labelledby="history-table-title">
             <div class="card-header ms-card-head">
-                <h2 id="history-table-title" class="ms-card-title"><i class="bi bi-table"></i> 歷史紀錄 (Tidy Data)</h2>
-                <button type="button" id="owned-add-pending" class="ms-btn ms-btn-sm" hidden>一次加入持有清單</button>
+                <h2 id="history-table-title" class="ms-card-title"><i class="bi bi-clock-history"></i> 歷史紀錄</h2>
                 <!-- 欄寬有調整過才顯示 -->
                 <button type="button" id="reset-col-widths-btn" class="ms-btn ms-btn-sm" title="把所有欄位恢復成預設寬度" hidden>
                     <i class="bi bi-arrow-counterclockwise"></i> 重設欄寬
                 </button>
+                <button type="button" id="owned-add-pending" class="ms-btn ms-btn-sm" aria-haspopup="dialog" hidden>一次加入持有清單</button>
             </div>
+            <p id="history-scope"></p>
             <p id="owned-notice" class="alert alert-warning m-2" role="status" hidden></p>
+            <p id="history-empty" class="ms-empty" hidden></p>
             <div class="table-responsive">
                 <!-- 欄寬可以拖曳表頭右側的分隔線調整 (雙擊分隔線恢復該欄預設)，記在這個瀏覽器 -->
                 <table class="table table-striped table-hover align-middle history-table" id="history-table">
@@ -313,14 +321,14 @@
                     <tbody id="history-table-body"></tbody>
                 </table>
             </div>
-        </div>
-        
+        </section>
+
         <!-- 4. 資料管理 -->
-        <div class="section-card ms-card mt-4 mb-5">
-            <div class="card-header ms-card-head">
-                <h2 class="ms-card-title"><i class="bi bi-database-fill-gear"></i> 資料管理</h2>
+        <details class="disclosure data-management">
+            <summary>
+                <i class="bi bi-chevron-right" aria-hidden="true"></i> 資料管理與備份
                 <span id="admin-badge" class="badge bg-danger" style="display: none;">管理員模式</span>
-            </div>
+            </summary>
             <div class="p-2">
                 <div class="ms-btn-row data-actions">
                     <!-- 一般功能 -->
@@ -337,8 +345,13 @@
                 <input type="file" id="import-file-input" accept=".json" style="display: none;">
                 <input type="file" id="import-events-file-input" accept=".json" style="display: none;">
             </div>
-        </div>
-    </div>
+        </details>
+        <footer>
+            <a href="https://github.com/emily4027/monster-strike-toolbox/tree/main/gacha" target="_blank" rel="noopener" class="github-project-link ms-btn ms-btn-ghost">
+                <i class="bi bi-github"></i> GitHub
+            </a>
+        </footer>
+    </main>
 
 
     <script>
@@ -357,7 +370,7 @@
     </script>
 
     <!-- 訊息提示框 -->
-    <div id="toast-message"></div>
+    <div id="toast-message" role="status" aria-atomic="true"></div>
 
     <!-- Modal: 輸入說明 -->
     <div class="modal fade" id="helpModal" tabindex="-1" aria-hidden="true">
@@ -431,6 +444,31 @@
         </div>
       </div>
     </div>
+
+    <dialog id="discard-dialog" aria-labelledby="discard-title" aria-describedby="discard-message">
+        <form method="dialog">
+            <h2 id="discard-title">還有未儲存的輸入</h2>
+            <p id="discard-message">繼續操作會捨棄未儲存的輸入。</p>
+            <div class="ms-btn-row">
+                <button class="ms-btn ms-btn-primary" value="cancel" autofocus>繼續編輯</button>
+                <button class="ms-btn ms-btn-danger" value="discard">放棄輸入並繼續</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="owned-batch-dialog" aria-labelledby="owned-batch-title" aria-describedby="owned-batch-scope owned-batch-total">
+        <form method="dialog">
+            <h2 id="owned-batch-title">加入持有清單</h2>
+            <p id="owned-batch-scope"></p>
+            <p id="owned-batch-total"></p>
+            <ul id="owned-batch-accounts"></ul>
+            <p>只補入尚缺的角色。未對應的帳號可在下一步選擇或略過。</p>
+            <div class="ms-btn-row">
+                <button class="ms-btn" value="cancel" autofocus>取消</button>
+                <button class="ms-btn ms-btn-primary" value="apply">確認加入</button>
+            </div>
+        </form>
+    </dialog>
 
     <dialog id="owned-account-dialog" class="p-0 border-0 rounded" aria-labelledby="owned-account-title">
         <form method="dialog" class="modal-content">

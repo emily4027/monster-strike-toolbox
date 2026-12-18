@@ -8,6 +8,7 @@
         const button = document.getElementById('owned-add-pending');
         const dialog = document.getElementById('owned-account-dialog');
         const renameDialog = document.getElementById('owned-rename-dialog');
+        const batchDialog = document.getElementById('owned-batch-dialog');
         if (!button || !dialog) return null;
         const notice = document.getElementById('owned-notice');
         const select = document.getElementById('owned-account-select');
@@ -22,6 +23,7 @@
         const channel = O && typeof root.BroadcastChannel === 'function' ? new root.BroadcastChannel(O.LOCAL_KEY) : null;
         let active;
         let data = null;
+        let preview = null;
         const savingEdits = new Map();
 
         function showNotice(message = '') {
@@ -143,6 +145,7 @@
                 showNotice(message);
                 if (isChange) notify(message);
                 render();
+                if (cause.code === 'stale-preview') refresh();
             });
             return context.queue;
         }
@@ -159,6 +162,8 @@
             const key = JSON.stringify([root.envAppId || 'default-app-id', uid]);
             if (dialog.open) dialog.close();
             if (renameDialog?.open) renameDialog.close();
+            if (batchDialog?.open) batchDialog.close();
+            preview = null;
             savingEdits.clear();
             data = null;
             active = { uid, key, queue: Promise.resolve(), ready: false };
@@ -168,14 +173,24 @@
             enqueue(() => {}, '無法讀取或併入持有清單。');
         }
 
-        function apply(change) {
+        function apply(change, batch = null) {
             showNotice();
             return enqueue(async (context, setData, checkActive) => {
                 const changes = change();
                 const edited = changes.after.find(({ id }) => id === changes.editedRecordId);
                 const original = changes.before?.find(({ id }) => id === changes.editedRecordId);
-                await sync.apply(context.store, {
-                    ...changes, prepareLookup, checkActive,
+                const stale = '篩選範圍或資料已變更，請重新確認待加入的紀錄。';
+                const result = await sync.apply(context.store, {
+                    ...changes, prepareLookup, confirmedMissing: batch?.missing,
+                    checkActive() {
+                        checkActive();
+                        if (!batch) return;
+                        // 等候帳號選擇期間也可能有跨分頁改動，絕不改用新一批紀錄。
+                        const current = getRecords().filter(({ id }) => batch.ids.has(id) && !savingEdits.has(id));
+                        if (batch.scope !== preview?.scope || !root.GachaSync.sameRecordSet(current, changes.after)) {
+                            throw new Error(stale);
+                        }
+                    },
                     checkRename() {
                         if (edited && !getRecords().some(({ id, notes, tag }) =>
                             id === edited.id && notes === edited.notes && tag === edited.tag)) {
@@ -187,9 +202,18 @@
                     },
                     onSaved(loaded, changed) {
                         setData(loaded);
+                        // 第一次回呼是同步流程既有的讀取，尚未寫入。連同部分已加入的隻數一起核對。
+                        if (batch && !changed && JSON.stringify(preview?.missing) !== JSON.stringify(batch.missing)) {
+                            throw new Error(stale);
+                        }
                         if (context.uid && changed) channel?.postMessage(context.key);
                     }
                 });
+                if (batch && active === context) {
+                    const remaining = syncApi.pendingSummary(changes.after, result, renameName);
+                    if (remaining.total) notify(`這批還有 ${remaining.records.length} 筆、${remaining.total} 隻角色待加入。`, 'info');
+                    else notify(`這批 ${changes.after.length} 筆紀錄的角色都已加入持有清單。`, 'success');
+                }
             }, '持有清單更新失敗，請確認抽卡紀錄與持有角色。', true);
         }
 
@@ -213,9 +237,25 @@
         }
 
         button.addEventListener('click', async () => {
+            if (!preview?.records.length || !canUse() || !batchDialog) return;
+            const batch = preview;
+            const context = active;
+            const after = batch.records.map((record) => ({ ...record }));
+            document.getElementById('owned-batch-scope').textContent = '目前篩選　' + batch.scope;
+            document.getElementById('owned-batch-total').textContent =
+                '將處理 ' + after.length + ' 筆待加入紀錄，共 ' + batch.total.toLocaleString() + ' 隻角色。';
+            document.getElementById('owned-batch-accounts').replaceChildren(...Array.from(batch.accounts, ([account, count]) => {
+                const item = document.createElement('li');
+                item.textContent = account + '　' + count + ' 筆';
+                return item;
+            }));
+            batchDialog.returnValue = '';
+            batchDialog.showModal();
+            await new Promise((resolve) => batchDialog.addEventListener('close', resolve, { once: true }));
+            if (batchDialog.returnValue !== 'apply' || context !== active) return;
             button.disabled = true;
             try {
-                await apply(() => ({ after: getRecords().map((record) => ({ ...record })), manual: true }));
+                await apply(() => ({ after, manual: true }), batch);
             } finally {
                 button.disabled = false;
             }
@@ -243,11 +283,13 @@
 
         return {
             open, commit, refresh,
-            pendingIds(records) {
-                const pending = canUse() && syncApi
-                    ? syncApi.pendingRecords(records.filter(({ id }) => !savingEdits.has(id)), data || { units: {} }, renameName) : [];
-                button.hidden = pending.length === 0;
-                return new Set(data ? pending.map(({ id }) => id) : []);
+            pendingIds(records, scope) {
+                const summary = data && canUse() && syncApi?.pendingSummary
+                    ? syncApi.pendingSummary(records.filter(({ id }) => !savingEdits.has(id)), data, renameName) : null;
+                const ids = new Set(summary?.records.map(({ id }) => id));
+                preview = summary && { ...summary, scope, ids };
+                button.hidden = !ids.size || !batchDialog;
+                return ids;
             }
         };
     }

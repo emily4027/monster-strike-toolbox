@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const O = require('../../shared/owned.js');
-const { createOwnedSync, detectRename, pendingRecords, saveThenSync } = require('../owned-sync.js');
+const { createOwnedSync, detectRename, pendingRecords, pendingSummary, saveThenSync } = require('../owned-sync.js');
 const { createStore } = require('../storage.js');
 
 const record = (notes, fields = {}) => ({ id: 42, account: '主帳', tag: 'none', notes, ...fields });
@@ -345,25 +345,44 @@ test('刪光確認最多列五隻角色及總數，並列持有帳號名稱', as
 });
 
 
-function pageFixture(initial, held, { file, fixes, signedIn = false } = {}) {
+function pageFixture(initial, held, { file, fixes, signedIn = false, failLocal = false, failCloud = false,
+    display = require('../display.js'), pickerPools } = {}) {
     const fs = require('node:fs');
     const vm = require('node:vm');
     const pools = require('../../../monster-strike-gacha-data/pools.js');
     const writes = [];
     const prompts = [];
     const elements = new Map();
+    const listeners = new Map();
     const storage = new Map([[O.LOCAL_KEY, JSON.stringify(held)], ['gachaRecords', JSON.stringify(initial)]]);
     let cloudData = { records: initial, version: 1 };
     let dialogs = 0;
     let sequence = 0;
     const document = {
+        body: { classList: { toggle() {} } },
         addEventListener(event, listener) { listener(); },
+        createElement: () => ({ style: {}, dataset: {}, children: [], setAttribute() {},
+            appendChild(child) { this.children.push(child); }, classList: { add() {} } }),
+        createDocumentFragment: () => ({ rows: [], appendChild(row) { this.rows.push(row); } }),
         querySelector: () => ({}),
+        querySelectorAll: () => [],
         getElementById(id) {
             if (!elements.has(id)) elements.set(id, {
-                style: {}, options: [], classList: { add() {}, remove() {} },
+                style: {}, options: [], parentElement: {}, value: '', validity: { badInput: false }, focus() {},
+                setAttribute(key, value) { this[key] = value; },
+                removeAttribute(key) { delete this[key]; },
+                querySelector: () => ({}),
+                appendChild(item) { this.options.push(...(item.rows || [item])); },
+                reset() {
+                    for (const field of ['notes', 'pulls', 'date', 'event-end-date']) document.getElementById(field).value = '';
+                },
+                classList: {
+                    add() {}, remove() {},
+                    toggle(key, value) { this[key] = value; },
+                    contains(key) { return !!this[key]; }
+                },
                 closest: () => ({ style: {} }),
-                replaceChildren(...options) { this.value = options[0].value; },
+                replaceChildren(...options) { this.options = options; this.value = options[0]?.value; },
                 addEventListener(event, listener) { this[event] = listener; },
                 showModal() { dialogs++; }
             });
@@ -371,13 +390,15 @@ function pageFixture(initial, held, { file, fixes, signedIn = false } = {}) {
         }
     };
     const context = vm.createContext({
-        document, MSOwned: O, CharacterPools: pools,
+        document, MSOwned: O, CharacterPools: pickerPools ? { ...pools, poolsForEvent: () => pickerPools } : pools,
+        GachaDisplay: display,
         GachaOwnedSync: require('../owned-sync.js'), GachaNotes: require('../notes.js'),
         GachaStorage: require('../storage.js'),
         GachaSync: require('../sync.js'),
         localStorage: {
             getItem: (key) => storage.get(key) ?? null,
             setItem(key, value) {
+                if (failLocal && key === 'gachaRecords') throw new Error('本機已滿');
                 storage.set(key, value);
                 if (key === 'gachaRecords') writes.push(JSON.parse(value));
             },
@@ -385,13 +406,16 @@ function pageFixture(initial, held, { file, fixes, signedIn = false } = {}) {
         },
         doc() { return {}; },
         async runTransaction(_db, work) {
+            if (failCloud) throw new Error('無法同步');
             return work({
                 async get() { return { exists: () => true, data: () => cloudData }; },
                 set(_ref, value) { cloudData = JSON.parse(JSON.stringify(value)); }
             });
         },
         navigator: {}, crypto: { randomUUID: () => 'new' + ++sequence },
-        addEventListener() {}, setTimeout() {}, clearTimeout() {},
+        addEventListener(event, listener) { listeners.set(event, listener); },
+        removeEventListener(event, listener) { if (listeners.get(event) === listener) listeners.delete(event); },
+        setTimeout() {}, clearTimeout() {}, scrollTo() {},
         confirm(message) { prompts.push(message); return true; },
         Option: function (label, value, defaultSelected, selected) { Object.assign(this, { label, value, selected }); },
         FileReader: class {
@@ -413,8 +437,8 @@ function pageFixture(initial, held, { file, fixes, signedIn = false } = {}) {
         records = JSON.parse(window.initial);
         tabState.open();
         characterNameFixes = window.fixes;
+        const renderPage = renderAll;
         renderAll = () => {};
-        resetFormState = () => {};
         updateCloudStatus = () => {};
         if (window.signedIn) {
             currentUser = { uid: '測試' };
@@ -423,9 +447,22 @@ function pageFixture(initial, held, { file, fixes, signedIn = false } = {}) {
         }
         ownedPage.open(currentUser);
         bindDataEvents();
+        bindFormEvents();
+        layoutColumns = () => {};
         window.controls = {
+            hasUnsavedInput,
+            editingId: () => editingRecordId,
+            enableRender() { renderAll = renderPage; },
+            show(account = null, date = 'all', tags = []) {
+                accountFilter.selectedIndex = account === null ? 0 : 1;
+                accountFilter.value = account ?? 'all';
+                dateFilter.value = date;
+                dateFilterDirty = false;
+                document.querySelectorAll = () => tags.map((value) => ({ value }));
+                renderPage();
+            },
             flush: () => ownedPage.refresh(),
-            pending: () => [...ownedPage.pendingIds(records)],
+            pending: () => [...ownedPage.pendingIds(records, '全部帳號')],
             upload: saveToCloud,
             edit(id, name, notes) {
                 const record = records.find((row) => row.id === id);
@@ -444,8 +481,9 @@ function pageFixture(initial, held, { file, fixes, signedIn = false } = {}) {
         };
     `), context);
     return {
-        ...context.controls, writes, prompts, elements, get dialogs() { return dialogs; },
+        ...context.controls, writes, prompts, elements, listeners, get dialogs() { return dialogs; },
         held: () => JSON.parse(storage.get(O.LOCAL_KEY)),
+        setHeld: (data) => storage.set(O.LOCAL_KEY, JSON.stringify(data)),
         cloud: () => cloudData,
         setCloudRecords(list) { cloudData = { records: list, version: cloudData.version + 1 }; },
         setOtherTabRecords(list) { storage.set('gachaRecords', JSON.stringify(list)); },
@@ -461,6 +499,395 @@ function pageFixture(initial, held, { file, fixes, signedIn = false } = {}) {
 const savedRecord = (notes, fields) => ({ ...record(notes, {
     event: '活動', date: '2026-12-07', pulls: 10, ...fields
 }) });
+
+test('未儲存判斷：載入與還原不提醒，清空原值、輸入 0 抽、無效輸入都提醒', () => {
+    const { hasUnsavedInput } = pageFixture([], O.emptyRoster());
+    const baseline = { date: '2026-12-07', endDate: '', account: '主帳', event: '活動', notes: '', tag: 'none', pulls: '' };
+    assert.equal(hasUnsavedInput(baseline, { ...baseline }), false);
+    for (const change of [{ date: '' }, { account: '副帳' }, { event: '新活動' }, { notes: '亞森' },
+        { tag: 'free' }, { pulls: '0' }, { endDate: '2026-12-08' }, { badInput: true }]) {
+        assert.equal(hasUnsavedInput(baseline, { ...baseline, ...change }), true);
+    }
+    assert.equal(hasUnsavedInput({ ...baseline, pulls: '0' }, baseline), true);
+});
+
+test('離開編輯：未修改直接離開，取消或 Esc 保留輸入，放棄才離開', () => {
+    const page = pageFixture([], O.emptyRoster());
+    const toggle = page.elements.get('mode-toggle-btn');
+    const notes = page.elements.get('notes');
+    toggle.click();
+    toggle.click();
+    assert.equal(page.dialogs, 0);
+    assert.equal(toggle['aria-expanded'], 'false');
+    toggle.click();
+    notes.value = '亞森*2';
+    for (const choice of ['cancel', '']) {
+        toggle.click();
+        page.closeDialog(choice, 'discard-dialog');
+        assert.equal(toggle['aria-expanded'], 'true');
+        assert.equal(notes.value, '亞森*2');
+    }
+    toggle.click();
+    page.closeDialog('discard', 'discard-dialog');
+    assert.equal(toggle['aria-expanded'], 'false');
+    assert.equal(notes.value, '');
+    assert.equal(page.writes.length, 0);
+});
+
+test('歷史載入的 0 抽與儲存後保留的帳號都是乾淨狀態，改動內容才攔截離開', async () => {
+    const page = pageFixture([savedRecord('', { pulls: 0 })], O.emptyRoster());
+    await page.flush();
+    const el = (id) => page.elements.get(id);
+    const toggle = () => el('mode-toggle-btn').click();
+    const openRecord = () => el('history-table-body').click({
+        target: { closest: (selector) => selector === '.btn-warning' ? { getAttribute: () => '42' } : null }
+    });
+    toggle();
+    openRecord();
+    toggle();
+    assert.equal(page.dialogs, 0);
+    toggle();
+    openRecord();
+    el('pulls').value = '20';
+    toggle();
+    assert.equal(page.dialogs, 1);
+    page.closeDialog('cancel', 'discard-dialog');
+    el('gacha-form').submit({ preventDefault() {} });
+    assert.equal(page.writes.at(-1)[0].pulls, 20);
+    assert.equal(el('account-select').value, '主帳');
+    toggle();
+    assert.equal(page.dialogs, 1);
+    assert.equal(el('mode-toggle-btn')['aria-expanded'], 'false');
+});
+
+function editingPage(options) {
+    const page = pageFixture([
+        savedRecord('亞森', { pulls: 30 }),
+        savedRecord('三途', { id: 43, account: '副帳', pulls: 80, tag: 'honke', date: '2026-12-08' }),
+        savedRecord('', { id: 44, event: '另一活動' })
+    ], O.emptyRoster(), options);
+    const el = (id) => page.elements.get(id);
+    const row = (id, selector = '.btn-warning') => el('history-table-body').click({
+        target: { closest: (s) => s === selector ? { getAttribute: () => String(id) } : null }
+    });
+    const change = (id, value) => {
+        el(id).value = value;
+        el(id).change();
+        el('gacha-form').change();
+    };
+    el('mode-toggle-btn').click();
+    return { page, el, row, change, close: (value) => page.closeDialog(value, 'discard-dialog') };
+}
+
+test('編輯切帳號取消保留草稿，放棄後載入目標全部欄位與 ID，直接儲存不覆寫', () => {
+    const { page, el, row, change, close } = editingPage();
+    row(42);
+    el('event-input').value = '未存改名';
+    el('pulls').value = '50';
+    change('account-select', '副帳');
+    close('cancel');
+    assert.equal(el('account-select').value, '主帳');
+    assert.equal(page.editingId(), 42);
+    assert.equal(el('pulls').value, '50');
+    change('account-select', '副帳');
+    close('discard');
+    assert.equal(page.editingId(), 43);
+    assert.equal(el('event-input').value, '活動');
+    assert.equal(el('notes').value, '三途');
+    assert.equal(el('tag-select').value, 'honke');
+    assert.equal(el('date').value, '2026-12-08');
+    assert.equal(el('pulls').value, 80);
+    el('gacha-form').submit({ preventDefault() {} });
+    assert.deepEqual(page.writes.at(-1).map((r) => r.pulls), [30, 80, 10]);
+});
+
+test('單筆切全部再切副帳會恢復抽數和角色，無紀錄的帳號不沿用舊值', () => {
+    const { page, el, row, change } = editingPage();
+    row(42);
+    change('account-select', '--batch--');
+    assert.equal(page.editingId(), null);
+    for (const id of ['pulls', 'notes']) assert.equal(el(id).disabled, true);
+    change('account-select', '副帳');
+    for (const id of ['pulls', 'notes']) assert.equal(el(id).disabled, false);
+    assert.equal(el('pulls').value, 80);
+    row(44);
+    change('account-select', '副帳');
+    assert.equal(page.editingId(), null);
+    for (const id of ['pulls', 'notes', 'date']) assert.equal(el(id).value, '');
+    assert.equal(page.dialogs, 0);
+});
+
+test('刪除其他列保留草稿，改列、刪除本列及取消編輯均先確認，未存才攔截關頁', () => {
+    const { page, el, row, close } = editingPage();
+    page.enableRender();
+    page.show();
+    row(42);
+    assert.equal(page.listeners.has('beforeunload'), false);
+    el('notes').value = '草稿';
+    el('gacha-form').input();
+    const event = { preventDefault() { this.prevented = true; } };
+    page.listeners.get('beforeunload')(event);
+    assert.ok(event.prevented);
+    row(44, '.btn-danger');
+    assert.deepEqual(page.writes.at(-1).map((r) => r.id), [42, 43]);
+    assert.equal(page.dialogs, 0);
+    for (const action of [() => row(43), () => row(42, '.btn-danger'),
+        () => el('cancel-edit-btn').click({ preventDefault() {} }), () => el('cancel-new-event').click()]) {
+        const dialogs = page.dialogs;
+        action();
+        assert.equal(page.dialogs, dialogs + 1);
+        close('cancel');
+        assert.equal(el('notes').value, '草稿');
+        assert.equal(page.editingId(), 42);
+    }
+    row(43);
+    close('discard');
+    assert.equal(el('notes').value, '三途');
+    assert.equal(page.listeners.has('beforeunload'), false);
+});
+
+test('刪除活動最後一筆仍保留新增草稿的活動與帳號選項', () => {
+    const { page, el, row, change } = editingPage();
+    page.enableRender();
+    page.show();
+    change('event-select', '另一活動');
+    change('account-select', '副帳');
+    el('notes').value = '草稿';
+    row(44, '.btn-danger');
+    assert.equal(el('event-select').value, '另一活動');
+    assert.equal(el('account-select').value, '副帳');
+    assert.equal(el('notes').value, '草稿');
+    assert.equal(page.dialogs, 0);
+});
+
+test('切活動、進入活動編輯及取消帳號改名均可取消或放棄', () => {
+    const { page, el, change, close } = editingPage();
+    change('event-select', '活動');
+    assert.equal(page.dialogs, 0);
+    el('notes').value = '草稿';
+    change('event-select', '另一活動');
+    close('cancel');
+    assert.equal(el('event-select').value, '活動');
+    change('event-select', '另一活動');
+    close('discard');
+    assert.equal(el('event-select').value, '另一活動');
+    el('edit-event-btn').click();
+    close('cancel');
+    assert.equal(el('notes').value, '草稿');
+    el('edit-event-btn').click();
+    close('discard');
+    assert.equal(el('account-select').value, '--batch--');
+    change('account-select', '主帳');
+    el('edit-account-btn').click();
+    el('account-input').value = '新名';
+    el('cancel-new-account').click();
+    close('cancel');
+    assert.equal(el('account-input').value, '新名');
+    el('cancel-new-account').click();
+    close('discard');
+    assert.equal(el('account-select').value, '主帳');
+    assert.equal(page.editingId(), 44);
+});
+
+test('舊版或缺少 display.js 時逐卡池顯示角色', () => {
+    for (const display of [null, { createNameDisplay: require('../display.js').createNameDisplay }]) {
+        const { row, el } = editingPage({ display, pickerPools: [
+            { pool: '新彈', kind: 'collab', chars: ['甲'] },
+            { pool: '舊彈', kind: 'collab', chars: ['乙'], rerun: true }
+        ] });
+        row(42);
+        const groups = el('char-picker').options;
+        assert.deepEqual(Array.from(groups, (g) => g.children[0].textContent), ['合作：新彈', '合作：舊彈']);
+        assert.deepEqual(Array.from(groups, (g) => g.children[1].children[0].dataset.name), ['甲', '乙']);
+    }
+});
+
+test('歷史操作的無障礙名稱含動作、活動與帳號並跳脫引號', () => {
+    const page = pageFixture([savedRecord('', { event: '活動"甲', account: '<主帳>' })], O.emptyRoster());
+    page.show();
+    const html = page.elements.get('history-table-body').options[0].rows[0].innerHTML;
+    for (const action of ['修改', '刪除']) assert.ok(html.includes('aria-label="' + action + '活動&quot;甲（&lt;主帳&gt;）"'));
+});
+
+test('批次摘要只算尚缺的隻數，套用更名、排除寶珠、非角色與已入垃圾桶的來源', async () => {
+    const f = fixture();
+    await f.sync.apply(f.store, { after: [record('亞森')] });
+    const held = f.store.read();
+    const trashed = O.trashUnit(held, held.accounts[0].id, units(held)[0].id, 20);
+    const list = [
+        record('舊名*2、尼奧'), record('三途*2', { id: 43, account: '副帳' }),
+        record('亞森', { id: 44, account: '副帳' }), record('11顆、無、保底', { id: 45 }),
+        record('亞森*3', { id: 46, tag: 'orb' })
+    ];
+    const rename = (name) => name === '舊名' ? '亞森' : name;
+    const summary = pendingSummary(list, trashed, rename);
+    assert.deepEqual(summary.records, pendingRecords(list, trashed, rename));
+    assert.deepEqual([...summary.accounts], [['主帳', 1], ['副帳', 2]]);
+    assert.equal(summary.total, 5);
+});
+
+test('批次確認與歷史共用帳號、月份和多選標籤，取消不寫入，確認不碰篩選外紀錄', async () => {
+    const list = [
+        savedRecord('三途*2', { account: '帳號A', tag: 'honke' }),
+        savedRecord('亞森', { id: 43, account: '帳號B', tag: 'honke' }),
+        savedRecord('莉莉', { id: 44, account: '帳號A', tag: 'free' }),
+        savedRecord('尼奧', { id: 45, account: '帳號A', tag: 'collab', date: '2026-11-11' }),
+        savedRecord('盧涅桑絲', { id: 46, account: '帳號A', tag: 'collab', date: '2026-12-11' })
+    ];
+    const page = pageFixture(list, O.emptyRoster());
+    await page.flush();
+    const el = (id) => page.elements.get(id);
+    page.show('帳號A', '2026-12', ['honke', 'collab']);
+    const rows = el('history-table-body').options[0].rows;
+    assert.equal(rows.length, 2);
+    assert.match(rows[0].innerHTML, /2026-12-11[\s\S]*帳號A[\s\S]*data-id="46"/);
+    assert.equal(el('total-pulls').textContent, '20');
+    assert.equal(el('total-characters').textContent, '3');
+    assert.equal(el('average-pulls').textContent, '6.7');
+    const cancelled = el('owned-add-pending').click();
+    assert.match(el('owned-batch-scope').textContent, /帳號A.*2026\/12.*本家、合作/);
+    assert.match(el('owned-batch-total').textContent, /2 筆.*3 隻/);
+    assert.match(el('owned-batch-accounts').options[0].textContent, /帳號A.*2 筆/);
+    page.closeDialog('cancel', 'owned-batch-dialog');
+    await cancelled;
+    assert.equal(units(page.held()).length, 0);
+    const confirmed = el('owned-add-pending').click();
+    page.closeDialog('apply', 'owned-batch-dialog');
+    await new Promise(setImmediate);
+    page.closeDialog('apply');
+    await confirmed;
+    assert.deepEqual(units(page.held()).map((unit) => unit.from.rid), ['42', '42', '46']);
+    assert.match(el('toast-message').textContent, /2 筆.*都已加入持有清單/);
+    assert.equal(el('owned-add-pending').hidden, true);
+    assert.deepEqual(Array.from(page.pending()), [43, 44, 45]);
+    assert.equal(page.writes.length, 0);
+});
+
+test('帳號名為 all 時只預覽該帳號，不會擴大到全部帳號', async () => {
+    const page = pageFixture([savedRecord('亞森', { account: 'all' }), savedRecord('三途*2', { id: 43 })], O.emptyRoster());
+    await page.flush();
+    page.show('all');
+    const action = page.elements.get('owned-add-pending').click();
+    assert.match(page.elements.get('owned-batch-total').textContent, /1 筆.*1 隻/);
+    page.closeDialog('cancel', 'owned-batch-dialog');
+    await action;
+});
+
+test('確認後逐帳號選擇，略過的帳號不寫入並回報剩餘隻數', async () => {
+    const page = pageFixture([savedRecord('亞森'), savedRecord('三途*2', { account: '副帳', id: 43 })], O.emptyRoster());
+    await page.flush();
+    page.show();
+    const action = page.elements.get('owned-add-pending').click();
+    page.closeDialog('apply', 'owned-batch-dialog');
+    await new Promise(setImmediate);
+    page.closeDialog('apply');
+    await new Promise(setImmediate);
+    page.closeDialog('cancel');
+    await action;
+    assert.deepEqual(units(page.held()).map((unit) => unit.from.rid), ['42']);
+    assert.match(page.elements.get('toast-message').textContent, /1 筆、2 隻角色待加入/);
+});
+
+test('確認期間持有數量已變，停止批次，不用舊預覽寫入', async () => {
+    const page = pageFixture([savedRecord('亞森*2')], O.emptyRoster());
+    await page.flush();
+    page.show();
+    const action = page.elements.get('owned-add-pending').click();
+    const other = fixture();
+    await other.sync.apply(other.store, { after: [savedRecord('亞森')] });
+    page.setHeld(other.store.read());
+    page.closeDialog('apply', 'owned-batch-dialog');
+    await action;
+    assert.match(page.elements.get('owned-notice').textContent, /重新確認/);
+    assert.equal(units(page.held()).length, 1);
+});
+
+test('選擇持有帳號期間缺額從兩隻變三隻，拒絕寫入並要求重新預覽', async () => {
+    const other = fixture();
+    await other.sync.apply(other.store, { after: [record('亞森', { account: '其他帳號' })] });
+    const page = pageFixture([savedRecord('亞森*3')], other.store.read());
+    await page.flush();
+    page.show();
+    const action = page.elements.get('owned-add-pending').click();
+    assert.match(page.elements.get('owned-batch-total').textContent, /2 隻/);
+    page.closeDialog('apply', 'owned-batch-dialog');
+    await new Promise(setImmediate);
+    page.setHeld(O.emptyRoster());
+    page.closeDialog('apply');
+    await action;
+    assert.match(page.elements.get('owned-notice').textContent, /重新預覽/);
+    assert.deepEqual(page.held(), O.emptyRoster());
+    await new Promise(setImmediate);
+    const preview = page.elements.get('owned-add-pending').click();
+    assert.match(page.elements.get('owned-batch-total').textContent, /3 隻/);
+    page.closeDialog('cancel', 'owned-batch-dialog');
+    await preview;
+});
+
+test('交易重試即使總數相同也核對來源與角色，缺額歸零同樣停止', async () => {
+    const after = [record('亞森、三途'), record('亞森', { id: 43 })];
+    const original = fixture();
+    await original.sync.apply(original.store, { after: [record('亞森')] });
+    const base = original.store.read();
+    const confirmedMissing = pendingSummary(after, base).missing;
+    for (const changed of [[record('三途')], [record('亞森', { id: 43 })], after]) {
+        const other = fixture();
+        await other.sync.apply(other.store, { after: changed });
+        let retried = false;
+        const store = {
+            read: () => base,
+            update(edit) {
+                assert.equal(units(edit(base)).length, 3);
+                retried = true;
+                return edit(other.store.read());
+            }
+        };
+        await assert.rejects(original.sync.apply(store, { after, manual: true, confirmedMissing }), /重新預覽/);
+        assert.ok(retried);
+    }
+});
+
+test('手機活動、帳號明細與歷史表格均解除內層捲動', () => {
+    const css = require('node:fs').readFileSync(require.resolve('../style.css'), 'utf8');
+    const mobile = css.split('@media (max-width: 767.98px) {')[1].split('@media')[0];
+    assert.match(mobile, /#account-stats-content,\s*#event-stats-content,\s*\.history \.table-responsive\s*\{\s*max-height: none;\s*overflow: visible;/);
+    assert.doesNotMatch(mobile, /\.history \.table-responsive\s*\{[^}]*max-height:\s*\d/);
+});
+
+test('篩選按鈕鍵盤焦點使用深淺主題共用的實色外框', () => {
+    const css = require('node:fs').readFileSync(require.resolve('../style.css'), 'utf8');
+    assert.match(css, /#tag-filter-group input:focus-visible \+ label\s*\{[^}]*outline: 2px solid var\(--ms-accent\)/);
+});
+
+test('免費角色與寶珠不列入本家、合作的平均，沒有角色時不顯示平均值', async () => {
+    const page = pageFixture([savedRecord('亞森', { tag: 'free' }),
+        savedRecord('20顆', { tag: 'orb', id: 43 }), savedRecord('', { tag: 'honke', id: 44 })], O.emptyRoster());
+    await page.flush();
+    page.show();
+    assert.equal(page.elements.get('total-pulls').textContent, '30');
+    assert.equal(page.elements.get('total-characters').textContent, '0');
+    assert.equal(page.elements.get('average-pulls').textContent, '—');
+    assert.equal(page.elements.get('average-unit').hidden, true);
+    assert.match(page.elements.get('ratio-range').textContent, /10 抽/);
+});
+
+test('儲存結果分開表示本機、同步中、已同步與失敗，本機失敗時不誤報成功', async () => {
+    for (const options of [{}, { failLocal: true }, { signedIn: true }, { signedIn: true, failCloud: true }]) {
+        const page = pageFixture([savedRecord('')], O.emptyRoster(), options);
+        await page.flush();
+        page.edit(42, '主帳', '');
+        const result = page.elements.get('record-save-result');
+        assert.match(result.textContent, options.failLocal ? /本機未存.*備份/ : /本機已存/);
+        if (options.failLocal) assert.doesNotMatch(page.elements.get('toast-message').textContent, /已存|已更新/);
+        if (options.signedIn) {
+            assert.match(result.textContent, /雲端同步中/);
+            await page.upload();
+            assert.match(result.textContent, options.failCloud ? /本機已存.*雲端同步失敗/ : /雲端已同步/);
+        } else {
+            assert.match(result.textContent, /未登入/);
+        }
+    }
+});
 
 test('送出單筆編輯會開改名對話框，確認後隱藏一次加入按鈕', async () => {
     const f = fixture();

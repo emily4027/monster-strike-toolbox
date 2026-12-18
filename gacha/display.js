@@ -70,7 +70,28 @@
         };
     }
 
-    const api = { createNameDisplay };
+
+    // 角色按鈕分組：同一活動裡標了 rerun 的舊彈卡池，併進同類 (kind) 的第一個主卡池那一組
+    // (新角色在前、舊彈接後、重複的名稱只留一個)；找不到主卡池的舊彈照舊自成一組。只看 rerun 欄位，不看名稱。
+    // pools：poolsForEvent 的結果 [{ pool, kind, chars, rerun }]；回傳 [{ title, kind, chars }]
+    function pickerPoolGroups(pools) {
+        const groups = [];
+        const mainByKind = new Map();
+        (pools || []).forEach((p) => {
+            const chars = Array.isArray(p.chars) ? p.chars.slice() : [];
+            const main = p.rerun ? mainByKind.get(p.kind) : null;
+            if (main) {
+                chars.forEach((c) => { if (!main.chars.includes(c)) main.chars.push(c); });
+                return;
+            }
+            const g = { title: `${p.kind === 'collab' ? '合作' : '限定'}：${p.pool}`, kind: p.kind, chars };
+            groups.push(g);
+            if (!p.rerun && !mainByKind.has(p.kind)) mainByKind.set(p.kind, g);
+        });
+        return groups;
+    }
+
+    const api = { createNameDisplay, pickerPoolGroups };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.GachaDisplay = api;
 })(this);

@@ -11,7 +11,7 @@
 | toolbox 工具箱 | 1.13.0 | 上線 | 無（有事才開） | 工具頁首卡片樣式 .ms-toolhead（[筆記](docs/notes/toolbox/2026-12-16-工具頁首改版.md)）；真手機、真登入、兩分頁競寫未測 | `git revert` 後 push；對照 tag | 2026-12-16 |
 | gacha 抽蛋統計 | 1.19.0 | 上線 | 無（有事才開） | 整頁改版試作＋未存／批次加入防呆（[筆記](docs/notes/gacha/2026-12-18-整頁改版試作.md)）；真登入、Firestore 交易重試、真手機未測 | 程式同上；資料：JSON 備份還原（先問） | 2026-12-18 |
 | fruit-assign 果實分配 | 2.8.0 | 上線 | 無（有事才開） | 卡片頁首、存檔列成第二層；canTrashUnit 未做；真登入後、BANK／暫存箱、真手機未測 | 程式：`git revert`；資料：升級前備份還原（先問） | 2026-12-16 |
-| gacha-data 轉蛋資料庫 | 1.23.0 | 上線 | local_a8b98fd1-3a55-47c4-8cf5-d76fdf820aea（Opus） | 12-19 主對話做三頁整頁改版：精簡頁首、「角色」改名「抽到的角色」、行事曆淡色色條（[筆記](../monster-strike-gacha-data/docs/notes/gacha-data/2026-12-19-三頁整頁改版.md)）；舊彈合成一組按鈕交主對話（gacha 畫面）；真帳號、真手機未測 | 程式：`git revert`；資料：Firestore 還原（先問）；新增的 8 場活動在管理員介面手動刪 | 2026-12-19 |
+| gacha-data 轉蛋資料庫 | 1.23.0 | 上線 | local_a113a4a9-cd9f-442f-b38f-84eb0c670de6（Opus） | 12-19 主對話做三頁整頁改版：精簡頁首、「角色」改名「抽到的角色」、行事曆淡色色條（[筆記](../monster-strike-gacha-data/docs/notes/gacha-data/2026-12-19-三頁整頁改版.md)）；舊彈合成一組按鈕交主對話（gacha 畫面）；真帳號、真手機未測 | 程式：`git revert`；資料：Firestore 還原（先問）；新增的 8 場活動在管理員介面手動刪 | 2026-12-19 |
 | bond 羈絆場次 | 1.4.0 | 上線 | 無（有事才開） | 整頁改版，今天一起打置頂（[筆記](docs/notes/bond/2026-12-18-整頁改版.md)）；真帳號、Firebase、真手機未測 | 程式：`git revert`；資料：JSON 載入還原（先問） | 2026-12-18 |
 
 ## 待決事項

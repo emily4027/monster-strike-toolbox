@@ -34,7 +34,6 @@ const SHOTS = [
     { file: 'help/home-4-theme.webp', url: '', keepChrome: true, setup: `document.querySelector('.ms-footer').style.visibility = 'hidden'; __h.click('.toolbox-main-btn'); await __h.sleep(400);`,
       target: `[__h.$('.toolbox-main-btn'), __h.$('.toolbox-items-list')]` },
     // 抽卡統計
-    { file: 'gacha/help/gacha-1-edit.webp', url: 'gacha/', target: `[__h.$('.record-actions')]` },
     { file: 'gacha/help/gacha-2-form.webp', url: 'gacha/', setup: `
         __h.click('#mode-toggle-btn'); await __h.sleep(500);
         const ev = __h.$('#event-select'); ev.value = ev.options[1].value; ev.dispatchEvent(new Event('change', { bubbles: true }));
@@ -43,11 +42,6 @@ const SHOTS = [
     { file: 'gacha/help/gacha-3-chars.webp', url: 'gacha/', setup: `
         __h.click('#mode-toggle-btn'); await __h.sleep(500); __h.set('#notes', '基度山、三途*2'); await __h.sleep(300);`,
       target: `[__h.$('#notes').closest('[class*=col]'), __h.$('#gacha-form button[type=submit]')]` },
-    { file: 'gacha/help/gacha-4-history.webp', url: 'gacha/', maxH: 330, setup: `
-        __h.click('#mode-toggle-btn'); await __h.sleep(500);
-        const t = __h.$('#history-table').closest('.table-responsive'); t.scrollLeft = t.scrollWidth; await __h.sleep(200);`,
-      target: `[__h.$('#history-table-title').closest('.ms-card, .section-card')]` },
-    { file: 'gacha/help/gacha-5-filter.webp', url: 'gacha/', target: `[__h.$('#total-pulls-title').closest('.stat-card, .ms-card, .section-card')]` },
     // 果實分配
     { file: 'fruit-assign/help/fruit-1-slot.webp', url: 'fruit-assign/', setup: `__h.open('details.slot-menu'); await __h.sleep(300);`,
       target: `[__h.$('#saveSlotSelect'), __h.$('.slot-actions')]` },

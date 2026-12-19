@@ -404,6 +404,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 搬入狀態 (從分配表直接把庫存果實搬給主力角色)
     let currentPull = { charName: '', slotIndex: -1, fruitName: '', sources: [] };
+    // 分配表的狀態篩選 (all / todo / ready / done)：只在這個分頁的記憶體，不進存檔
+    let tableFilter = 'all';
+    let stockSummaryCache = null;   // renderStockSummary 算出的摘要，工作列共用
+    const fruitOverview = window.FruitOverview || null;   // overview.js 沒載入 (舊快取) 時不顯示摘要與進度
 
 
     // =====================================================
@@ -2061,8 +2065,16 @@ document.addEventListener('DOMContentLoaded', () => {
     // 6. Modal (提示 / 確認 / 輸入)
     // =====================================================
     function toggleModal(modal, show) {
-        if (show) modal.classList.add('show');
-        else {
+        if (show) {
+            const opening = !modal.classList.contains('show');
+            modal.classList.add('show');
+            if (opening) {
+                modal.returnFocus = document.activeElement;
+                const box = modal.querySelector('.modal-content');
+                if (box && box.hasAttribute('tabindex')) box.focus({ preventScroll: true });
+            }
+        } else {
+            const wasOpen = modal.classList.contains('show');
             modal.classList.remove('show');
             if (modal.id === 'ownedUpgradeModal') {
                 upgradeRevision++;
@@ -2070,6 +2082,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 for (const link of backup.querySelectorAll('a')) URL.revokeObjectURL(link.href);
                 backup.replaceChildren();
             }
+            const back = modal.returnFocus;
+            modal.returnFocus = null;
+            if (wasOpen && back && back.isConnected && !back.disabled) back.focus({ preventScroll: true });
+            // 原按鈕重畫後已不在（例如從缺額摘要搬入），焦點退回摘要區，不掉到頁首
+            else if (wasOpen && back && !back.isConnected) $('stockSummary')?.focus({ preventScroll: true });
         }
     }
 
@@ -2155,6 +2172,21 @@ document.addEventListener('DOMContentLoaded', () => {
             inputField.onkeydown = (e) => { if (isEnterKey(e)) okBtn.click(); };
         });
     }
+
+    // MODAL_DISMISS_BEGIN
+    // 按 Esc 或點視窗外面時怎麼結束：確認／輸入視窗等於按「取消」，提示視窗等於按「確認」，其餘等於按「×」
+    function dismissSelector(id) {
+        return { confirmModal: '#confirmCancelBtn', inputModal: '#inputCancelBtn', alertModal: '#alertOkBtn' }[id] || '.close-modal';
+    }
+    function topModal() {
+        const open = document.querySelectorAll('.modal.show');
+        return open.length ? open[open.length - 1] : null;
+    }
+    function dismissModal(modal) {
+        const control = modal && modal.querySelector(dismissSelector(modal.id));
+        if (control) control.click();
+    }
+    // MODAL_DISMISS_END
 
 
     // =====================================================
@@ -3543,15 +3575,18 @@ document.addEventListener('DOMContentLoaded', () => {
         updateTitle();
         renderCharacters();
         renderOverviewCards();
+        renderStockSummary();
         renderBankSelectors();
         renderStorageTable();
         renderTable();
+        renderFilterChips();
         updatePresetCharacterSelect();
         updateFourthCounts();
 
         if (DOM.storageCharCount) DOM.storageCharCount.textContent = state.storageCharacters.length;
         if (DOM.uncompletedCharCount) DOM.uncompletedCharCount.textContent = getUncompletedCharacterCount();
         if (DOM.mobileAssignCount) DOM.mobileAssignCount.textContent = getUncompletedCharacterCount();
+        renderWorkbar();
         settleHistoryBase();
         renderOwnedControls();
     }
@@ -3565,31 +3600,21 @@ document.addEventListener('DOMContentLoaded', () => {
         const needed = totalAssigned - obtainedCount;
         const diff = totalStock - needed;
 
-        let diffText = '';
-        let diffClass = '';
-
-        if (diff === 0) {
-            diffText = '剛好';
-            diffClass = 'diff-ok';
-        } else if (diff > 0) {
-            diffText = `多 ${diff}`;
-            diffClass = 'diff-more';
-        } else {
-            diffText = `缺 ${Math.abs(diff)}`;
-            diffClass = 'diff-less';
-        }
-
+        const tone = diff === 0 ? 'ok' : diff > 0 ? 'more' : 'less';
+        const diffText = diff === 0 ? '剛好' : diff > 0 ? `多 ${diff}` : `缺 ${Math.abs(diff)}`;
+        const ready = Math.min(needed, totalStock);
+        item.dataset.tone = tone;
         item.innerHTML = `
-            <strong style="margin-bottom: 5px; text-align: center;">${escapeHtml(fruitName)}</strong>
-            <div class="status-indicator ${diffClass}">
-                ${diffClass === 'diff-less' ? '<i class="bi bi-exclamation-triangle" aria-hidden="true"></i>' : diffClass === 'diff-more' ? '<i class="bi bi-box-seam" aria-hidden="true"></i>' : '<i class="bi bi-check-lg" aria-hidden="true"></i>'} ${diffText}
+            <div class="overview-head">
+                <strong>${escapeHtml(fruitName)}</strong>
+                <span class="status-indicator diff-${tone}">${diffText}</span>
             </div>
             <div class="overview-footer">
-                <span style="font-weight: 500;">分配: ${totalAssigned}</span>
-                <span>已獲得: ${obtainedCount}</span>
-                <span style="font-weight: 500;">庫存: ${totalStock}</span>
-            </div>
-        `;
+                <span>分配 ${totalAssigned}</span>
+                <span>已獲得 ${obtainedCount}</span>
+                <span>庫存 ${totalStock}</span>
+                ${ready > 0 ? `<span class="overview-ready">可搬入 ${ready}</span>` : ''}
+            </div>`;
         return item;
     }
 
@@ -3614,6 +3639,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         appendFruits(ATTACK_CATEGORIES, DOM.attackFruitsOverview);
         appendFruits([OTHER_CATEGORY], DOM.otherFruitsOverview);
+        const empty = $('overviewEmpty');
+        if (empty) empty.hidden = DOM.attackFruitsOverview.children.length + DOM.otherFruitsOverview.children.length > 0;
     }
 
     // 果實 4 平常收起來：勾選後兩張表一起顯示 (設定記在這台裝置)
@@ -3633,6 +3660,145 @@ document.addEventListener('DOMContentLoaded', () => {
         DOM.fourthCountStorage.textContent = label(state.storageCharacters, state.storageAssignments);
     }
 
+    // 這隻角色有沒有「已分配、未獲得、庫存有」的格子
+    function hasReadySlot(name, stock) {
+        const assigned = state.fruitAssignments[name] || [];
+        const obtained = state.fruitObtained[name] || [];
+        return assigned.some((fruit, i) => fruit && !obtained[i] && stock[fruit] > 0);
+    }
+
+    // 庫存最上面的缺額摘要：數字全部來自既有的計算函式
+    function renderStockSummary() {
+        const box = $('stockSummary');
+        stockSummaryCache = null;
+        if (!box || !fruitOverview) return;
+        const required = ['summaryEmpty', 'summaryLack', 'summaryLackKinds', 'summaryReady',
+            'shortList', 'shortMore', 'shortMoreList', 'shortMoreCount',
+            'readyList', 'readyMore', 'readyMoreList', 'readyMoreCount'];
+        if (!required.every((id) => $(id))) return;
+        const usage = getFruitUsageData();
+        const neededSlots = {};
+        Object.keys(usage).forEach((fruit) => { neededSlots[fruit] = getNeededCharacterSlots(fruit); });
+        const summary = fruitOverview.summarize({ usage, stock: getTotalStockCounts(), neededSlots, order: getAllFruits() });
+        stockSummaryCache = summary;
+
+        const tag = $('stockTag');
+        if (tag) {
+            const info = fruitOverview.stockTag(summary);
+            tag.textContent = info.text;
+            tag.dataset.tone = info.tone;
+            tag.hidden = false;
+        }
+        const emptyMessage = fruitOverview.emptyText(summary, state.characters.length);
+        $('summaryEmpty').textContent = emptyMessage;
+        $('summaryEmpty').hidden = !emptyMessage;
+        box.querySelectorAll('.summary-col').forEach((col) => { col.hidden = !!emptyMessage; });
+        box.hidden = false;
+        if (emptyMessage) return;
+
+        const who = (slot) => {
+            const span = document.createElement('span');
+            span.className = 'sum-who';
+            setNameMessage(span, () => `${characterText(slot.char)}・果實 ${slot.slot}`);
+            return span;
+        };
+        const head = (li, fruit, badge, tone) => {
+            const name = document.createElement('span');
+            name.className = 'sum-fruit';
+            name.textContent = fruit;
+            const mark = document.createElement('span');
+            mark.className = 'sum-badge';
+            mark.dataset.tone = tone;
+            mark.textContent = badge;
+            li.append(name, mark);
+        };
+        const shortRow = (row) => {
+            const li = document.createElement('li');
+            head(li, row.fruit, `缺 ${row.lack}`, 'danger');
+            const detail = document.createElement('span');
+            detail.className = 'sum-detail';
+            detail.append(row.have > 0 ? `需要 ${row.need}、庫存 ${row.have}　要給：` : '要給：');
+            row.targets.slice(0, 3).forEach((slot, i) => { if (i) detail.append('、'); detail.append(who(slot)); });
+            if (row.targets.length > 3) detail.append(` 等 ${row.targets.length} 格`);
+            li.append(detail);
+            return li;
+        };
+        const readyRow = (row) => {
+            const li = document.createElement('li');
+            head(li, row.fruit, `庫存 ${row.have}`, 'info');
+            const pulls = document.createElement('span');
+            pulls.className = 'sum-pulls';
+            pulls.append(row.need > row.have ? `${row.need} 格在等，先搬給：` : '搬給：');
+            row.targets.slice(0, 6).forEach((slot) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'btn btn-pull sum-pull';
+                button.title = `從鳥籠 / 倉庫搬入「${row.fruit}」`;
+                const lead = document.createElement('span');
+                lead.className = 'visually-hidden';
+                lead.textContent = `把${row.fruit}從庫存搬給`;
+                button.append(lead, who(slot));
+                button.onclick = () => initPullModal(slot.char, slot.slot - 1);
+                pulls.append(button);
+            });
+            if (row.targets.length > 6) pulls.append(`…還有 ${row.targets.length - 6} 格`);
+            li.append(pulls);
+            return li;
+        };
+        const none = (text) => {
+            const li = document.createElement('li');
+            li.className = 'summary-none';
+            li.textContent = text;
+            return li;
+        };
+        const fill = (rows, build, emptyLine, listId, moreId) => {
+            $(listId).replaceChildren(...(rows.length ? rows.slice(0, 5).map(build) : [none(emptyLine)]));
+            $(moreId + 'List').replaceChildren(...rows.slice(5).map(build));
+            $(moreId + 'Count').textContent = Math.max(0, rows.length - 5);
+            $(moreId).hidden = rows.length <= 5;
+        };
+        $('summaryLack').textContent = summary.lackTotal;
+        $('summaryLack').toggleAttribute('data-on', summary.lackTotal > 0);
+        $('summaryLackKinds').textContent = summary.lackTotal > 0 ? `・${summary.lackKinds} 種` : '';
+        $('summaryReady').textContent = summary.readyTotal;
+        $('summaryReady').toggleAttribute('data-on', summary.readyTotal > 0);
+        fill(summary.short, shortRow, '不缺：庫存補得完所有空格。', 'shortList', 'shortMore');
+        fill(summary.ready, readyRow, '庫存裡沒有可以直接搬入的果實。', 'readyList', 'readyMore');
+    }
+
+    function renderFilterChips() {
+        const box = $('filterChips');
+        if (!box) return;
+        const stock = getTotalStockCounts();
+        const all = state.characters.length;
+        const todo = getUncompletedCharacterCount();
+        const counts = { all, todo, ready: state.characters.filter((name) => hasReadySlot(name, stock)).length, done: all - todo };
+        box.hidden = false;
+        box.querySelectorAll('.chip').forEach((chip) => {
+            const key = chip.dataset.filter;
+            chip.setAttribute('aria-pressed', String(key === tableFilter));
+            const count = chip.querySelector('[data-count]');
+            if (count) count.textContent = counts[key];
+        });
+    }
+
+    function renderWorkbar() {
+        const set = (id, text, tone) => {
+            const el = $(id);
+            if (!el) return;
+            if (text !== null) el.textContent = text;
+            el.dataset.tone = tone;
+        };
+        set('wbCharSub', `${state.characters.length} 隻`, 'muted');
+        if (fruitOverview && stockSummaryCache) {
+            const sub = fruitOverview.stockSub(stockSummaryCache);
+            set('wbStockSub', sub.text, sub.tone);
+        }
+        set('wbAssignSub', null, getUncompletedCharacterCount() > 0 ? 'accent' : 'muted');
+        const card = $('panelCharacter');
+        if (card) card.classList.toggle('is-empty', state.characters.length === 0);
+    }
+
     function renderBankSelectors() {
         DOM.bankFruitSelectors.innerHTML = '';
         const optionsHtml = '<option value="">(空)</option>' + getFruitOptionsHtml();
@@ -3640,33 +3806,42 @@ document.addEventListener('DOMContentLoaded', () => {
 
         for (let i = 0; i < BANK_SLOTS; i++) {
             const container = document.createElement('div');
-            container.className = 'inventory-item bank-slot';
-            const select = document.createElement('select');
-            select.innerHTML = optionsHtml;
-            select.value = state.bankAssignments[i] || '';
+            container.className = 'bank-slot';
             const fruitName = state.bankAssignments[i];
+            const label = document.createElement('label');
+            label.htmlFor = `bank-slot-${i + 1}`;
+            label.textContent = `鳥籠 ${i + 1}`;
+            const select = document.createElement('select');
+            select.id = `bank-slot-${i + 1}`;
+            select.innerHTML = optionsHtml;
+            select.value = fruitName || '';
+            select.classList.toggle('is-empty', !fruitName);
             select.onchange = () => {
                 state.bankAssignments[i] = select.value;
                 commit();
             };
-            container.innerHTML = `<strong>鳥籠 ${i + 1}</strong>`;
-            container.appendChild(select);
+            container.append(label, select);
 
             if (fruitName) {
                 const neededSlots = getNeededCharacterSlots(fruitName);
                 const hasDestination = getAvailableDestinationSlots(fruitName);
+                if (neededSlots.length > 0) {
+                    const hint = document.createElement('div');
+                    hint.className = 'bank-hint';
+                    hint.textContent = `有 ${neededSlots.length} 格在等這顆`;
+                    container.appendChild(hint);
+                }
                 if (neededSlots.length > 0 || hasDestination.bank.length > 0 || hasDestination.storage.length > 0) {
                     const transferBtn = document.createElement('button');
+                    transferBtn.type = 'button';
                     transferBtn.className = 'btn btn-transfer';
-                    transferBtn.style.cssText = 'font-size: 12px; padding: 4px 8px; margin-top: 5px; width: 100%;';
                     transferBtn.innerHTML = '<i class="bi bi-arrow-left-right" aria-hidden="true"></i> 轉移果實';
                     transferBtn.onclick = () => initTransferModal(fruitName, 'bank', i);
                     container.appendChild(transferBtn);
                 } else {
                     const placeholder = document.createElement('div');
                     placeholder.className = 'bank-note';
-                    placeholder.textContent = '✓ 無需轉移或無空位';
-                    placeholder.style.cssText = 'font-size: 12px; color: var(--ms-success); margin-top: 5px;';
+                    placeholder.textContent = '沒有可轉移的位置';
                     container.appendChild(placeholder);
                 }
             }
@@ -3683,7 +3858,7 @@ document.addEventListener('DOMContentLoaded', () => {
             : state.characters;
 
         if (filtered.length === 0) {
-            DOM.characterListUl.innerHTML = '<li style="text-align:center; color:var(--ms-text-faint); padding:10px;">無符合角色</li>';
+            DOM.characterListUl.innerHTML = '<li class="list-empty">沒有符合的角色。</li>';
             return;
         }
 
@@ -3698,26 +3873,22 @@ document.addEventListener('DOMContentLoaded', () => {
             actionDiv.className = 'character-actions';
 
             const renameBtn = document.createElement('button');
-            renameBtn.className = 'btn btn-edit';
-            renameBtn.style.cssText = 'padding: 2px 8px; font-size: 12px;';
+            renameBtn.type = 'button';
+            renameBtn.className = 'btn btn-icon-only';
             renameBtn.innerHTML = '<i class="bi bi-pencil" aria-hidden="true"></i>';
             renameBtn.title = '重新命名';
+            renameBtn.setAttribute('aria-label', renameBtn.title);
             renameBtn.disabled = editDisabled();
             renameBtn.onclick = () => renameCharacter(name, 'main');
 
             const delBtn = document.createElement('button');
-            delBtn.className = 'btn btn-red';
-            delBtn.style.cssText = 'padding: 2px 8px; font-size: 12px;';
+            delBtn.type = 'button';
+            delBtn.className = 'btn btn-red btn-icon-only';
             delBtn.innerHTML = '<i class="bi bi-trash" aria-hidden="true"></i>';
-            delBtn.title = '刪除角色';
+            delBtn.title = ownedSlot.isOwned(state) ? '移出主力' : '刪除角色';
+            delBtn.setAttribute('aria-label', delBtn.title);
             delBtn.disabled = editDisabled();
-            delBtn.onclick = async () => {
-                if (await confirmEdit(`確定刪除「${characterLabel(name)}」？`)) {
-                    removeCharacter(name, 'main');
-                    commit();
-                    renderCharacters(DOM.modalCharacterSearch.value);
-                }
-            };
+            delBtn.onclick = () => removeMainCharacter(name);
 
             actionDiv.appendChild(renameBtn);
             actionDiv.appendChild(delBtn);
@@ -3740,14 +3911,17 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
         if (targets.length === 0) {
-            DOM.storageTableBody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 15px;">無符合倉庫資料</td></tr>';
+            const emptyText = state.storageCharacters.length === 0
+                ? '還沒有倉庫角色。把只用來放果實的角色加進來，身上的果實會算進庫存。'
+                : '沒有符合的倉庫角色。';
+            DOM.storageTableBody.innerHTML = `<tr class="table-empty"><td colspan="6">${emptyText}</td></tr>`;
             return;
         }
 
         const optionsHtml = '<option value="">(空)</option>' + getFruitOptionsHtml();
         const fragment = document.createDocumentFragment();
 
-        targets.forEach((name) => {
+        targets.forEach((name, rowIndex) => {
             if (!ownedSlot.isOwned(state) && (!state.storageAssignments[name] || state.storageAssignments[name].length !== FRUITS_PER_CHAR)) {
                 state.storageAssignments[name] = (state.storageAssignments[name] || [])
                     .concat(Array(FRUITS_PER_CHAR).fill('')).slice(0, FRUITS_PER_CHAR);
@@ -3756,6 +3930,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const row = document.createElement('tr');
             const nameCell = document.createElement('td');
             setNameCell(nameCell, name);
+            nameCell.id = 'store-name-' + rowIndex;
             row.appendChild(nameCell);
 
             let hasAnyFruit = false;
@@ -3763,13 +3938,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 const cell = document.createElement('td');
                 cell.setAttribute('data-label', `果實 ${i + 1}`);
                 const wrapper = document.createElement('div');
-                wrapper.style.display = 'flex';
-                wrapper.style.alignItems = 'center';
-                wrapper.style.gap = '5px';
+                wrapper.className = 'select-wrapper';
                 const select = document.createElement('select');
                 select.innerHTML = optionsHtml;
                 select.value = assigned[i] || '';
-                select.style.width = '100%';
+                select.classList.toggle('is-empty', !assigned[i]);
+                select.setAttribute('aria-labelledby', `store-name-${rowIndex} store-col-${i + 1}`);
                 select.disabled = editDisabled();
                 select.onchange = () => {
                     if (editDisabled()) return;
@@ -3784,28 +3958,23 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             const actionCell = document.createElement('td');
-            actionCell.style.display = 'flex';
-            actionCell.style.gap = '5px';
-            actionCell.style.alignItems = 'center';
-            actionCell.style.justifyContent = 'space-between';
-
-            const btnGroup = document.createElement('div');
-            btnGroup.style.display = 'flex';
-            btnGroup.style.gap = '5px';
+            actionCell.className = 'row-actions';
 
             const renameBtn = document.createElement('button');
-            renameBtn.className = 'btn btn-edit';
+            renameBtn.type = 'button';
+            renameBtn.className = 'btn btn-icon-only';
             renameBtn.innerHTML = '<i class="bi bi-pencil" aria-hidden="true"></i>';
-            renameBtn.style.padding = '8px 10px';
             renameBtn.title = '重新命名';
+            renameBtn.setAttribute('aria-label', renameBtn.title);
             renameBtn.disabled = editDisabled();
             renameBtn.onclick = () => renameCharacter(name, 'storage');
 
             const delBtn = document.createElement('button');
-            delBtn.className = 'btn btn-red';
+            delBtn.type = 'button';
+            delBtn.className = 'btn btn-red btn-icon-only';
             delBtn.innerHTML = '<i class="bi bi-trash" aria-hidden="true"></i>';
-            delBtn.style.padding = '8px 10px';
-            delBtn.title = '刪除角色';
+            delBtn.title = '刪除倉庫角色';
+            delBtn.setAttribute('aria-label', delBtn.title);
             delBtn.disabled = editDisabled();
             delBtn.onclick = async () => {
                 if (await confirmEdit(`確定刪除倉庫角色「${characterLabel(name)}」？`)) {
@@ -3814,20 +3983,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             };
 
-            btnGroup.appendChild(renameBtn);
-            btnGroup.appendChild(delBtn);
-            actionCell.appendChild(btnGroup);
-
             if (hasAnyFruit) {
                 const transferBtn = document.createElement('button');
-                transferBtn.className = 'btn btn-blue';
-                transferBtn.innerHTML = '<i class="bi bi-arrow-left-right" aria-hidden="true"></i>';
-                transferBtn.title = '移出果實';
+                transferBtn.type = 'button';
+                transferBtn.className = 'btn btn-transfer';
+                transferBtn.innerHTML = '<i class="bi bi-arrow-left-right" aria-hidden="true"></i> 轉移';
+                transferBtn.title = '轉移果實';
+                transferBtn.setAttribute('aria-label', transferBtn.title);
                 transferBtn.disabled = editDisabled();
-                transferBtn.style.padding = '8px 10px';
                 transferBtn.onclick = () => initTransferModal(null, 'storage', name);
                 actionCell.appendChild(transferBtn);
             }
+            actionCell.append(renameBtn, delBtn);
             row.appendChild(actionCell);
             fragment.appendChild(row);
         });
@@ -3844,6 +4011,9 @@ document.addEventListener('DOMContentLoaded', () => {
         // 複製一份再處理，避免排序時改動到 state.characters 的原始順序
         let targetChars = [...state.characters];
         if (shouldHideCompleted) targetChars = targetChars.filter((charName) => !isCharacterCompleted(charName));
+        const stockCounts = getTotalStockCounts();
+        if (tableFilter === 'done') targetChars = targetChars.filter((charName) => isCharacterCompleted(charName));
+        else if (tableFilter === 'ready') targetChars = targetChars.filter((charName) => hasReadySlot(charName, stockCounts));
         if (shouldFilter && searchTerm) {
             targetChars = targetChars.filter((name) => {
                 if (matchesCharacter(name, searchTerm)) return true;
@@ -3872,25 +4042,58 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
 
+        const noChars = state.characters.length === 0;
+        const panel = $('panelAssign');
+        const guide = $('startGuide');
+        const noMatch = $('noMatch');
+        const wrap = $('assignTableWrap');
+        const hasEmptyUi = !!(guide && noMatch && wrap);
+        if (panel) panel.classList.toggle('is-empty', noChars);
+        if (hasEmptyUi) {
+            guide.hidden = !noChars;
+            noMatch.hidden = noChars || targetChars.length > 0;
+            wrap.hidden = targetChars.length === 0;
+        }
         if (targetChars.length === 0) {
-            DOM.fruitTableBody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 15px;">無符合資料</td></tr>';
+            // 舊版 index.html (快取) 沒有新的空狀態元素時，照舊顯示一列文字
+            if (!hasEmptyUi) DOM.fruitTableBody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 15px;">無符合資料</td></tr>';
             return;
         }
 
         const fragment = document.createDocumentFragment();
         const optionsHtml = '<option value="">未選擇</option>' + getFruitOptionsHtml();
-        const stockCounts = getTotalStockCounts();
+        const rowMenuHtml = buildRowMenuHtml();
         const usageData = getFruitUsageData();
 
-        targetChars.forEach((name) => {
+        targetChars.forEach((name, rowIndex) => {
             const assigned = state.fruitAssignments[name] || [];
             if (!ownedSlot.isOwned(state) && !state.fruitObtained[name]) state.fruitObtained[name] = [];
+            const obtained = state.fruitObtained[name] || [];
             const row = document.createElement('tr');
-            if (isCharacterCompleted(name)) row.classList.add('row-completed');
+            const completed = isCharacterCompleted(name);
+            if (completed) row.classList.add('row-completed');
 
+            const nameId = `char-name-${rowIndex}`;
             const nameCell = document.createElement('td');
-            setNameCell(nameCell, name);
+            nameCell.className = 'char-cell';
             nameCell.setAttribute('data-label', '角色');
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'char-name';
+            nameSpan.id = nameId;
+            setNameCell(nameSpan, name);
+            const meta = document.createElement('div');
+            meta.className = 'char-meta';
+            const counts = fruitOverview ? fruitOverview.slotCounts(assigned, obtained, stockCounts, FRUITS_PER_CHAR) : null;
+            if (counts) {
+                const progress = document.createElement('span');
+                progress.className = 'char-progress';
+                progress.dataset.state = completed ? 'done' : counts.state;
+                if (completed) progress.innerHTML = '<i class="bi bi-check-lg" aria-hidden="true"></i> 完成';
+                else progress.textContent = fruitOverview.progressText(counts);
+                meta.appendChild(progress);
+            }
+            meta.appendChild(createRowMenu(name, nameId, assigned.some(Boolean), rowMenuHtml));
+            nameCell.append(nameSpan, meta);
             row.appendChild(nameCell);
 
             for (let i = 0; i < FRUITS_PER_CHAR; i++) {
@@ -3898,16 +4101,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 cell.setAttribute('data-label', `果實 ${i + 1}`);
                 const wrapper = document.createElement('div');
                 wrapper.className = 'select-wrapper';
+                const labelIds = `${nameId} fruit-col-${i + 1}`;
 
                 const select = document.createElement('select');
                 select.innerHTML = optionsHtml;
                 if (assigned[i]) select.value = assigned[i];
+                select.classList.toggle('is-empty', !assigned[i]);
+                select.setAttribute('aria-labelledby', labelIds);
 
                 const checkbox = document.createElement('input');
                 checkbox.type = 'checkbox';
                 select.disabled = checkbox.disabled = editDisabled();
                 checkbox.checked = !!(state.fruitObtained[name] && state.fruitObtained[name][i]);
-                checkbox.style.display = assigned[i] ? 'inline-block' : 'none';
+                checkbox.setAttribute('aria-labelledby', `${labelIds} got-label`);
 
                 select.onchange = () => {
                     if (editDisabled()) return;
@@ -3933,29 +4139,88 @@ document.addEventListener('DOMContentLoaded', () => {
                 };
 
                 wrapper.appendChild(select);
+                const stateBox = document.createElement('div');
+                stateBox.className = 'slot-state';
 
-                // 已分配、未獲得，且庫存有這顆果實：可直接從鳥籠 / 倉庫搬入
-                if (assigned[i] && !checkbox.checked && stockCounts[assigned[i]] > 0) {
+                // 已分配、未獲得，且庫存有這顆果實：可直接從鳥籠 / 倉庫搬入（條件原樣）
+                const canPull = !!(assigned[i] && !checkbox.checked && stockCounts[assigned[i]] > 0);
+                if (canPull) {
                     const pullBtn = document.createElement('button');
                     pullBtn.type = 'button';
-                    pullBtn.className = 'btn btn-blue btn-pull';
-                    pullBtn.innerHTML = '<i class="bi bi-box-arrow-in-down" aria-hidden="true"></i>';
+                    pullBtn.className = 'btn btn-pull';
+                    pullBtn.innerHTML = '<i class="bi bi-box-arrow-in-down" aria-hidden="true"></i><span class="pull-text">從庫存搬入</span>';
                     pullBtn.disabled = editDisabled();
-                    // 尚需 = 所有主力角色分配到此果實但未獲得的數量，讓使用者知道庫存夠不夠分
                     const usage = usageData[assigned[i]];
                     const stillNeeded = usage ? usage.total - usage.obtained : 0;
                     pullBtn.title = `從鳥籠 / 倉庫搬入「${assigned[i]}」(庫存 ${stockCounts[assigned[i]]} / 尚需 ${stillNeeded})`;
+                    pullBtn.setAttribute('aria-describedby', labelIds);
                     pullBtn.onclick = () => initPullModal(name, i);
-                    wrapper.appendChild(pullBtn);
+                    stateBox.appendChild(pullBtn);
                 }
 
-                wrapper.appendChild(checkbox);
+                const got = document.createElement('label');
+                got.className = 'got-check';
+                got.title = '標記這一格已經吃到（不動庫存）';
+                got.hidden = !assigned[i];
+                const gotText = document.createElement('span');
+                gotText.textContent = '已獲得';
+                got.append(checkbox, gotText);
+                stateBox.appendChild(got);
+
+                wrapper.appendChild(stateBox);
+                wrapper.dataset.state = !assigned[i] ? 'empty' : checkbox.checked ? 'done' : canPull ? 'ready' : 'wait';
                 cell.appendChild(wrapper);
                 row.appendChild(cell);
             }
             fragment.appendChild(row);
         });
         DOM.fruitTableBody.appendChild(fragment);
+    }
+
+    function buildRowMenuHtml() {
+        const presets = PRESETS.map(({ btnId }, index) => {
+            const button = $(btnId);
+            return `<option value="preset:${index}">${escapeHtml(button ? button.textContent.trim() : `組合 ${index + 1}`)}</option>`;
+        }).join('');
+        return '<option value="" selected disabled hidden>操作</option>'
+            + `<optgroup label="套用組合">${presets}</optgroup>`
+            + '<optgroup label="這隻角色"><option value="clear">清除分配</option><option value="rename">重新命名</option>'
+            + `<option value="remove">${ownedSlot.isOwned(state) ? '移出主力' : '刪除角色'}</option></optgroup>`;
+    }
+
+    function createRowMenu(name, nameId, hasAssignment, html) {
+        const menu = document.createElement('select');
+        menu.className = 'row-menu';
+        menu.setAttribute('aria-labelledby', `${nameId} row-menu-label`);
+        menu.innerHTML = html;
+        menu.disabled = editDisabled();
+        menu.onchange = () => {
+            const action = menu.value;
+            menu.value = '';   // 立刻跳回「操作」
+            runRowAction(name, action, hasAssignment);
+        };
+        return menu;
+    }
+
+    async function runRowAction(name, action, hasAssignment) {
+        if (editDisabled()) return;
+        if (action.startsWith('preset:')) {
+            const preset = PRESETS[Number(action.slice(7))];
+            if (!preset) return;
+            const button = $(preset.btnId);
+            const label = button ? button.textContent.trim() : '組合';
+            if (hasAssignment && !(await confirmEdit(
+                `「${characterLabel(name)}」已經有分配。\n套用「${label}」會覆蓋原本的果實，並取消已獲得標記。`, '套用組合'))) return;
+            applyPreset(name, preset);
+        } else if (action === 'clear') {
+            await clearAssignment(name);
+        } else if (action === 'rename') {
+            return renameCharacter(name, 'main');
+        } else if (action === 'remove') {
+            return removeMainCharacter(name);
+        }
+        // 這隻角色不在「快速分配組合」的選單裡時 (被搜尋濾掉)，不要讓那個選單停在空白
+        if (DOM.presetCharacterSelect.selectedIndex < 0) DOM.presetCharacterSelect.value = '';
     }
 
     function updatePresetCharacterSelect() {
@@ -4184,7 +4449,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         window.onclick = (e) => {
-            if (e.target.classList.contains('modal')) close(e.target);
+            if (e.target.classList.contains('modal') && e.target.id !== 'choiceModal') dismissModal(e.target);
         };
 
         DOM.confirmTransferBtn.onclick = performTransfer;
@@ -4195,15 +4460,42 @@ document.addEventListener('DOMContentLoaded', () => {
             renderCharacters();
             toggleModal(DOM.characterModal, true);
         };
+
+        document.addEventListener('keydown', (e) => {
+            const modal = topModal();
+            if (!modal) return;
+            if (e.key === 'Escape' && !e.isComposing) {
+                if (e.target.tagName === 'SELECT') return; // 先讓下拉選單自己收起，不連帶關掉視窗
+                e.preventDefault();
+                dismissModal(modal);
+                return;
+            }
+            if (e.key !== 'Tab') return;
+            // Tab 只在最上層視窗裡循環
+            const box = modal.querySelector('.modal-content');
+            const items = [...modal.querySelectorAll('button, [href], input, select, textarea')]
+                .filter((el) => !el.disabled && el.offsetParent !== null);
+            if (!items.length) { e.preventDefault(); return; }
+            const first = items[0];
+            const last = items[items.length - 1];
+            const active = document.activeElement;
+            if (!modal.contains(active) || active === box) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+            else if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
+            else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+        });
     }
 
     function bindTabEvents() {
         DOM.tabBtns.forEach((btn) => {
             btn.onclick = () => {
-                DOM.tabBtns.forEach((b) => b.classList.remove('active'));
+                DOM.tabBtns.forEach((b) => {
+                    b.classList.remove('active');
+                    b.setAttribute('aria-pressed', 'false');
+                });
                 DOM.tabContents.forEach((c) => c.classList.remove('active'));
 
                 btn.classList.add('active');
+                btn.setAttribute('aria-pressed', 'true');
                 $(btn.dataset.tab).classList.add('active');
                 if (btn.dataset.tab === 'tab-overview') renderOverviewCards();
             };
@@ -4400,14 +4692,52 @@ document.addEventListener('DOMContentLoaded', () => {
             .map((id) => ownedUnits.get(id)).filter(Boolean));
     }
 
+    // 存檔列的「綁定帳號」：只顯示，不改資料
+    function renderSlotBinding() {
+        const box = $('slotBinding');
+        const label = $('slotBindingName');
+        if (!box || !label) return;
+        let mode = 'none';
+        let text = '未綁定';
+        let tip = '這個存檔還沒綁定持有清單的帳號';
+        if (ownedSlot.isOwned(state)) {
+            const account = ownedAccount();
+            tip = '';
+            if (ownedStorageError || ownedContext?.error) { mode = 'error'; text = '無法確認'; }
+            else if (!ownedContext?.roster || isCloudLoading) { mode = 'pending'; text = '確認中…'; }
+            else if ((ownedContext.uid && slotSource !== 'cloud') || !account) { mode = 'missing'; text = '找不到帳號'; }
+            else { mode = 'bound'; text = account.name; tip = `這個存檔的角色來自持有清單的帳號「${account.name}」`; }
+        }
+        box.dataset.state = mode;
+        box.title = tip;
+        label.textContent = text;
+        box.hidden = false;
+    }
+
     function renderOwnedControls() {
         const notice = $('ownedSlotNotice');
         notice.textContent = editNotice() || ownedContext?.warning || '';
         notice.hidden = !notice.textContent;
-        DOM.gachaImportBtn.innerHTML = ownedSlot.isOwned(state)
-            ? '<i class="bi bi-plus-lg" aria-hidden="true"></i> 加入角色'
+        const owned = ownedSlot.isOwned(state);
+        DOM.gachaImportBtn.innerHTML = owned
+            ? '<i class="bi bi-person-check" aria-hidden="true"></i> 從持有清單選擇'
             : '<i class="bi bi-bar-chart-line" aria-hidden="true"></i> 從抽卡統計匯入';
+        for (const id of ['guideImportBtn', 'storagePickBtn']) {
+            const mirror = $(id);
+            if (mirror) { mirror.innerHTML = DOM.gachaImportBtn.innerHTML; mirror.hidden = false; }
+        }
+        const card = $('panelCharacter');
+        if (card) card.dataset.owned = owned ? '1' : '0';
+        const hint = $('characterHint');
+        if (hint) {
+            hint.textContent = owned
+                ? '「從持有清單選擇」：挑這個帳號已經有的角色。「建立新角色」：清單裡還沒有的角色，會同時加進持有清單。'
+                : '「建立新角色」：輸入名稱直接加入。「從抽卡統計匯入」：從抽卡紀錄裡挑角色。';
+            hint.hidden = false;
+        }
+        renderSlotBinding();
         const selectors = [
+            '#guideImportBtn', '#storagePickBtn', '#stockSummary button',
             '#newCharacter', '#addCharacter', '#gachaImportBtn', '#resetCharacterList', '#newStorageChar', '#addStorageChar',
             '#newFruitName', '#newFruitCategory', '#addFruit', '#deleteFruitBtn', '#confirmDeleteFruit',
             '#resetBank', '#bankFruitSelectors select', '#bankFruitSelectors button', '#storageTableBody select',
@@ -4785,8 +5115,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const selected = new Set();
         const expanded = new Set(firstMonth ? [firstMonth] : []);
         const list = $('ownedJoinList');
-        $('ownedJoinTitle').textContent = `加入角色到「${slotLabelOf(currentSlot)}」存檔`;
-        $('ownedJoinAccount').textContent = `從帳號「${account.name}」的角色中挑選`;
+        $('ownedJoinTitle').textContent = `從持有清單選擇・加到「${slotLabelOf(currentSlot)}」`;
+        $('ownedJoinAccount').textContent = `帳號「${account.name}」的角色。勾選後按「加入主力」或「加入倉庫」。`;
         $('ownedJoinDatesNotice').hidden = !hasMissingDates;
         const search = $('ownedJoinSearch');
         const selectedOnly = $('ownedJoinSelectedOnly');
@@ -5358,24 +5688,40 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // 手機分頁：角色／庫存／分配一次顯示一區 (桌機版三區都顯示，由 CSS 決定)
+    const mobileLayout = window.matchMedia('(max-width: 768px)');
+    function syncWorkbarTabs() {
+        DOM.mobileTabs.querySelectorAll('button').forEach((btn) => {
+            // 手機是分頁 (有「已選」)；電腦是跳到區塊的按鈕 (沒有已選狀態)
+            if (mobileLayout.matches) btn.setAttribute('aria-pressed', String(btn.dataset.mtab === document.body.dataset.mtab));
+            else btn.removeAttribute('aria-pressed');
+        });
+    }
+    // 到某個區塊：手機切分頁，電腦捲過去；focusEl 有給的話順便把游標放過去
+    function goToPanel(tab, focusEl) {
+        if (mobileLayout.matches) {
+            // 工作列已黏在頂端時，回到新分頁的開頭 (舊版 index.html 沒有錨點時，沿用頁首下緣)
+            const anchor = $('workbarAnchor');
+            const header = document.querySelector('.ms-page > header');
+            const top = (anchor ? anchor.getBoundingClientRect().top : header ? header.getBoundingClientRect().bottom : 0) + window.scrollY;
+            const stuck = window.scrollY > top;
+            document.body.dataset.mtab = tab;
+            syncWorkbarTabs();
+            store.set(MOBILE_TAB_KEY, tab);
+            if (stuck) window.scrollTo(0, top);
+        } else {
+            const panel = document.querySelector(`[data-mpanel="${tab}"]`);
+            const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (panel) panel.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+        }
+        if (focusEl) focusEl.focus({ preventScroll: !mobileLayout.matches });
+    }
     function bindMobileTabs() {
         const buttons = [...DOM.mobileTabs.querySelectorAll('button')];
-        const select = (tab) => {
-            document.body.dataset.mtab = tab;
-            buttons.forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.mtab === tab)));
-        };
         const saved = store.get(MOBILE_TAB_KEY);
-        select(buttons.some((btn) => btn.dataset.mtab === saved) ? saved : 'assign');
-        buttons.forEach((btn) => {
-            btn.onclick = () => {
-                // 分頁列已黏在頂端時，回到新分頁的開頭
-                const top = document.querySelector('.ms-page > header').getBoundingClientRect().bottom + window.scrollY;
-                const stuck = window.scrollY > top;
-                select(btn.dataset.mtab);
-                store.set(MOBILE_TAB_KEY, btn.dataset.mtab);
-                if (stuck) window.scrollTo(0, top);
-            };
-        });
+        document.body.dataset.mtab = buttons.some((btn) => btn.dataset.mtab === saved) ? saved : 'assign';
+        syncWorkbarTabs();
+        buttons.forEach((btn) => { btn.onclick = () => goToPanel(btn.dataset.mtab); });
+        mobileLayout.addEventListener('change', syncWorkbarTabs);
     }
 
     function bindBackupEvents() {
@@ -5445,7 +5791,7 @@ document.addEventListener('DOMContentLoaded', () => {
         DOM.modalCharacterSearch.oninput = debounce(() => renderCharacters(DOM.modalCharacterSearch.value), SEARCH_DEBOUNCE_MS);
 
         $('resetCharacterList').onclick = async () => {
-            if (await confirmEdit('重置清單？將清除所有主力角色。')) {
+            if (await confirmEdit('清空主力名單？\n這個存檔的全部主力角色與分配都會清除。', '清空主力名單')) {
                 state.characters = [];
                 state.fruitAssignments = {};
                 state.fruitObtained = {};
@@ -5551,45 +5897,13 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         // 快速分配組合
-        PRESETS.forEach(({ btnId, fruits: targets, tag }) => {
-            $(btnId).onclick = () => {
-                if (editDisabled()) return;
-                let char = DOM.presetCharacterSelect.value;
-                if (!char) return customAlert('請先選擇角色');
-
-                const all = getAllFruits();
-                const missing = targets.filter((t) => !all.includes(t));
-                if (missing.length > 0) return customAlert(`果實清單中無此果實：${missing.join(', ')}`);
-
-                // 名稱加上 (或換成) 這個組合的註記：虹夏 → 虹夏(同族)、虹夏(同族) → 虹夏(戰型)
-                const result = ownedSlot.isOwned(state) ? { name: char } : tagCharacter(char, tag);
-                const { notice } = result;
-                char = result.name;
-
-                state.fruitAssignments[char] = Array.from({ length: FRUITS_PER_CHAR }, (_, i) => targets[i] || '');
-                state.fruitObtained[char] = Array(FRUITS_PER_CHAR).fill(false);
-                commit();
-                DOM.presetCharacterSelect.value = char;
-                if (ownedSlot.isOwned(state) && ownedUnits.has(char)) editOwnedTags([{ name: char, tag }]);
-                if (notice) customAlert(notice);
-            };
+        PRESETS.forEach((preset) => {
+            $(preset.btnId).onclick = () => applyPreset(DOM.presetCharacterSelect.value, preset);
         });
 
         $('autoTagCharacters').onclick = autoTagAllCharacters;
 
-        $('resetPresetCharacter').onclick = async () => {
-            const char = DOM.presetCharacterSelect.value;
-            if (!char) return customAlert('請先選擇角色');
-            if (await confirmEdit(`重置「${characterLabel(char)}」的分配？`)) {
-                state.fruitAssignments[char] = [];
-                state.fruitObtained[char] = [];
-                const { name, notice } = ownedSlot.isOwned(state) ? { name: char } : tagCharacter(char, '');
-                commit();
-                DOM.presetCharacterSelect.value = name;
-                if (ownedSlot.isOwned(state) && ownedUnits.has(char)) editOwnedTags([{ name: char, tag: '' }]);
-                if (notice) customAlert(notice);
-            }
-        };
+        $('resetPresetCharacter').onclick = () => clearAssignment(DOM.presetCharacterSelect.value);
 
         $('resetAssignments').onclick = async () => {
             if (await confirmEdit('重置所有主力角色分配？')) {
@@ -5598,6 +5912,81 @@ document.addEventListener('DOMContentLoaded', () => {
                 commit();
             }
         };
+    }
+
+    // PRESET_APPLY_BEGIN
+    // 套用組合：快速分配按鈕與角色列的「操作」選單共用
+    function applyPreset(char, { fruits: targets, tag }) {
+        if (editDisabled()) return;
+        if (!char) return customAlert('請先選擇角色');
+
+        const all = getAllFruits();
+        const missing = targets.filter((t) => !all.includes(t));
+        if (missing.length > 0) return customAlert(`果實清單中無此果實：${missing.join(', ')}`);
+
+        // 名稱加上 (或換成) 這個組合的註記：虹夏 → 虹夏(同族)、虹夏(同族) → 虹夏(戰型)
+        const result = ownedSlot.isOwned(state) ? { name: char } : tagCharacter(char, tag);
+        const { notice } = result;
+        char = result.name;
+
+        state.fruitAssignments[char] = Array.from({ length: FRUITS_PER_CHAR }, (_, i) => targets[i] || '');
+        state.fruitObtained[char] = Array(FRUITS_PER_CHAR).fill(false);
+        commit();
+        DOM.presetCharacterSelect.value = char;
+        if (ownedSlot.isOwned(state) && ownedUnits.has(char)) editOwnedTags([{ name: char, tag }]);
+        if (notice) customAlert(notice);
+    }
+
+    // 清除一隻角色的分配：快速分配的「重置」與「操作」選單共用
+    async function clearAssignment(char) {
+        if (!char) return customAlert('請先選擇角色');
+        if (await confirmEdit(`重置「${characterLabel(char)}」的分配？`)) {
+            state.fruitAssignments[char] = [];
+            state.fruitObtained[char] = [];
+            const { name, notice } = ownedSlot.isOwned(state) ? { name: char } : tagCharacter(char, '');
+            commit();
+            DOM.presetCharacterSelect.value = name;
+            if (ownedSlot.isOwned(state) && ownedUnits.has(char)) editOwnedTags([{ name: char, tag: '' }]);
+            if (notice) customAlert(notice);
+        }
+    }
+    // PRESET_APPLY_END
+
+    // 把角色移出主力：管理主力視窗與「操作」選單共用（移除的動作沿用 removeCharacter）
+    async function removeMainCharacter(name) {
+        const owned = ownedSlot.isOwned(state);
+        const label = characterLabel(name);
+        const message = owned
+            ? `把「${label}」移出主力？\n這隻角色的分配與已獲得標記會一起清除；持有清單裡的角色不會被刪。`
+            : `確定刪除「${label}」？\n這隻角色的分配與已獲得標記會一起清除。`;
+        if (!(await confirmEdit(message, owned ? '移出主力' : '刪除角色'))) return;
+        removeCharacter(name, 'main');
+        commit();
+        if (DOM.characterModal.classList.contains('show')) renderCharacters(DOM.modalCharacterSearch.value);
+    }
+
+    function setTableFilter(next) {
+        tableFilter = next;
+        // 「未完成」沿用原本的「隱藏已完成分配」：快速分配的角色選單也跟著只列未完成的
+        DOM.hideCompletedCheckbox.checked = next === 'todo';
+        renderTable();
+        renderFilterChips();
+        updatePresetCharacterSelect();
+    }
+
+    function bindWorkbenchEvents() {
+        // 瀏覽器重新整理時可能還原勾選狀態：以勾選框為準
+        tableFilter = DOM.hideCompletedCheckbox.checked ? 'todo' : 'all';
+        const chips = $('filterChips');
+        if (chips) chips.querySelectorAll('.chip').forEach((chip) => { chip.onclick = () => setTableFilter(chip.dataset.filter); });
+        const clear = $('clearFiltersBtn');
+        if (clear) clear.onclick = () => { DOM.searchInput.value = ''; setTableFilter('all'); };
+        const guideAdd = $('guideAddBtn');
+        if (guideAdd) guideAdd.onclick = () => goToPanel('character', DOM.newCharacter);
+        for (const id of ['guideImportBtn', 'storagePickBtn']) {
+            const button = $(id);
+            if (button) button.onclick = () => DOM.gachaImportBtn.click();
+        }
     }
 
     function bindResetAllEvent() {
@@ -5660,7 +6049,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // 只改畫面上的角色名稱文字，不重畫、不碰資料與存檔
     function refreshNames() {
         document.querySelectorAll([
-            '#fruitTableBody td:first-child', '#storageTableBody td:first-child', '#characterList span',
+            '#fruitTableBody .char-name', '#stockSummary .sum-who', '#storageTableBody td:first-child', '#characterList span',
             '#presetCharacter option', '#transferTargetSelect option', '#pullSourceSelect option',
             '#transferSourceMessage', '#pullFruitMessage'
         ].join(',')).forEach((el) => {
@@ -5719,6 +6108,7 @@ document.addEventListener('DOMContentLoaded', () => {
         bindFruitEvents();
         bindBankAndStorageEvents();
         bindAssignmentEvents();
+        bindWorkbenchEvents();
         bindResetAllEvent();
         bindGachaImportEvents();
         bindNameDisplay();

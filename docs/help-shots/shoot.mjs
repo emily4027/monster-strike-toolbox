@@ -53,14 +53,14 @@ const SHOTS = [
         __h.click('[data-mtab=assign]'); await __h.sleep(400);
         const d = __h.$('#presetCharacter').closest('details'); d.open = true;
         const p = __h.$('#presetCharacter'); p.value = p.options[1].value; p.dispatchEvent(new Event('change', { bubbles: true })); await __h.sleep(300);`,
-      target: `[__h.$('#presetCharacter').closest('details')]` },
+      target: `[__h.$('#presetCharacter').closest('details').querySelector('summary'), __h.$('#presetCharacter').closest('.assign-panel')]` },
     { file: 'fruit-assign/help/fruit-5-overview.webp', url: 'fruit-assign/', setup: `
-        __h.click('[data-mtab=inventory]'); await __h.sleep(300); __h.click('[data-tab=tab-overview]'); await __h.sleep(900);`,
-      target: `[__h.$('#attackFruitsOverview').closest('.inventory-box')]` },
-    { file: 'fruit-assign/help/fruit-6-undo.webp', url: 'fruit-assign/', keepChrome: true, setup: `
+        __h.click('[data-mtab=inventory]'); await __h.sleep(600);`,
+      target: `[__h.$('#stockSummary')]` },
+    { file: 'fruit-assign/help/fruit-6-undo.webp', url: 'fruit-assign/', setup: `
         __h.click('[data-mtab=assign]'); await __h.sleep(400);
         __h.click('#fruitTableBody input[type=checkbox]'); await __h.sleep(400); window.scrollTo(0, 0);`,
-      target: `[__h.$('.history-controls').parentElement]` },
+      target: `[__h.$('#workbar')]` },
     // 羈絆場次
     { file: 'bond/help/bond-1-account.webp', url: 'bond/', target: `[__h.$('#accountTabs'), __h.$('#accountPanel .account-head')]` },
     { file: 'bond/help/bond-2-roster.webp', url: 'bond/', maxH: 420, target: `[__h.$('#rosterSection')]` },
@@ -70,7 +70,7 @@ const SHOTS = [
 ];
 
 // 截局部時不要讓黏頂分頁、底部工具列蓋到內容
-const HIDE_CHROME = '.mobile-tabs { position: static !important; } .ms-float { display: none !important; }';
+const HIDE_CHROME = '.mobile-tabs { position: static !important; } .ms-float { display: none !important; } .workbar { position: static !important; }';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

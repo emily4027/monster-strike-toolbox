@@ -821,7 +821,8 @@ document.addEventListener('DOMContentLoaded', () => {
             console.error('[DATA]', error);
             return;
         }
-        if (!isCloudMode) updateCloudStatus('offline', `離線模式: ${currentSlot}`);
+        // 登入服務逾時也會存本機，收到未登入回報後才顯示未登入。
+        if (!isCloudMode) updateCloudStatus('offline', authEpoch > 0 && !currentUser ? '未登入・僅存本機' : `離線模式: ${currentSlot}`);
     }
 
     function scheduleSave(delay = SAVE_DEBOUNCE_MS) {
@@ -1972,7 +1973,7 @@ document.addEventListener('DOMContentLoaded', () => {
         useLocalSlotList();
         restoreLastSlot();
         renderSlotOptions();
-        updateCloudStatus('offline', '未偵測到帳戶 (離線模式)');
+        updateCloudStatus('offline', '未登入・僅存本機');
         loadFromLocalStorage();
         renderAll();
         if (hasSaveDuringLoad) {

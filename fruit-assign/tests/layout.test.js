@@ -95,17 +95,12 @@ test('移除浮動列與舊色碼，保留名稱及匯入視窗樣式', () => {
     for (const selector of ['.name-tr-badge', '.gi-', '.owned-join-']) assert.ok(css.includes(selector));
 });
 
-test('應用版本為 2.9.1，發布條目需註明回滾版本', t => {
-    assert.match(html, /name="application-version" content="2\.9\.1"/);
-    const entries = read('CHANGELOG.md').split(/^## /m).slice(1);
-    // 發布日誌由主對話撰寫，尚在上一版時明示待驗項目。
-    if (entries[0]?.startsWith('[2.8.0]')) {
-        t.diagnostic('尚未發布 2.9.0，待主對話補入 CHANGELOG 後核對回滾文字');
-        return;
-    }
-    const entry = entries.find(text => text.startsWith('[2.9.0]'));
-    assert.ok(entry, '缺少 2.9.0 條目');
-    assert.match(entry, /回滾到上一版 2\.8\.0/);
+test('應用版本和最新發布條目一致，並註明回滾版本', () => {
+    const [latest, previous] = read('CHANGELOG.md').split(/^## /m).slice(1);
+    const version = entry => entry.match(/^\[([\d.]+)\]/)[1];
+    assert.equal(version(latest), '2.10.0');
+    assert.ok(html.includes(`name="application-version" content="${version(latest)}"`));
+    assert.ok(latest.includes(`回滾到上一版 ${version(previous)}`));
 });
 
 test('搜尋預設過濾，原有隱藏完成勾選框由晶片控制', () => {

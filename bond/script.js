@@ -491,6 +491,10 @@ document.addEventListener('DOMContentLoaded', () => {
             awaitingAuth = false;
             updateCloudStatus('offline', 'SDK 載入失敗 (離線模式)');
             renderAuthUI(null);
+            window.MSShared?.recoverLateLogin?.(() => window.firebaseAuth, (text) => {
+                // 修改沒存到這台電腦時，「先下載備份」的警告要留著
+                if (tabState.attached()) updateCloudStatus('offline', text);
+            });
             return;
         }
         window.onAuthStateChanged(window.firebaseAuth, async (user) => {

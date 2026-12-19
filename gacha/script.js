@@ -863,7 +863,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     isCloudMode = false;
                     isCloudLoading = false;
-                    updateCloudStatus('offline', '未登入 · 僅存本機');
+                    updateCloudStatus('offline', '未登入・僅存本機');
 
                     // 在本頁登出 (含其他分頁登出)：清除留在這台電腦上的雲端紀錄
                     // 一開始就未登入的離線使用者不受影響

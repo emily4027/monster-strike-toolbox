@@ -15,8 +15,8 @@
     <!-- 外觀（深色／淺色／跟隨系統）：載入樣式前先套用，開頁不閃。由懸浮工具箱選單切換，5 個工具共用 ms.shared.theme -->
     <script>(function () { try { var t = localStorage.getItem('ms.shared.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();</script>
     <!-- 工具組共用風格（由工具箱提供，改一處五個工具一起變） -->
-    <link rel="stylesheet" href="/monster-strike-toolbox/theme.css">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="/monster-strike-toolbox/theme.css?v=1.15.0">
+    <link rel="stylesheet" href="style.css?v=1.20.0">
 </head>
 <body class="ms-page ms-has-dock ms-compact">
     <main class="container main-container ms-shell">
@@ -26,16 +26,16 @@
                 <div class="toolbox-menu-wrapper">
                     <div class="toolbox-items-list">
                         <a href="https://emily4027.github.io/monster-strike-toolbox/" class="toolbox-item toolbox-home">
-                            <i class="bi bi-house-fill"></i> 工具箱首頁
+                            <i class="bi bi-house" aria-hidden="true"></i> 工具箱首頁
                         </a>
                         <a href="https://emily4027.github.io/monster-strike-toolbox/fruit-assign/" class="toolbox-item">
-                            <i class="bi bi-apple"></i> 果實分配
+                            <i class="bi bi-apple" aria-hidden="true"></i> 果實分配
                         </a>
                         <a href="https://emily4027.github.io/monster-strike-toolbox/gacha/" class="toolbox-item active">
-                            <i class="bi bi-bar-chart-line-fill"></i> 抽卡統計 (現行)
+                            <i class="bi bi-bar-chart-line" aria-hidden="true"></i> 抽卡統計 (現行)
                         </a>
                         <a href="https://emily4027.github.io/monster-strike-gacha-data/" class="toolbox-item toolbox-sub"><i class="bi bi-archive" aria-hidden="true"></i> 轉蛋資料庫</a>
-                        <a href="https://emily4027.github.io/monster-strike-toolbox/bond/" class="toolbox-item"><i class="bi bi-people" aria-hidden="true"></i> 羈絆場次工具</a>
+                        <a href="https://emily4027.github.io/monster-strike-toolbox/bond/" class="toolbox-item"><i class="bi bi-people" aria-hidden="true"></i> 羈絆場次</a>
                     </div>
                     <button type="button" class="toolbox-main-btn" aria-haspopup="true" aria-expanded="false">
                         <i class="bi bi-tools"></i> 工具箱
@@ -189,7 +189,7 @@
                     <div class="col-md-6">
                         <label for="notes" class="form-label">獲得角色</label>
                         <input type="text" class="form-control" id="notes" placeholder="例如：虹夏*3、麒麟兒 x2">
-                        <div class="form-text mt-1" style="font-size: 0.85rem; color: var(--ms-text-muted);">
+                        <div class="form-text mt-1" style="font-size: var(--ms-fs-base); color: var(--ms-text-muted);">
                             <i class="bi bi-magic"></i> 儲存時自動整理，例如「亞森 x2 尼奧」會存成「亞森*2、尼奧」。
                         </div>
                     </div>
@@ -528,7 +528,7 @@
 
     <!-- 引入 JavaScript 檔案 -->
     <!-- 工具箱共用檔 (同網域，非 defer：要在 script.js 之前就緒)；讀不到時 script.js 會退回內建做法 -->
-    <script src="/monster-strike-toolbox/shared/shared.js?v=1.14.1"></script>
+    <script src="/monster-strike-toolbox/shared/shared.js?v=1.15.0"></script>
     <script src="storage.js" defer></script>
     <script src="sync.js" defer></script>
     <script src="notes.js" defer></script>
@@ -539,7 +539,7 @@
     <script src="/monster-strike-toolbox/shared/owned.js" defer></script>
     <script src="owned-sync.js" defer></script>
     <script src="owned-page.js" defer></script>
-    <script src="script.js?v=1.19.1" defer></script>
+    <script src="script.js?v=1.20.0" defer></script>
     <!-- 引入 Bootstrap JS (for Modal) -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
 </body>

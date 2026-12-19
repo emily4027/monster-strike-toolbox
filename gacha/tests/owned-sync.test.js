@@ -856,7 +856,7 @@ test('手機活動、帳號明細與歷史表格均解除內層捲動', () => {
 
 test('篩選按鈕鍵盤焦點使用深淺主題共用的實色外框', () => {
     const css = require('node:fs').readFileSync(require.resolve('../style.css'), 'utf8');
-    assert.match(css, /#tag-filter-group input:focus-visible \+ label\s*\{[^}]*outline: 2px solid var\(--ms-accent\)/);
+    assert.match(css, /#tag-filter-group input:focus-visible \+ label\s*\{[^}]*outline: 2px solid var\(--ms-accent-text\)/);
 });
 
 test('免費角色與寶珠不列入本家、合作的平均，沒有角色時不顯示平均值', async () => {

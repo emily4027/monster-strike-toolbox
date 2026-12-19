@@ -828,11 +828,19 @@ document.addEventListener('DOMContentLoaded', () => {
         return true;
     }
 
+    // 登入確認前先鎖住表單、歷史紀錄、載入備份與初始化：登入後會換成雲端紀錄並重設表單，這時輸入的會不見。
+    // 收到登入結果或登入服務逾時就解鎖；服務載入了卻一直沒回報，最多再等 10 秒
+    function lockEditing(locked) {
+        [form, document.querySelector('.history'), importButton, clearButton].forEach((el) => { el.inert = locked; });
+    }
+
     // 等待 Firebase SDK 載入 (Polling)
     function initFirebaseAuth(retries = 0) {
         if (window.firebaseAuth) {
+            setTimeout(() => lockEditing(false), 10000);
             window.onAuthStateChanged(window.firebaseAuth, async (user) => {
                 const previousUser = currentUser;
+                lockEditing(false);
                 if (previousUser?.uid !== user?.uid) saveResult.hidden = true;
                 currentUser = user;
                 if (user) {
@@ -911,7 +919,9 @@ document.addEventListener('DOMContentLoaded', () => {
             setTimeout(() => initFirebaseAuth(retries + 1), 100);
         } else {
             console.error('Firebase SDK not loaded after timeout.');
+            lockEditing(false);
             updateCloudStatus('offline', 'SDK 載入失敗 (離線模式)');
+            window.MSShared?.recoverLateLogin?.(() => window.firebaseAuth, (text) => updateCloudStatus('offline', text));
         }
     }
 
@@ -2556,6 +2566,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // 先載入本機紀錄，再啟動登入偵測，避免登入流程搶在本機資料載入之前執行
         loadRecords();
         updateAdminButtonsState();   // 雲端活動清單讀到之前先停用管理員寫入
+        lockEditing(true);
         initFirebaseAuth();
         loadToolboxMenu();
 

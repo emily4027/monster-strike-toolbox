@@ -265,7 +265,31 @@
         return true;
     }
 
+    // =====================================================
+    // 登入服務晚到：頁面逾時後已照「離線」開好，之後才載入完成時呼叫。
+    // 這一頁還沒操作過 → 自動重新整理一次，走平常的登入流程；
+    // 操作過，或 5 分鐘內才重新整理過 → 不動畫面，只呼叫 onBlocked 讓工具提示使用者自己重新整理。
+    // 不在背景直接接回雲端：使用者可能正在編輯，中途換掉資料會弄丟修改。
+    // =====================================================
+    const LATE_RELOAD_KEY = 'ms.shared.lateReload';
+    const LATE_RELOAD_GAP_MS = 5 * 60 * 1000;
+    const LATE_TEXT = '登入服務已連上，重新整理頁面就會載入雲端資料';
+    let pageTouched = false;
+
+    async function recoverLateLogin(check, onBlocked, { timeout = 120000, win = root, touched = () => pageTouched } = {}) {
+        if (!(await waitFor(check, { interval: 500, timeout }))) return 'timeout';
+        let recent = true;   // 儲存被停用時記不住有沒有重新整理過：不自動重新整理，避免一直重來
+        try {
+            recent = Date.now() - Number(win.sessionStorage.getItem(LATE_RELOAD_KEY) || 0) < LATE_RELOAD_GAP_MS;
+            if (!recent && !touched()) win.sessionStorage.setItem(LATE_RELOAD_KEY, String(Date.now()));
+        } catch (e) { recent = true; }
+        if (recent || touched()) { onBlocked(LATE_TEXT); return 'blocked'; }
+        win.location.reload();
+        return 'reload';
+    }
+
     if (root && root.document) {
+        ['click', 'input', 'keydown'].forEach((type) => root.addEventListener(type, () => { pageTouched = true; }, { capture: true, once: true }));
         const boot = () => { initToolboxFloat(); initThemeSwitch(); };
         if (root.document.readyState === 'loading') {
             root.document.addEventListener('DOMContentLoaded', boot);
@@ -277,7 +301,7 @@
     }
 
     const api = {
-        PATHS, waitFor, TOOLS_URL, escapeHtml,
+        PATHS, waitFor, recoverLateLogin, TOOLS_URL, escapeHtml,
         filterValidTools, buildToolboxMenuHtml, renderToolboxMenu, loadToolboxMenu,
         initToolboxFloat,
         THEME_KEY, normalizeTheme, getThemePref, applyTheme, setThemePref, buildThemeSwitchHtml, initThemeSwitch,

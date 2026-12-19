@@ -291,3 +291,49 @@ test('PATHS：持有角色依帳號分文件，沿用預設 app id', () => {
     assert.deepEqual(PATHS.ownedUnits('app', 'u1', 'a_1'),
         ['artifacts', 'app', 'users', 'u1', 'owned_data', 'owned_units_a_1']);
 });
+
+// ---- recoverLateLogin ----
+function latePage({ last, broken } = {}) {
+    const store = new Map(last === undefined ? [] : [['ms.shared.lateReload', String(last)]]);
+    const page = { reloads: 0, texts: [] };
+    page.win = {
+        location: { reload() { page.reloads += 1; } },
+        sessionStorage: {
+            getItem: (k) => { if (broken) throw new Error('停用'); return store.has(k) ? store.get(k) : null; },
+            setItem: (k, v) => store.set(k, v),
+        },
+    };
+    page.run = (touched, check = () => true) => MSShared.recoverLateLogin(check, (text) => page.texts.push(text),
+        { timeout: 20, win: page.win, touched: () => touched });
+    return page;
+}
+
+test('recoverLateLogin：沒操作過就重新整理，而且只自動做一次', async () => {
+    const page = latePage();
+    assert.equal(await page.run(false), 'reload');
+    assert.equal(await page.run(false), 'blocked');
+    assert.equal(page.reloads, 1);
+    assert.equal(page.texts.length, 1);
+    assert.equal(await latePage({ last: Date.now() - 6 * 60 * 1000 }).run(false), 'reload');
+});
+
+test('recoverLateLogin：操作過、儲存停用或一直沒載入都不重新整理', async () => {
+    const touched = latePage();
+    assert.equal(await touched.run(true), 'blocked');
+    assert.match(touched.texts[0], /重新整理頁面/);
+    const broken = latePage({ broken: true });
+    assert.equal(await broken.run(false), 'blocked');
+    const never = latePage();
+    assert.equal(await never.run(false, () => false), 'timeout');
+    assert.deepEqual([touched.reloads, broken.reloads, never.reloads, never.texts.length], [0, 0, 0, 0]);
+});
+
+test('各工具：登入服務的 module 有 async，逾時後會呼叫 recoverLateLogin', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    for (const dir of ['gacha', 'bond', 'fruit-assign']) {
+        const read = (file) => fs.readFileSync(path.join(__dirname, '..', dir, file), 'utf8');
+        assert.match(read('index.html'), /<script type="module" async>/, dir);
+        assert.match(read('script.js'), /recoverLateLogin\?\.\(/, dir);
+    }
+});

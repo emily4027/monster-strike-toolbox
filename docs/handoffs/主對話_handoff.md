@@ -1,7 +1,7 @@
 # 主對話交接（2026-12-19，由 local_a9758a2d-685b-4856-9608-5c2efcfe0bee 更新）
 
 ## 已完成（全部已提交、已推送、已打 tag；沒有改到一半的檔案）
-- 全站改版五頁與最後一步「共用 theme.css」都上線：toolbox 1.15.0、gacha 1.20.0、fruit 2.10.0、bond 1.5.0、gacha-data 1.24.0（筆記 `docs/notes/toolbox/2026-12-19-共用樣式整理.md`）。抽卡頁是樣板；選單去 emoji、未登入字樣統一也一起做了。
+- 全站改版五頁與最後一步「共用 theme.css」都上線：toolbox 1.15.0、gacha 1.20.0、fruit 2.10.1、bond 1.5.0、gacha-data 1.24.0（筆記 `docs/notes/toolbox/2026-12-19-共用樣式整理.md`）。抽卡頁是樣板；選單去 emoji、未登入字樣統一也一起做了。
 - 改 `theme.css` 或 `shared/` 發版時，五個工具各頁的 `?v=` 都要更新，先推 toolbox 再推 gacha-data。
 
 ## 下一步

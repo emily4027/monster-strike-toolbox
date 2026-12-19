@@ -268,6 +268,19 @@ select.row-menu:is(:hover, :focus) { border-color: var(--ms-border); background-
 .got-check:has(input:focus-visible) { outline: 2px solid var(--ms-accent-text); outline-offset: 2px; }
 .ms-page.ms-compact .got-check input:focus-visible { outline: none; }
 .got-check:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+/* 分配格夠寬時選單一律同寬：「已獲得」在右、「從庫存搬入」在下；太窄時按鈕換到下一排，選單都是滿寬 */
+#fruitTable .select-wrapper { container-type: inline-size; }
+@container (min-width: 212px) {
+    #fruitTable .select-wrapper > select { flex: 0 0 calc(100% - 92px); }
+    #fruitTable .slot-state { display: contents; }
+    #fruitTable .got-check { flex: 0 0 84px; justify-content: center; }
+    #fruitTable .btn-pull { order: 1; }
+}
+@container (max-width: 211.98px) {
+    #fruitTable .select-wrapper > select { flex-basis: 100%; }
+    #fruitTable .slot-state { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
+    #fruitTable :is(.btn-pull, .got-check) { gap: 4px; padding-inline: 6px; }
+}
 .row-actions { display: flex; align-items: center; gap: 6px; }
 .start-guide { padding: 20px; border: 1px dashed var(--ms-border-strong); border-radius: 12px; }
 .start-guide h3 { font-size: var(--ms-fs-h3); }
@@ -500,8 +513,12 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
     select.row-menu { grid-column: 2; grid-row: 1 / span 2; min-height: 44px; font-size: var(--ms-fs-base); }
     .select-wrapper { flex: 1 1 auto; min-width: 0; }
     .select-wrapper select:not(.row-menu) { flex: 1 1 0; min-height: 44px; }
-    .select-wrapper[data-state="ready"] select { flex-basis: 100%; }
-    .select-wrapper[data-state="ready"] .slot-state { width: 100%; justify-content: space-between; }
+    /* 分配格：選單一律同寬，「已獲得」固定在右，「從庫存搬入」放選單下面；空格也留著右邊的位置 */
+    #fruitTable .select-wrapper { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+    #fruitTable .slot-state { display: contents; }
+    #fruitTable .got-check { grid-column: 2; grid-row: 1; }
+    #fruitTable .got-check[hidden] { display: inline-flex !important; visibility: hidden; }
+    #fruitTable .btn-pull { grid-column: 1; grid-row: 2; justify-self: start; }
     .got-check, .select-wrapper .btn-pull { height: 44px; min-height: 44px; }
     /* 暫存箱卡片：名稱是標題列，三顆操作鈕疊在標題列右邊 */
     #storageTable td:first-child { align-items: center; min-height: 48px; padding: 6px 188px 6px 12px; border-bottom: 1px solid var(--ms-border); background: var(--ms-surface-2); font-weight: 600; }

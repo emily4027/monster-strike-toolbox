@@ -98,7 +98,7 @@ test('移除浮動列與舊色碼，保留名稱及匯入視窗樣式', () => {
 test('應用版本和最新發布條目一致，並註明回滾版本', () => {
     const [latest, previous] = read('CHANGELOG.md').split(/^## /m).slice(1);
     const version = entry => entry.match(/^\[([\d.]+)\]/)[1];
-    assert.equal(version(latest), '2.10.0');
+    assert.equal(version(latest), '2.10.1');
     assert.ok(html.includes(`name="application-version" content="${version(latest)}"`));
     assert.ok(latest.includes(`回滾到上一版 ${version(previous)}`));
 });

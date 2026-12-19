@@ -951,6 +951,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // 登入確認前、畫面上又沒有快取內容時先鎖住編輯區：這時改的東西存不了，還可能蓋掉本機存檔
+    function lockEditing(locked) {
+        document.querySelector('.fruit-main').inert = locked;
+        $('workbar').inert = locked;
+    }
+    function settleAuth() {
+        authSettled = true;
+        lockEditing(false);
+    }
+
     // 登入狀態還沒確認 / 載入中：不能動存檔 (切換、新增、刪除、載入備份)
     function blockedByAuth() {
         if (authSettled && !isCloudLoading) return false;
@@ -1775,7 +1785,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function handleUserLogin(user, epoch) {
         const uid = user.uid;
         const isStale = () => epoch !== authEpoch;
-        authSettled = true;
+        settleAuth();
 
         const previousUid = dataOwnerUid || (currentUser ? currentUser.uid : null);
         if (previousUid && previousUid !== uid) releaseOtherAccount(previousUid);
@@ -1940,7 +1950,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 未登入 / 登出：畫面上的雲端資料一律換回這台電腦的本機 (離線) 資料
     function handleUserLogout() {
-        authSettled = true;
+        settleAuth();
         detachSave();
         const owner = ownerUid() || dataOwnerUid;
         if (owner && !(logoutIntent && logoutIntent.discard)) {
@@ -1976,6 +1986,7 @@ document.addEventListener('DOMContentLoaded', () => {
         auth = window.firebaseAuth;
         envAppId = window.envAppId || 'default-app-id';
 
+        setTimeout(() => lockEditing(false), 10000);   // 服務載入了卻一直沒回報登入結果：不要永遠鎖住
         window.onAuthStateChanged(auth, async (user) => {
             const epoch = ++authEpoch;
             ownedContext = null;
@@ -2020,13 +2031,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
             console.warn('[INIT] Firebase SDK 載入超時，降級為離線模式');
-            authSettled = true;
+            settleAuth();
+            window.MSShared?.recoverLateLogin?.(() => window.firebaseAuth, (text) => {
+                // 本機儲存失敗時，「請下載備份」的警告要留著
+                if (draftOk) updateCloudStatus('offline', text);
+            });
             if (bootContext) {
                 // 畫面上是快取 / 草稿的內容：不碰本機存檔，修改繼續寫成草稿，連線後重新整理會自動補存
-                updateCloudStatus('offline', '雲端連線逾時 (離線)，修改會保留在這台裝置，連線後重新整理會自動補存');
+                if (draftOk) updateCloudStatus('offline', '雲端連線逾時 (離線)，修改會保留在這台裝置，連線後重新整理會自動補存');
                 return;
             }
             openOwnedStore(null);
+            updateCloudStatus('offline', '登入服務沒有回應 (離線模式)');
             if (state.characters.length === 0) {
                 loadFromLocalStorage();
                 renderAll();
@@ -2040,6 +2056,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function initApp() {
+        lockEditing(true);
         // 已登入過 (有快取)：先套用快取的雲端存檔清單，再還原上次的存檔
         const cachedUser = readCachedUser();
         if (cachedUser) restoreCachedCloudSlotList(cachedUser.uid);
@@ -2057,6 +2074,7 @@ document.addEventListener('DOMContentLoaded', () => {
         checkAuthCache(cachedUser, boot);
         renderSlotOptions();
 
+        lockEditing(!bootContext);
         waitForFirebase();
     }
 

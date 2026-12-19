@@ -52,7 +52,7 @@ test('庫存的三個按鈕各有對應分頁', () => {
 });
 
 test('摘要腳本在名稱顯示之後、主程式之前', () => {
-    assert.match(html, /<script src="display\.js">[\s\S]*<script src="overview\.js">[\s\S]*<script src="script\.js">/);
+    assert.match(html, /<script src="display\.js">[\s\S]*<script src="overview\.js">[\s\S]*<script src="script\.js[^"]*">/);
 });
 
 test('十一個視窗都有標題、對話框角色與鍵盤焦點', () => {
@@ -95,8 +95,8 @@ test('移除浮動列與舊色碼，保留名稱及匯入視窗樣式', () => {
     for (const selector of ['.name-tr-badge', '.gi-', '.owned-join-']) assert.ok(css.includes(selector));
 });
 
-test('應用版本為 2.9.0，發布條目需註明回滾版本', t => {
-    assert.match(html, /name="application-version" content="2\.9\.0"/);
+test('應用版本為 2.9.1，發布條目需註明回滾版本', t => {
+    assert.match(html, /name="application-version" content="2\.9\.1"/);
     const entries = read('CHANGELOG.md').split(/^## /m).slice(1);
     // 發布日誌由主對話撰寫，尚在上一版時明示待驗項目。
     if (entries[0]?.startsWith('[2.8.0]')) {

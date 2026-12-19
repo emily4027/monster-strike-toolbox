@@ -373,7 +373,7 @@ test('瀏覽器依 HTML 順序載入實際相依腳本，可直接規劃並套�
     const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     const siteRoot = path.resolve(root, '../..');
     const context = vm.createContext({});
-    for (const [, source] of html.matchAll(/<script src="([^"]+)"/g)) {
+    for (const [, source] of html.matchAll(/<script src="([^"?]+)[^"]*"/g)) {
         if (source === 'script.js') break;
         const file = path.resolve(source.startsWith('/') ? siteRoot : root, source.replace(/^\//, ''));
         vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });

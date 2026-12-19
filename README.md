@@ -103,7 +103,7 @@ python -m http.server 8001     # 開 http://127.0.0.1:8001/monster-strike-toolbo
 - 有 `pages` 的工具（目前是轉蛋資料庫）在首頁自成一塊：標題列開 `url`，底下每個頁面一個入口。
 - 各工具的工具箱選單也讀這份清單：有 `parent` 的排在主工具正後方並縮排，`pages` 不影響選單。
 
-新工具在淺色、深色模式都用 `color` 這個色。想讓深色模式用另一個較亮的色，在 `theme.css` 照現有 `--ms-tool-<id>` 的寫法淺深色各加一個，再加一行 `.card-xxx { --tool: var(--tool-xxx); }`（淺色值要和 `tools.js` 的 `color` 相同，`tests/home.test.js` 會比對）。
+新工具在淺色、深色模式都用 `color` 這個色。想讓深色模式用另一個較亮的色，在 `theme.css` 照現有 `--ms-tool-<id>` 的寫法淺深色各加一個，再加一行 `.card-xxx { --tool: var(--ms-tool-xxx); }`（淺色值要和 `tools.js` 的 `color` 相同，`tests/home.test.js` 會比對）。
 
 ### 🔖 發版時要同步的版本號
 工具箱每次發版，下面幾處要改成同一個版本（`tests/home.test.js` 會比對，漏改測試不會過）：

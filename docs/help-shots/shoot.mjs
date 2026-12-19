@@ -29,9 +29,10 @@ window.__h = {
 const SHOTS = [
     // 首頁
     { file: 'help/home-1-tools.webp', url: '', target: `[__h.$('#card-grid')]` },
-    { file: 'help/home-2-data.webp', url: '', target: `[__h.$('.card-subtools:not([hidden])').closest('.tool-card')]` },
-    { file: 'help/home-3-login.webp', url: '', target: `[__h.$('.main-header')]` },
-    { file: 'help/home-4-theme.webp', url: '', keepChrome: true, setup: `document.querySelector('.ms-footer').style.visibility = 'hidden'; __h.click('.toolbox-main-btn'); await __h.sleep(400);`,
+    { file: 'help/home-2-data.webp', url: '', target: `[__h.$('.data-block')]` },
+    { file: 'help/home-3-login.webp', url: '', target: `[__h.$('.home-head')]` },
+    // 外觀選單在頂列（.ms-float.page-tools），要留著（keepChrome）；展開後會蓋到頁首卡，先把頁首卡和右邊的連結藏起來
+    { file: 'help/home-4-theme.webp', url: '', keepChrome: true, setup: `__h.$('.home-head').style.visibility = 'hidden'; __h.$('.page-link').style.visibility = 'hidden'; __h.click('.toolbox-main-btn'); await __h.sleep(400);`,
       target: `[__h.$('.toolbox-main-btn'), __h.$('.toolbox-items-list')]` },
     // 抽卡統計
     { file: 'gacha/help/gacha-2-form.webp', url: 'gacha/', setup: `

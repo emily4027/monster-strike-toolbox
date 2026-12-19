@@ -13,7 +13,7 @@
 | 工具 | 做什麼 | 線上使用 | 說明文件 | 版本 |
 |------|------|------|------|------|
 | 📊 抽卡統計 | 記錄各帳號在各活動的抽蛋投入與結果 | [開啟](https://emily4027.github.io/monster-strike-toolbox/gacha/) | [gacha/](gacha/README.md) | ![抽卡統計版本](https://img.shields.io/github/v/tag/emily4027/monster-strike-toolbox?filter=gacha-v*&label=) |
-| 🍏 果實分配計算機 | 管理角色的果實配置、算庫存需求 | [開啟](https://emily4027.github.io/monster-strike-toolbox/fruit-assign/) | [fruit-assign/](fruit-assign/README.md) | ![果實分配版本](https://img.shields.io/github/v/tag/emily4027/monster-strike-toolbox?filter=fruit-v*&label=) |
+| 🍏 果實分配 | 管理角色的果實配置、算庫存需求 | [開啟](https://emily4027.github.io/monster-strike-toolbox/fruit-assign/) | [fruit-assign/](fruit-assign/README.md) | ![果實分配版本](https://img.shields.io/github/v/tag/emily4027/monster-strike-toolbox?filter=fruit-v*&label=) |
 | 🤝 羈絆場次 | 記錄每天的羈絆場次、排出最省場數的組合 | [開啟](https://emily4027.github.io/monster-strike-toolbox/bond/) | [bond/](bond/README.md) | ![羈絆場次版本](https://img.shields.io/github/v/tag/emily4027/monster-strike-toolbox?filter=bond-v*&label=) |
 | 🗂️ 轉蛋資料庫 | 活動清單、卡池、角色名冊與「我的角色」；每日爬官網公告 | [開啟](https://emily4027.github.io/monster-strike-gacha-data/) | [另一個 repo](https://github.com/emily4027/monster-strike-gacha-data) | ![轉蛋資料庫版本](https://img.shields.io/github/v/tag/emily4027/monster-strike-gacha-data?sort=semver&label=) |
 
@@ -56,48 +56,62 @@ python -m http.server 8001     # 開 http://127.0.0.1:8001/monster-strike-toolbo
 ## 🧰 工具箱首頁（本頁）
 
 ### 🚀 整合入口
-- 卡片式導覽，點擊卡片即可前往對應工具。
-- 卡片由 `tools.js` 的工具清單自動產生，版面採 CSS Grid 自動排列，新增工具不需要改 HTML 或 CSS。
+- 三個工具各一張卡片，整張可點；轉蛋資料庫自成一塊，直接列出行事曆、抽到的角色、我的角色三個入口。
+- 入口由 `tools.js` 的工具清單自動產生，新增工具不需要改 HTML。
+- 左上角「外觀」切換淺色、深色或跟隨系統（五個工具共用同一個設定）；右上角是「使用說明」。
 
 ### 🔐 Google 登入 (Firebase Authentication)
-- 頁首的「登入」按鈕會開啟 Google 帳號選擇視窗。
-- 登入後顯示頭像與名稱；點擊該區塊並確認後即可登出。
-- 登入僅用於雲端儲存各工具的資料，電子郵件不會公開。
+- 頁首卡片右邊（手機在卡片底部）顯示資料存在哪：「未登入・僅存本機」或「已登入・資料存雲端」。
+- 「Google 登入」會開啟 Google 帳號選擇視窗；登入後顯示頭像、名稱與「登出」按鈕，登出前會提醒其他工具也會一起登出。
+- 登入僅用於雲端儲存各工具的資料，電子郵件不會公開；頁面最下面的「資料存在哪裡」有說明。
 - 登入狀態以 sessionStorage 暫存，重新開啟頁面時會立即顯示登入狀態，避免按鈕閃爍；實際狀態仍以 Firebase 回報為準，登入過期時會自動修正畫面。
-- Firebase SDK 超過 5 秒仍未載入時，登入按鈕會停用並提示「登入服務暫時無法使用，請重新整理頁面」。
+- 登入服務超過 5 秒沒回應時，登入按鈕會停用並顯示「登入服務暫時無法使用，請重新整理頁面。」；晚一點有回應會自動恢復。
 
 ### 🎨 視覺與互動
-- **3D 傾斜效果**：滑鼠移到卡片上時，依游標位置計算 `rotateX / rotateY`，卡片會跟著傾斜；卡片角落的裝飾圓圈有視差位移。
-- **動態背景**：緩慢旋轉的柔光漸層，不搶視覺焦點。
-- **主題色**：果實為綠色、抽卡為藍紫色，在 `tools.js` 中設定。
-- **GitHub 連結**：右上角可前往專案原始碼。
+- 版面和四個工具同一副骨架：頂列＋頁首卡，內容最寬 1216px。
+- 每張卡片的圖示方塊用該工具的代表色（和工具頁首的圖示方塊相同）；其餘是中性色，沒有漸層、陰影與動畫背景。
+- 頁尾有版本號（連到更新紀錄）與 GitHub 連結。
 
 ### 📱 響應式設計 (RWD)
-- 電腦版多欄卡片，手機版（寬度 600px 以下）自動改為單欄，並縮小標題與連結圖示。
+- 手機（寬度 768px 以下）是單欄橫式卡片；電腦與平板是三欄直式卡片，轉蛋資料庫的三個頁面橫排並對齊上面三欄。
+- 可點的地方高度都至少 44px。
 
 ---
 
 ## 🛠 工具箱首頁的開發
 
-### ➕ 新增一個工具卡片
+### ➕ 新增一個工具
 在 `tools.js` 的 `MS_TOOLS` 陣列多加一筆即可：
 
 ```js
 {
-    id: 'xxx',                 // 英文代號，卡片會帶有 card-xxx class
-    name: '新工具',              // 卡片標題
-    description: '一句話說明。', // 卡片說明
-    url: 'https://emily4027.github.io/monster-strike-xxx/',
-    emoji: '🎯',                // 卡片圖示
-    color: '#ff9800',           // 主題色：裝飾圓圈、按鈕 hover 底色
-    bg: '#fff3e0',              // 淺色底：圖示背景
-    // parent: 'gacha',         // （選填）附屬工具：填主工具 id，不產生獨立卡片，掛在主工具卡片下
+    id: 'xxx',                  // 英文代號（小寫英數與 -），卡片會帶有 card-xxx class
+    name: '新工具',              // 卡片標題與各工具的工具箱選單；和該工具頁面的大標題一致
+    description: '一句話說明',    // 卡片說明（不加句號）
+    url: 'https://emily4027.github.io/monster-strike-toolbox/xxx/',
+    emoji: '🎯',                // 沒填 icon 時的備用圖示
+    icon: 'bi-bullseye',        // 圖示：Bootstrap Icons 類名
+    color: '#ff9800',           // 代表色：卡片圖示方塊的底色
+    bg: '#fff3e0',              // （首頁已不使用，保留欄位）
+    // parent: 'gacha',         // （選填）附屬工具：選單裡縮排在主工具後面
+    // pages: [{ name: '頁面', description: '一句話', url: 'https://…', icon: 'bi-…' }],   // （選填）可以直接打開的頁面
 },
 ```
 
-附屬工具（有 `parent`）會顯示成主工具卡片下緣的小入口，懸浮選單裡排在主工具正後方並縮排；`parent` 找不到時當一般工具。
+- 一般工具是一張卡片。
+- 附屬工具（有 `parent`、沒有 `pages`）顯示成主工具卡片下緣的小入口；`parent` 找不到時當一般工具。
+- 有 `pages` 的工具（目前是轉蛋資料庫）在首頁自成一塊：標題列開 `url`，底下每個頁面一個入口。
+- 各工具的工具箱選單也讀這份清單：有 `parent` 的排在主工具正後方並縮排，`pages` 不影響選單。
 
-卡片樣式、配色與 3D 傾斜效果都會自動套用，不需要修改 `index.html`、`style.css` 或 `script.js`。若某張卡片需要特別的樣式，可以在 `style.css` 用 `.card-xxx` 個別調整。
+新工具在淺色、深色模式都用 `color` 這個色。想讓深色模式用另一個較亮的色，在 `style.css` 照現有 `--tool-<id>` 的寫法加一組，再加一行 `.card-xxx { --tool: var(--tool-xxx); }`（淺色值要和 `tools.js` 的 `color` 相同，`tests/home.test.js` 會比對）。
+
+### 🔖 發版時要同步的版本號
+工具箱每次發版，下面幾處要改成同一個版本（`tests/home.test.js` 會比對，漏改測試不會過）：
+
+- `CHANGELOG.md` 最上面的 `## [x.y.z]`
+- `index.html`、`help.html` 的 `<meta name="application-version">`
+- 這兩頁裡每個本地 `.css`／`.js` 後面的 `?v=x.y.z`
+- `index.html` 頁尾顯示的 `vx.y.z`
 
 ---
 
@@ -131,10 +145,12 @@ python -m http.server 8001     # 開 http://127.0.0.1:8001/monster-strike-toolbo
 
 ```
 .
-├── index.html      # 入口首頁（卡片模板、登入區塊、Firebase SDK 載入）
-├── style.css       # 樣式（CSS 變數、動畫、RWD、登入元件）
-├── tools.js        # 工具清單（卡片的名稱、說明、網址、圖示與主題色）
-├── script.js       # 互動腳本（產生卡片、3D 傾斜效果、登入狀態管理）
+├── index.html      # 入口首頁（頂列、頁首卡、登入區、Firebase SDK 載入）
+├── help.html       # 使用說明頁
+├── style.css       # 首頁與說明頁的樣式（共用外觀在 theme.css）
+├── tools.js        # 工具清單（名稱、說明、網址、圖示、代表色、直達頁面）
+├── script.js       # 產生入口、顯示登入狀態（不碰畫面的函式可在 Node 測試）
+├── favicon.svg     # 網站小圖示（四顆彈珠）
 ├── shared/         # 五個工具共用：firebase.js、shared.js
 ├── tests/          # node --test 測試
 ├── CHANGELOG.md    # 更新日誌
@@ -146,7 +162,7 @@ python -m http.server 8001     # 開 http://127.0.0.1:8001/monster-strike-toolbo
 ## 🛠 技術架構
 
 - **HTML5**：語意化結構。
-- **CSS3**：CSS 變數、Grid / Flexbox、`@keyframes` 動畫、媒體查詢。
+- **CSS3**：CSS 變數、Grid / Flexbox、媒體查詢。
 - **JavaScript**：原生 Vanilla JS，無需建置工具。
 - **外部資源（CDN）**：
   - Firebase Authentication SDK (11.6.1)

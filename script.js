@@ -1,109 +1,147 @@
-document.addEventListener('DOMContentLoaded', () => {
+// 工具箱首頁：依 tools.js 產生入口、顯示登入狀態。
+// 不碰畫面的函式（排版規則、HTML、登入狀態對照）掛在 window.MSHome，Node 下用 module.exports（tests/home.test.js）。
+(function (root) {
+    'use strict';
 
-    // ------------------------------------------------
-    // 0. 依 tools.js 的清單產生工具卡片
-    // ------------------------------------------------
-    const cardGrid = document.getElementById('card-grid');
-    const cardTemplate = document.getElementById('tool-card-template');
+    // =====================================================
+    // 入口：tools.js 的清單 → 卡片與資料區塊
+    // =====================================================
+    const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    function escapeHtml(value) {
+        return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+    }
 
-    const allTools = window.MS_TOOLS || [];
-    const toolIds = new Set(allTools.map(t => t.id));
-    // 有 parent 且主工具存在的是附屬工具：不產生獨立卡片；parent 找不到就當一般卡片
-    const isSubTool = t => !!t.parent && toolIds.has(t.parent);
+    const ID_RE = /^[a-z0-9-]+$/;
+    const ICON_RE = /^bi-[a-z0-9-]+$/;
+    const COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+    const hasText = (v) => typeof v === 'string' && v.trim() !== '';
+    const isHttps = (v) => {
+        if (typeof v !== 'string' || !/^https:\/\//.test(v)) return false;
+        try { return new URL(v).hostname !== ''; } catch (e) { return false; }
+    };
 
-    allTools.filter(t => !isSubTool(t)).forEach(tool => {
-        const card = cardTemplate.content.firstElementChild.cloneNode(true);
-        card.querySelector('.card-main-link').href = tool.url;
-        card.classList.add(`card-${tool.id}`);
-        card.style.setProperty('--card-color', tool.color);
-        card.style.setProperty('--card-bg', tool.bg);
-        const iconBox = card.querySelector('.emoji');
-        if (tool.icon) {
-            const i = document.createElement('i');
-            i.className = `bi ${tool.icon}`;
-            i.setAttribute('aria-hidden', 'true');
-            iconBox.replaceWith(i);
-        } else {
-            iconBox.textContent = tool.emoji;
+    // 只收 id（小寫英數與 -）、名稱、https 網址都有的工具；id 重複的留第一筆
+    function validTools(tools) {
+        const seen = new Set();
+        return (Array.isArray(tools) ? tools : []).filter((t) => {
+            if (!t || typeof t.id !== 'string' || !ID_RE.test(t.id) || seen.has(t.id)) return false;
+            if (!hasText(t.name) || !isHttps(t.url)) return false;
+            seen.add(t.id);
+            return true;
+        });
+    }
+
+    // 工具底下可以直接打開的頁面：只收有名稱與 https 網址的
+    function validPages(tool) {
+        return (Array.isArray(tool && tool.pages) ? tool.pages : []).filter((p) => p && hasText(p.name) && isHttps(p.url));
+    }
+
+    // 首頁怎麼排（順序都照清單）：
+    //   資料區塊 blocks：有 pages 的工具（不管有沒有 parent）
+    //   附屬入口 subs  ：沒有 pages、parent 指向另一個「沒有 pages、自己也沒有 parent」的工具 → 掛在那張卡片下緣
+    //   主卡片 cards   ：其餘
+    function planHome(tools) {
+        const valid = validTools(tools);
+        const byId = new Map(valid.map((t) => [t.id, t]));
+        const pagesOf = new Map(valid.map((t) => [t.id, validPages(t)]));
+        const isBlock = (t) => pagesOf.get(t.id).length > 0;
+        const isSub = (t) => {
+            if (isBlock(t) || !t.parent || t.parent === t.id) return false;
+            const parent = byId.get(t.parent);
+            return !!parent && !isBlock(parent) && !parent.parent;
+        };
+        return {
+            cards: valid.filter((t) => !isBlock(t) && !isSub(t))
+                .map((t) => ({ tool: t, subs: valid.filter((s) => isSub(s) && s.parent === t.id) })),
+            blocks: valid.filter(isBlock).map((t) => ({ tool: t, pages: pagesOf.get(t.id) })),
+        };
+    }
+
+    function iconHtml(item) {
+        if (ICON_RE.test(item.icon)) return `<i class="bi ${item.icon}"></i>`;
+        return hasText(item.emoji) ? `<span class="tool-emoji">${escapeHtml(item.emoji)}</span>` : '';
+    }
+
+    // style.css 沒列到的新工具靠 --card-color 上色；只收 #rgb／#rrggbb，其他寫法不輸出
+    function colorAttr(tool) {
+        return COLOR_RE.test(tool.color) ? ` style="--card-color: ${tool.color}"` : '';
+    }
+
+    // 卡片與資料區塊標題列共用：圖示、名稱（主連結）、說明、箭頭
+    function headHtml(tool, headingId) {
+        const desc = hasText(tool.description);
+        return `<span class="tool-icon" aria-hidden="true">${iconHtml(tool)}</span>`
+            + '<div class="tool-text">'
+            + `<h3 class="tool-name"${headingId ? ` id="${headingId}"` : ''}>`
+            + `<a class="card-main-link" href="${escapeHtml(tool.url)}"${desc ? ` aria-describedby="tool-desc-${tool.id}"` : ''}>${escapeHtml(tool.name)}</a></h3>`
+            + (desc ? `<p class="tool-desc" id="tool-desc-${tool.id}">${escapeHtml(tool.description)}</p>` : '')
+            + '</div>'
+            + '<i class="bi bi-arrow-right tool-go" aria-hidden="true"></i>';
+    }
+
+    function buildCardHtml(card) {
+        const subs = card.subs || [];
+        const subHtml = subs.length
+            ? `<div class="card-subtools">${subs.map((s) => `<a class="card-subtool" href="${escapeHtml(s.url)}">${escapeHtml(s.name)}</a>`).join('')}</div>`
+            : '';
+        return `<li class="tool-card card-${card.tool.id}"${colorAttr(card.tool)}>${headHtml(card.tool)}${subHtml}</li>`;
+    }
+
+    function buildBlockHtml(block) {
+        const tool = block.tool;
+        const items = block.pages.map((p) => `<li><a class="data-page" href="${escapeHtml(p.url)}">`
+            + (ICON_RE.test(p.icon) ? `<i class="bi ${p.icon} data-page-icon" aria-hidden="true"></i>` : '<span class="data-page-icon" aria-hidden="true"></span>')
+            + `<span class="data-page-text"><span class="data-page-name">${escapeHtml(p.name)}</span>`
+            + (hasText(p.description) ? `<span class="data-page-desc">${escapeHtml(p.description)}</span>` : '')
+            + '</span><i class="bi bi-arrow-right data-page-go" aria-hidden="true"></i></a></li>').join('');
+        return `<section class="data-block card-${tool.id}" aria-labelledby="block-${tool.id}"${colorAttr(tool)}>`
+            + `<div class="data-head">${headHtml(tool, `block-${tool.id}`)}</div>`
+            + `<ul class="data-pages" role="list">${items}</ul></section>`;
+    }
+
+    // 把入口畫進 #card-grid、#data-blocks；一個入口都沒有就顯示 #tools-empty。回傳排版結果
+    function renderHome(doc, tools) {
+        const plan = planHome(tools);
+        const grid = doc.getElementById('card-grid');
+        const blocks = doc.getElementById('data-blocks');
+        const empty = doc.getElementById('tools-empty');
+        if (grid) { grid.innerHTML = plan.cards.map(buildCardHtml).join(''); grid.hidden = !plan.cards.length; }
+        if (blocks) { blocks.innerHTML = plan.blocks.map(buildBlockHtml).join(''); blocks.hidden = !plan.blocks.length; }
+        if (empty) empty.hidden = plan.cards.length + plan.blocks.length > 0;
+        return plan;
+    }
+
+    // =====================================================
+    // 登入狀態
+    // =====================================================
+    const AUTH_TEXT = {
+        out: '未登入・僅存本機',
+        in: '已登入・資料存雲端',
+        failed: '登入服務暫時無法使用，請重新整理頁面。',
+    };
+
+    // 登入區要顯示成什麼樣子。
+    // status：'loading' 還沒收到 Firebase 的回報、'ready' 已回報、'failed' 登入服務載入逾時
+    // user  ：Firebase 回報的使用者（ready 才看）
+    // cached：sessionStorage 的快取（loading 時先照它顯示，開頁不閃）
+    function authView(state) {
+        const { status, user, cached } = state || {};
+        if (status === 'failed') {
+            return { loggedIn: false, loginDisabled: true, dot: 'is-error', error: true, text: AUTH_TEXT.failed, name: '', photoURL: '' };
         }
-        card.querySelector('.card-main-link').textContent = tool.name;
-        card.querySelector('p').textContent = tool.description;
-        // 附屬工具：卡片下緣的小入口（在 <a> 之外，點它開附屬工具網址）
-        const subs = allTools.filter(t => isSubTool(t) && t.parent === tool.id);
-        if (subs.length) {
-            const subBox = card.querySelector('.card-subtools');
-            subs.forEach(sub => {
-                const link = document.createElement('a');
-                link.className = 'card-subtool';
-                link.href = sub.url;
-                link.textContent = sub.name;
-                subBox.appendChild(link);
-            });
-            subBox.hidden = false;
+        const who = status === 'ready' ? user : (cached && cached.isLoggedIn ? cached : null);
+        if (who) {
+            return { loggedIn: true, loginDisabled: false, dot: 'status-online', error: false, text: AUTH_TEXT.in, name: who.displayName || '使用者', photoURL: who.photoURL || '' };
         }
-        cardGrid.appendChild(card);
-    });
-
-    console.log('%c 怪物彈珠工具箱 %c Ready ', 'background: #333; color: #fff; border-radius: 3px 0 0 3px; padding: 2px 5px;', 'background: #4caf50; color: #fff; border-radius: 0 3px 3px 0; padding: 2px 5px;');
-
-    // 頁尾年份：2025 起算，自動帶入今年
-    const copyrightYear = document.getElementById('copyright-year');
-    const currentYear = new Date().getFullYear();
-    if (copyrightYear && currentYear > 2025) {
-        copyrightYear.textContent = `2025–${currentYear}`;
+        return { loggedIn: false, loginDisabled: false, dot: 'status-offline', error: false, text: AUTH_TEXT.out, name: '', photoURL: '' };
     }
 
-    // ------------------------------------------------
-    // 2. Firebase 邏輯 (優化版：優先讀取本地快取)
-    // ------------------------------------------------
-    const loginBtn = document.getElementById('google-login-btn');
-    const userInfoBtn = document.getElementById('user-info');
-    const userDisplayNameSpan = document.getElementById('user-display-name');
-    const userPhotoImg = document.getElementById('user-photo');
-    const userPhotoFallback = document.getElementById('user-photo-fallback');
-    const privacyNote = document.getElementById('privacy-note');
-    const privacyNoteIcon = document.getElementById('privacy-note-icon');
-    const privacyNoteText = document.getElementById('privacy-note-text');
-
-    const AUTH_UNAVAILABLE_MESSAGE = '登入服務暫時無法使用，請重新整理頁面。';
-
-    // 登入服務狀態：'loading' 等待 SDK、'ready' 可使用、'failed' 載入超時
-    let authStatus = 'loading';
-
-    // 頭像：沒有照片網址或照片載入失敗時，改顯示預設的人像圖示
-    function setAvatar(photoURL) {
-        if (photoURL) {
-            userPhotoImg.src = photoURL;
-            userPhotoImg.hidden = false;
-            userPhotoFallback.hidden = true;
-        } else {
-            userPhotoImg.removeAttribute('src');
-            userPhotoImg.hidden = true;
-            userPhotoFallback.hidden = false;
-        }
-    }
-    userPhotoImg.addEventListener('error', () => setAvatar(''));
-
-    function showLoggedIn(displayName, photoURL) {
-        userDisplayNameSpan.textContent = displayName || '使用者';
-        setAvatar(photoURL);
-        loginBtn.style.display = 'none';
-        privacyNote.style.display = 'none';
-        userInfoBtn.style.display = 'flex';
-    }
-
-    function showLoggedOut() {
-        loginBtn.style.display = 'inline-flex';
-        privacyNote.style.display = 'flex';
-        userInfoBtn.style.display = 'none';
-    }
-
-    // 把 Firebase 錯誤轉成給使用者看的訊息；回傳 null 代表不需要提示
-    function getLoginErrorMessage(error) {
+    // 把 Firebase 的登入錯誤轉成給使用者看的話；回傳 null 代表不用提示
+    function loginErrorMessage(error) {
         switch (error && error.code) {
             case 'auth/popup-closed-by-user':
             case 'auth/cancelled-popup-request':
-                return null; // 使用者自己關掉視窗，不打擾
+                return null;   // 使用者自己關掉視窗
             case 'auth/popup-blocked':
                 return '登入視窗被瀏覽器擋下了，請允許此網站開啟彈出視窗後再試一次。';
             default:
@@ -111,94 +149,164 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // 🟢 優化步驟 A：一載入頁面，先檢查 sessionStorage
-    // 這樣使用者不用等 Firebase 初始化，就能馬上看到登入狀態，避免按鈕閃爍
-    const cachedIsLoggedIn = sessionStorage.getItem('ms_toolbox_isLoggedIn') === 'true';
+    // 登入狀態快取（sessionStorage，關掉分頁就沒了）：下次開頁先照它顯示，Firebase 回報後以回報為準
+    const CACHE_KEYS = { flag: 'ms_toolbox_isLoggedIn', name: 'ms_toolbox_displayName', photo: 'ms_toolbox_photoURL' };
 
-    if (cachedIsLoggedIn) {
-        console.log("讀取 sessionStorage 快取：已登入");
-        showLoggedIn(
-            sessionStorage.getItem('ms_toolbox_displayName'),
-            sessionStorage.getItem('ms_toolbox_photoURL')
-        );
-    } else {
-        showLoggedOut();
-    }
-
-    // 點擊登入
-    loginBtn.addEventListener('click', async () => {
-        if (authStatus !== 'ready') return; // SDK 還在載入就先忽略；載入失敗時按鈕會被停用
-        const provider = new window.GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: 'select_account' });
+    function readCache(storage) {
         try {
-            await window.signInWithPopup(window.firebaseAuth, provider);
-        } catch (error) {
-            console.error("登入失敗", error);
-            console.info("開發提示：請確認 index.html 的 Firebase Config 正確，並以 http(s) 開啟頁面（不要用 file://）。");
-            const message = getLoginErrorMessage(error);
-            if (message) alert(message);
+            return {
+                isLoggedIn: storage.getItem(CACHE_KEYS.flag) === 'true',
+                displayName: storage.getItem(CACHE_KEYS.name) || '',
+                photoURL: storage.getItem(CACHE_KEYS.photo) || '',
+            };
+        } catch (e) {
+            return { isLoggedIn: false, displayName: '', photoURL: '' };
         }
-    });
-
-    // 點擊使用者資訊區塊登出
-    userInfoBtn.addEventListener('click', async () => {
-        if (authStatus === 'failed') {
-            alert(AUTH_UNAVAILABLE_MESSAGE);
-            return;
-        }
-        if (authStatus !== 'ready') return;
-        if (confirm("確定要登出嗎？")) {
-            try {
-                await window.signOut(window.firebaseAuth);
-                // 登出時，UI 更新會由下面的 onAuthStateChanged 自動觸發
-            } catch (error) {
-                console.error("登出失敗", error);
-                alert(`登出失敗，請稍後再試。\n（錯誤代碼：${error.code || 'unknown'}）`);
-            }
-        }
-    });
-
-    // Firebase 載入超時：登入按鈕停用，並把隱私權提示換成錯誤訊息
-    function showAuthUnavailable() {
-        authStatus = 'failed';
-        loginBtn.disabled = true;
-        privacyNote.classList.add('is-error');
-        privacyNoteIcon.className = 'bi bi-exclamation-triangle-fill';
-        privacyNoteText.textContent = AUTH_UNAVAILABLE_MESSAGE;
     }
 
-    // 🟢 優化步驟 B：Firebase 初始化與狀態同步
-    // module script 載入 window.firebaseAuth 的時間不固定，每 100ms 檢查一次，最多等 5 秒
-    MSShared.waitFor(() => window.firebaseAuth, { interval: 100, timeout: 5000 }).then((ready) => {
-        if (ready) {
-            authStatus = 'ready';
+    function writeCache(storage, user) {
+        try {
+            if (user) {
+                storage.setItem(CACHE_KEYS.flag, 'true');
+                storage.setItem(CACHE_KEYS.name, user.displayName || '');
+                storage.setItem(CACHE_KEYS.photo, user.photoURL || '');
+            } else {
+                Object.values(CACHE_KEYS).forEach((key) => storage.removeItem(key));
+            }
+        } catch (e) { /* 無痕模式或停用儲存：不快取 */ }
+    }
 
-            // 監聽登入狀態 (這是最終的權威狀態)
-            // 如果 SessionStorage 說已登入，但這裡發現 Token 過期，會自動修正 UI 回未登入
-            window.onAuthStateChanged(window.firebaseAuth, (user) => {
-                if (user) {
-                    // Firebase 確認已登入 -> 更新 UI (確保資料是最新的)
-                    showLoggedIn(user.displayName, user.photoURL);
+    // 輪詢直到 check() 為真或逾時（共用檔沒載入時的備用，寫法同 shared/shared.js）
+    function waitFor(check, { interval = 100, timeout = 5000 } = {}) {
+        const safeCheck = () => { try { return !!check(); } catch (e) { return false; } };
+        return new Promise((resolve) => {
+            const deadline = Date.now() + timeout;
+            const tick = () => {
+                if (safeCheck()) return resolve(true);
+                if (Date.now() >= deadline) return resolve(false);
+                setTimeout(tick, interval);
+            };
+            tick();
+        });
+    }
 
-                    sessionStorage.setItem('ms_toolbox_isLoggedIn', 'true');
-                    sessionStorage.setItem('ms_toolbox_uid', user.uid);
-                    sessionStorage.setItem('ms_toolbox_photoURL', user.photoURL || '');
-                    sessionStorage.setItem('ms_toolbox_displayName', user.displayName || '');
+    // =====================================================
+    // 以下碰畫面，只在瀏覽器執行
+    // =====================================================
+    function initAuth(win) {
+        const doc = win.document;
+        const byId = (id) => doc.getElementById(id);
+        const el = {
+            status: byId('cloudStatus'), dot: byId('statusDot'), text: byId('cloudStatusText'),
+            login: byId('google-login-btn'), info: byId('user-info'), name: byId('user-display-name'),
+            avatar: byId('user-avatar'), fallback: byId('user-photo-fallback'), logout: byId('logout-btn'),
+        };
+        if (Object.values(el).some((node) => !node)) return;   // 頁面結構對不上（例如瀏覽器還留著舊版 HTML）：不動登入區
 
-                } else {
-                    // Firebase 確認未登入 -> 清除 UI
-                    showLoggedOut();
+        let storage = null;
+        try { storage = win.sessionStorage; } catch (e) { /* 儲存被停用 */ }
+        const state = { status: 'loading', user: null, cached: readCache(storage) };
+        let sdkReady = false;
 
-                    sessionStorage.removeItem('ms_toolbox_isLoggedIn');
-                    sessionStorage.removeItem('ms_toolbox_uid');
-                    sessionStorage.removeItem('ms_toolbox_photoURL');
-                    sessionStorage.removeItem('ms_toolbox_displayName');
-                }
-            });
-
-        } else {
-            console.warn("Firebase SDK 載入超時");
-            showAuthUnavailable();
+        // 頭像：沒有照片網址或照片載入失敗時，改顯示預設的人像圖示
+        function setAvatar(photoURL) {
+            if (photoURL) el.avatar.src = photoURL; else el.avatar.removeAttribute('src');
+            el.avatar.hidden = !photoURL;
+            el.fallback.hidden = !!photoURL;
         }
-    });
-});
+        el.avatar.addEventListener('error', () => setAvatar(''));
+
+        function render() {
+            const view = authView(state);
+            el.name.textContent = view.name;
+            setAvatar(view.photoURL);
+            el.login.disabled = view.loginDisabled;
+            el.login.style.display = view.loggedIn ? 'none' : 'inline-flex';
+            el.info.style.display = view.loggedIn ? 'flex' : 'none';   // theme.css 靠 style 裡的 flex 判斷「已登入」，不要改成 class
+            el.dot.className = `status-dot ms-dot ${view.dot}`;
+            el.status.classList.toggle('is-error', view.error);
+            el.text.textContent = view.text;
+            el.status.hidden = false;
+        }
+        render();
+
+        el.login.addEventListener('click', async () => {
+            if (!sdkReady) return;   // 登入服務還在載入：先不理；載入失敗時按鈕是停用的
+            const provider = new win.GoogleAuthProvider();
+            provider.setCustomParameters({ prompt: 'select_account' });
+            try {
+                await win.signInWithPopup(win.firebaseAuth, provider);   // 成功後畫面由下面的 onAuthStateChanged 更新
+            } catch (error) {
+                console.error('登入失敗', error);
+                const message = loginErrorMessage(error);
+                if (message) win.alert(message);
+            }
+        });
+
+        el.logout.addEventListener('click', async () => {
+            if (!sdkReady) return;
+            if (!win.confirm('登出後，其他工具也會一起登出。確定要登出嗎？')) return;
+            try {
+                await win.signOut(win.firebaseAuth);
+            } catch (error) {
+                console.error('登出失敗', error);
+                win.alert(`登出失敗，請稍後再試。\n（錯誤代碼：${(error && error.code) || 'unknown'}）`);
+            }
+        });
+
+        // Firebase 的回報才是準的：快取說已登入但其實過期了，這裡會改回未登入
+        function listen() {
+            sdkReady = true;
+            win.onAuthStateChanged(win.firebaseAuth, (user) => {
+                state.status = 'ready';
+                state.user = user ? { displayName: user.displayName || '', photoURL: user.photoURL || '' } : null;
+                writeCache(storage, state.user);
+                render();
+            });
+        }
+
+        // index.html 的 module script 把 firebaseAuth 掛到 window 的時間不固定：每 100ms 看一次，最多等 35 秒
+        const wait = (win.MSShared && win.MSShared.waitFor) || waitFor;
+        wait(() => win.firebaseAuth, { interval: 100, timeout: 35000 }).then((loaded) => { if (loaded) listen(); });
+
+        // 5 秒內沒收到第一次回報（沒載入，或載入了但沒回應）就顯示錯誤；之後回報晚到會自動恢復
+        wait(() => state.status === 'ready', { interval: 100, timeout: 5000 }).then((ready) => {
+            if (ready) return;
+            console.warn('登入服務逾時');
+            state.status = 'failed';
+            render();
+        });
+    }
+
+    function boot(win) {
+        const doc = win.document;
+        renderHome(doc, win.MS_TOOLS);
+
+        // 頁尾年份：2025 起算，自動帶到今年
+        const year = doc.getElementById('copyright-year');
+        const thisYear = new Date().getFullYear();
+        if (year && thisYear > 2025) year.textContent = `2025–${thisYear}`;
+
+        // 共用檔 shared/shared.js 沒載入時外觀選單打不開，整顆收起來（畫面仍照先前存的外觀或系統設定）
+        if (!win.MSShared) {
+            const menu = doc.querySelector('.page-tools');
+            if (menu) menu.hidden = true;
+        }
+
+        initAuth(win);
+    }
+
+    const api = {
+        escapeHtml, validTools, validPages, planHome, buildCardHtml, buildBlockHtml, renderHome,
+        AUTH_TEXT, authView, loginErrorMessage, readCache, writeCache, waitFor,
+    };
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+    if (root) {
+        root.MSHome = api;
+        if (root.document) {
+            const start = () => boot(root);
+            if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', start);
+            else start();
+        }
+    }
+})(typeof window !== 'undefined' ? window : undefined);

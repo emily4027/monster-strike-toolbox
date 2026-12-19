@@ -5,7 +5,8 @@
 | 約定 | 提供者 | 使用者 | 說明 |
 |---|---|---|---|
 | Firebase 專案與 Google 登入 | toolbox | 全部 | 同一個 Firebase 專案，各工具共用登入狀態 |
-| 工具清單 `tools.js` | toolbox | fruit-assign 懸浮工具箱、toolbox 首頁卡片 | 新增工具只加一筆資料 |
+| 工具清單 `tools.js` | toolbox | 5 個工具的工具箱選單、toolbox 首頁入口 | 新增工具只加一筆資料。（toolbox 1.14.0）`name` 用短名，和各工具頁面大標題一致；`color` 是該工具的淺色主色；選填 `pages: [{ name, description, url, icon }]`＝這個工具裡可以直接打開的頁面，首頁會把有 `pages` 的工具排成獨立區塊，選單不讀這個欄位 |
+| toolbox 首頁與說明頁的版本鎖定（1.14.0） | toolbox | toolbox 首頁、說明頁 | `index.html`、`help.html` 的 `application-version`、本地資源的 `?v=`、首頁頁尾版本要等於 `CHANGELOG.md` 最新版，`tests/home.test.js` 會比對；改 `theme.css`、`shared/` 發版時也要同步 |
 | 角色名冊 `characters.json`（2026-11-28 起只放 ★6 限定、期間限定與合作（非禮包）；2026-12-18 起合作收 ★5、★6（非禮包），★4 不收；`lastId` 之後才發新編號，移出的編號不再使用）／屬性表 `elements.json`（`{名稱: 屬性}`，常駐、本家 ★5、★4、合作禮包）／`pools.json`、Firestore `shared/roster`、`shared/characters`；名稱解析 `pools.js`（`splitCharacterName`／`baseCharacterName`／`fixCharacterName`）；共用角色查詢（1.5.0）`buildCharacterIndex(roster, { fixes })`＋`lookupCharacter(index, name)` → `{ id, name, element, kind }` 或 null（先拆同名編號與註記、套名稱修正，再比對名稱／別名／形態；名冊外一律 null，呼叫端不連結；各工具存名稱、讀取時才查）；`characterKey(index, name, fallback?)` → `cid:<id>`，查不到就沿用原名稱鍵（預設去掉同名編號與註記）；`characterNames(index, name)` → 本名、形態名、別名，查不到則回傳 `[name]` | gacha-data | gacha 角色按鈕、fruit-assign 匯入 | 名稱修正一處改、各工具跟著用；取消修正不會改回紀錄，出錯靠每日備份還原 |
 | `pools.json` match「年-月月=名稱」（2026-12-18 主對話核准，gacha-data 1.21.0）：活動年月相同、去掉年月後名稱完全相同才算（例 `"2026-12月=五等分的新娘"`）；只加不改，舊的 `"=名稱"`、`"年-月月+關鍵字"` 結果不變；解析只在 `pools.js`（readPools／matchingPools） | gacha-data | gacha 角色按鈕、gacha-data 行事曆與角色頁 | 舊快取的 pools.js 讀到新寫法只會對不到（那幾場暫時不列卡池按鈕），不會錯列；同一篇公告的轉蛋名稱互相包含時用 |
 | 名冊修改檔 Firestore `shared/roster`（2026-11-30 主對話核准，gacha-data 1.11.3 已上線）：`chars[編號]` 多選填 `base`（開表單時顯示的那隻 characters.json 內容）；`roster.js` 的 `applyEdits`／`foldEdits`／`pruneEdits` 共用同一個三方合併，`foldEdits` 與 `applyEdits`（1.12.0 起）多回傳 `conflicts`，`conflictText` 轉成說明文字 | gacha-data 角色頁編輯模式 | gacha-data 爬蟲寫回 | 只套用使用者改過的欄位；兩邊改成不同值時名冊維持現值、使用者值留在修改檔並印 `::warning::`；沒有 `base`（舊格式、舊快取網頁）只補不刪、不同就當衝突；`base` 不可流進 characters.json；firestore.rules 不變 |
@@ -18,5 +19,5 @@
 | 懸浮工具箱與外觀切換（toolbox 1.6.0／1.7.0，2026-11-28） | toolbox `shared/shared.js`、`theme.css` | 全部 | `MSShared.initToolboxFloat()` 載入自動執行（點按鈕開關、點外面／Esc 關、aria-expanded）；按鈕順序由 theme.css 的 CSS order 決定（工具箱最靠角、再 GitHub、再工具自己的），與 HTML 順序無關；外觀函式 getThemePref／setThemePref／applyTheme／buildThemeSwitchHtml／initThemeSwitch；設定存 localStorage `ms.shared.theme`（純字串 light／dark，選系統就刪 key，不經 store 的 JSON 包裝）；各工具 `<head>` 在 theme.css 前有一行內聯碼先套用、避免閃；各工具 HTML 保留開關備援 |
 | 管理員名單 Firestore `admins/{uid}` | 共用 | gacha、gacha-data | 存在即為管理員 |
 | Firestore 安全規則 `firestore.rules`（toolbox，2026-11-28 從主控台抄下） | Firebase 主控台（正本） | 全部 | 使用者只讀寫自己的 uid、`shared/*` 只有管理員可寫、`admins/*` 前端不能寫；改規則時主控台與 repo 副本同步 |
-| 附屬工具 `tools.js` 的 `parent` 欄位（toolbox 1.5.0） | toolbox | 首頁卡片、5 個工具懸浮選單 | 有 parent 的掛在主工具卡片下緣、選單縮排（`toolbox-sub`）；各工具 HTML 內建備援連結要同步補 |
+| 附屬工具 `tools.js` 的 `parent` 欄位（toolbox 1.5.0） | toolbox | 首頁卡片、5 個工具懸浮選單 | 選單裡排在主工具正後方並縮排（`toolbox-sub`）；首頁上，有 `parent` 沒 `pages` 的掛在主工具卡片下緣，有 `pages` 的自成一塊（目前的轉蛋資料庫）；各工具 HTML 內建備援連結要同步補 |
 | 共用 CSS `theme.css`（Claude 版，2026-11-27 使用者核准） | toolbox | 全部（線上引用 `https://emily4027.github.io/monster-strike-toolbox/theme.css`） | 各工具只覆寫 `--ms-accent`；改 theme.css 要先經主對話、5 個工具都看過畫面才 push；壞了 revert |

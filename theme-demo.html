@@ -8,9 +8,11 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="theme.css?v=1.15.0">
     <style>
-        /* 示範頁專用：強調色切換 */
+        /* 示範頁保留原有漸層與強調色切換。 */
+        .ms-page { background-image: var(--ms-bg-grad); }
+        .ms-btn-sm { min-height: 32px; }
         .demo-accents { display: flex; flex-wrap: wrap; gap: var(--ms-sp-2); justify-content: center; }
         .demo-swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--ms-surface); box-shadow: 0 0 0 1px var(--ms-border-strong); cursor: pointer; padding: 0; }
         .demo-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ms-text); }
@@ -28,7 +30,7 @@
             <a href="#">🗂️ 轉蛋資料庫</a><a href="#">📅 行事曆</a><a href="#">📖 角色</a>
         </div>
         <div class="ms-auth">
-            <span class="ms-auth-status"><span class="ms-dot"></span>未登入（資料存在這台裝置）</span>
+            <span class="ms-auth-status"><span class="ms-dot"></span>未登入・僅存本機</span>
             <button type="button" class="ms-login-btn"><i class="bi bi-google"></i> 用 Google 登入</button>
             <span class="ms-auth-status"><span class="ms-dot is-online"></span>已同步雲端</span>
             <button type="button" class="ms-user-chip">

@@ -20,4 +20,4 @@
 | 管理員名單 Firestore `admins/{uid}` | 共用 | gacha、gacha-data | 存在即為管理員 |
 | Firestore 安全規則 `firestore.rules`（toolbox，2026-11-28 從主控台抄下） | Firebase 主控台（正本） | 全部 | 使用者只讀寫自己的 uid、`shared/*` 只有管理員可寫、`admins/*` 前端不能寫；改規則時主控台與 repo 副本同步 |
 | 附屬工具 `tools.js` 的 `parent` 欄位（toolbox 1.5.0） | toolbox | 首頁卡片、5 個工具懸浮選單 | 選單裡排在主工具正後方並縮排（`toolbox-sub`）；首頁上，有 `parent` 沒 `pages` 的掛在主工具卡片下緣，有 `pages` 的自成一塊（目前的轉蛋資料庫）；各工具 HTML 內建備援連結要同步補 |
-| 共用 CSS `theme.css`（Claude 版，2026-11-27 使用者核准） | toolbox | 全部（線上引用 `https://emily4027.github.io/monster-strike-toolbox/theme.css`） | 各工具只覆寫 `--ms-accent`；改 theme.css 要先經主對話、5 個工具都看過畫面才 push；壞了 revert |
+| 共用 CSS `theme.css`（Claude 版，2026-11-27 使用者核准） | toolbox | 全部（線上引用 `https://emily4027.github.io/monster-strike-toolbox/theme.css`） | 各工具只設 `--ms-accent: var(--ms-tool-<id>)`（1.15.0 起工具色、字級 `--ms-fs-*`、控制項高度 `--ms-control-h`、`--ms-danger-text`、頂列／收合區／頁尾都在這裡，工具不可重複定義，`tests/theme.test.js` 會擋；gacha-data 有三個刻意覆寫）；發版時五個工具各頁的 `?v=` 要一起更新，先推 toolbox 再推 gacha-data；改 theme.css 要先經主對話、5 個工具都看過畫面才 push；壞了 revert |

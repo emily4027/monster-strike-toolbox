@@ -1,91 +1,49 @@
 /* 工具箱首頁（index.html）與使用說明頁（help.html）的樣式，1.14.0 整頁改版。
-   共用的顏色、字級、頁首卡（.ms-toolhead）、登入區、選單在 theme.css；這裡只放這兩頁自己的版面。
-   標「樣板同款」的幾段和抽卡統計／羈絆場次／果實分配各自 style.css 裡的寫法相同，之後整理 theme.css 時可以上移。 */
+   共用的顏色、字級、頁首卡、登入區與選單在 theme.css。 */
 
-/* ---------- 變數 ---------- */
-:root {
-    /* 樣板同款：白底上的主色字 */
-    --ms-accent-text: color-mix(in srgb, var(--ms-accent) 76%, var(--ms-text));
-    --home-danger-text: color-mix(in srgb, var(--ms-danger) 74%, var(--ms-text));
-    /* 四個工具的代表色：和各工具頁首圖示方塊同一個色（淺色值要和 tools.js 的 color 一致，測試會比對） */
-    --tool-fruit: #2e9d4f;
-    --tool-gacha: #4f5bd5;
-    --tool-bond: #d6336c;
-    --tool-gacha-data: #b64b00;
-}
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --tool-fruit: #5cc77d; --tool-gacha: #8b95f0; --tool-bond: #f06595; --tool-gacha-data: #f5a04a; }
-}
-:root[data-theme="dark"] { --tool-fruit: #5cc77d; --tool-gacha: #8b95f0; --tool-bond: #f06595; --tool-gacha-data: #f5a04a; }
-
-/* ---------- 頁面骨架 ---------- */
-/* 這兩頁沒有載入 Bootstrap，自己補 border-box（theme.css 的頁首卡是照 border-box 算的） */
-.ms-page, .ms-page *, .ms-page *::before, .ms-page *::after { box-sizing: border-box; }
-.ms-page { --ms-text-faint: var(--ms-text-muted); background-image: none; overflow-wrap: anywhere; }
-.ms-page [hidden] { display: none !important; }
-.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-.ms-compact .ms-shell { max-width: 1216px; padding: 8px 16px 20px; }
+.ms-page { overflow-wrap: anywhere; }
+.ms-compact .ms-shell { padding: 8px 16px 20px; }
 .home .ms-shell { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
 .home main { flex: 1 0 auto; }
-.ms-page.ms-compact :is(a, button, summary):focus-visible { outline: 2px solid var(--ms-accent-text); outline-offset: 2px; box-shadow: none; }
 
 /* ---------- A 頂列：左「外觀」選單、右「使用說明」（說明頁：左「工具箱首頁」） ---------- */
-.page-bar { position: relative; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; margin-bottom: 4px; }
-.ms-compact .page-tools { position: relative; inset: auto; margin-right: auto; padding: 0; border: 0; background: none; }
-.ms-compact .page-tools .toolbox-main-btn, .page-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 44px;
-    padding: 0 4px;
-    border: 0;
-    border-radius: 10px;
-    background: none;
-    box-shadow: none;
-    color: var(--ms-accent-text);
-    font: 600 14px/1 var(--ms-font);
-    text-decoration: none;
-    white-space: nowrap;
-    cursor: pointer;
-}
-.ms-compact .page-tools .toolbox-main-btn::after { content: "▾"; margin-left: 0; font-size: 12px; opacity: 1; }
-.page-link:hover { text-decoration: underline; }
+.page-bar { position: relative; z-index: 30; justify-content: space-between; margin-bottom: 4px; }
+.ms-compact .page-tools .toolbox-main-btn { border-radius: 10px; }
+.ms-compact .page-tools .toolbox-main-btn::after { margin-left: 0; font-size: var(--ms-fs-xs); opacity: 1; }
 .home .page-link { margin-left: auto; }   /* 外觀選單被收起來（共用檔沒載入）時，「使用說明」仍靠右 */
-.ms-compact .page-tools .toolbox-items-list { inset: calc(100% + 4px) auto auto 0; min-width: min(264px, calc(100vw - 24px)); max-height: none; padding: 6px; }
-.ms-compact .page-tools .ms-theme-switch { gap: 4px; }
-.ms-compact .page-tools .ms-theme-switch button { min-height: 44px; gap: 6px; border-radius: 8px; font-size: 14px; }
+.ms-compact .page-tools .toolbox-items-list { min-width: min(264px, calc(100vw - 24px)); max-height: none; padding: 6px; }
+.ms-compact .page-tools .ms-theme-switch button { gap: 6px; border-radius: 8px; font-size: var(--ms-fs-base); }
 .ms-compact .page-tools .ms-theme-switch button[aria-pressed="true"] { color: var(--ms-text); font-weight: 600; }
 
 /* ---------- B 頁首卡（沿用 theme.css 的 .ms-toolhead） ---------- */
-.ms-compact .ms-toolhead .ms-title { font-size: 23px; }
-.ms-toolhead .ms-subtitle { font-size: 14px; line-height: 1.5; color: var(--ms-text-muted); }
+.ms-toolhead .ms-subtitle { font-size: var(--ms-fs-base); line-height: 1.5; color: var(--ms-text-muted); }
 /* 標誌：四顆彈珠，一顆一個工具色；方塊不用實心底（和抽卡統計的靛藍圖示方塊區分） */
-.ms-compact .ms-toolhead .home-logo { border: 1px solid var(--ms-border); background: var(--ms-surface-2); color: var(--ms-accent-text); font-size: 22px; }
+.ms-compact .ms-toolhead .home-logo { border: 1px solid var(--ms-border); background: var(--ms-surface-2); color: var(--ms-accent-text); font-size: var(--ms-fs-xl); }
 .home-logo svg { display: block; width: 24px; height: 24px; }
-.logo-fruit { fill: var(--tool-fruit); }
-.logo-gacha { fill: var(--tool-gacha); }
-.logo-bond { fill: var(--tool-bond); }
-.logo-gacha-data { fill: var(--tool-gacha-data); }
-.ms-page .ms-toolhead .ms-auth-status { font-size: 14px; }
-.ms-page .ms-toolhead #cloudStatus.is-error { color: var(--home-danger-text); }
-.ms-page .ms-toolhead .ms-login-btn { min-height: 44px; border-color: var(--ms-border); background: var(--ms-surface-2); color: var(--ms-text); font-size: 14px; }
+.logo-fruit { fill: var(--ms-tool-fruit); }
+.logo-gacha { fill: var(--ms-tool-gacha); }
+.logo-bond { fill: var(--ms-tool-bond); }
+.logo-gacha-data { fill: var(--ms-tool-gacha-data); }
+.ms-page .ms-toolhead .ms-auth-status { font-size: var(--ms-fs-base); }
+.ms-page .ms-toolhead #cloudStatus.is-error { color: var(--ms-danger-text); }
+.ms-page .ms-toolhead .ms-login-btn { border-color: var(--ms-border); background: var(--ms-surface-2); color: var(--ms-text); font-size: var(--ms-fs-base); }
 .ms-page .ms-toolhead .ms-login-btn:hover:not(:disabled) { border-color: var(--ms-border-strong); background: var(--ms-surface); box-shadow: none; }
-.ms-page .ms-toolhead #user-info #logout-btn { min-height: 44px; font-size: 14px; }
+.ms-page .ms-toolhead #user-info #logout-btn { font-size: var(--ms-fs-base); }
 .ms-toolhead-side:has(#user-info[style*="flex"]) #user-photo-fallback { grid-area: av; }
-.ms-page .ms-toolhead #user-display-name { font-size: 14px; font-weight: 600; }
+.ms-page .ms-toolhead #user-display-name { font-size: var(--ms-fs-base); font-weight: 600; }
 
 /* ---------- C 主工具卡片 ----------
-   顏色：下面四個 .card-<id> 用上方的 --tool-<id>（淺深色各一個值）；
+   顏色：下面四個 .card-<id> 用 theme.css 的 --ms-tool-<id>（淺深色各一個值）；
    沒列到的新工具用 --card-color（script.js 依 tools.js 的 color 設在卡片上），兩個都沒有就用主色 */
 .tool-card, .data-block {
     --tool: var(--card-color, var(--ms-accent));
     --tool-text: color-mix(in srgb, var(--tool) 76%, var(--ms-text));
     --tool-contrast: var(--ms-accent-contrast);
 }
-.card-fruit { --tool: var(--tool-fruit); }
-.card-gacha { --tool: var(--tool-gacha); }
-.card-bond { --tool: var(--tool-bond); }
-.card-gacha-data { --tool: var(--tool-gacha-data); }
+.card-fruit { --tool: var(--ms-tool-fruit); }
+.card-gacha { --tool: var(--ms-tool-gacha); }
+.card-bond { --tool: var(--ms-tool-bond); }
+.card-gacha-data { --tool: var(--ms-tool-gacha-data); }
 
 .tool-grid { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .tool-card {
@@ -109,12 +67,12 @@
     border-radius: 13px;
     background: var(--tool);
     color: var(--tool-contrast);
-    font-size: 22px;
+    font-size: var(--ms-fs-xl);
     line-height: 1;
 }
-.tool-name { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.3; color: var(--ms-text); }
-.tool-desc { margin: 2px 0 0; font-size: 14px; line-height: 1.5; color: var(--ms-text-muted); text-wrap: balance; }
-.tool-go { font-size: 18px; color: var(--ms-text-muted); transition: transform .15s, color .15s; }
+.tool-name { margin: 0; font-size: var(--ms-fs-lg); font-weight: 700; line-height: 1.3; color: var(--ms-text); }
+.tool-desc { margin: 2px 0 0; font-size: var(--ms-fs-base); line-height: 1.5; color: var(--ms-text-muted); text-wrap: balance; }
+.tool-go { font-size: var(--ms-fs-lg); color: var(--ms-text-muted); transition: transform .15s, color .15s; }
 /* 主連結在名稱裡，::after 撐滿整張卡片：點卡片任何地方都開這個工具，讀屏只念工具名稱 */
 .card-main-link { color: inherit; text-decoration: none; }
 .card-main-link::after { content: ""; position: absolute; inset: 0; border-radius: 16px; }
@@ -132,7 +90,7 @@
     border-radius: 999px;
     background: var(--ms-surface-2);
     color: var(--ms-text);
-    font-size: 14px;
+    font-size: var(--ms-fs-base);
     text-decoration: none;
 }
 
@@ -155,11 +113,11 @@
     text-decoration: none;
     transition: background-color .15s;
 }
-.data-page-icon { justify-self: center; font-size: 20px; color: var(--tool-text); }
+.data-page-icon { justify-self: center; font-size: var(--ms-fs-h2); color: var(--tool-text); }
 .data-page-text { display: grid; min-width: 0; }
-.data-page-name { font-size: 16px; font-weight: 600; line-height: 1.35; }
-.data-page-desc { font-size: 13px; line-height: 1.45; color: var(--ms-text-muted); text-wrap: balance; }
-.data-page-go { font-size: 15px; color: var(--ms-text-muted); transition: transform .15s, color .15s; }
+.data-page-name { font-size: var(--ms-fs-h3); font-weight: 600; line-height: 1.35; }
+.data-page-desc { font-size: var(--ms-fs-sm); line-height: 1.45; color: var(--ms-text-muted); text-wrap: balance; }
+.data-page-go { font-size: var(--ms-fs-md); color: var(--ms-text-muted); transition: transform .15s, color .15s; }
 .data-page:active { background: var(--ms-surface-2); }
 .ms-page.ms-compact .data-page:focus-visible { outline-offset: -3px; border-radius: 12px; }
 
@@ -173,33 +131,23 @@
 
 /* ---------- E 底部：資料說明（收合）與頁尾 ---------- */
 .home-foot { margin-top: 16px; }
-.disclosure { border-top: 1px solid var(--ms-border); }
-.disclosure > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; color: var(--ms-accent-text); font-size: 14px; font-weight: 600; list-style: none; cursor: pointer; }
-.disclosure > summary::-webkit-details-marker { display: none; }
-.disclosure > summary i { font-size: 12px; transition: transform .15s; }
-.disclosure[open] > summary i { transform: rotate(90deg); }
-.disclosure-body { max-width: 46em; padding: 0 0 12px 20px; color: var(--ms-text-muted); font-size: 14px; line-height: 1.6; }
-.disclosure-body p { margin: 0 0 6px; }
-.page-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--ms-border); color: var(--ms-text-muted); font-size: 13px; }
-.page-foot p { margin: 0; }
-.page-foot a { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; color: inherit; text-decoration: none; }
-.page-foot a:hover { color: var(--ms-accent-text); text-decoration: underline; }
+.disclosure > summary { min-height: 48px; font-size: var(--ms-fs-base); }
+.disclosure > summary i { font-size: var(--ms-fs-xs); transition: transform .15s; }
 
 /* 工具清單讀不到時的提示（script.js 控制顯示） */
-.tools-empty { margin: 0; padding: 20px 16px; border: 1px dashed var(--ms-border-strong); border-radius: 16px; color: var(--ms-text-muted); font-size: 14px; text-align: center; }
-.tool-emoji { font-size: 22px; line-height: 1; }
+.tools-empty { margin: 0; padding: 20px 16px; border: 1px dashed var(--ms-border-strong); border-radius: 16px; color: var(--ms-text-muted); font-size: var(--ms-fs-base); text-align: center; }
+.tool-emoji { font-size: var(--ms-fs-xl); line-height: 1; }
 
 /* ---------- F 使用說明頁（help.html） ---------- */
-.help-section-title { margin: 0; padding: 16px 16px 12px; font-size: 17px; font-weight: 700; line-height: 1.4; }
+.help-section-title { margin: 0; padding: 16px 16px 12px; font-size: var(--ms-fs-lg); font-weight: 700; line-height: 1.4; }
 .help-tool-links { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .help-tool-links a { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px; border: 1px solid var(--ms-border); border-radius: 12px; background: var(--ms-surface-2); color: var(--ms-text); text-decoration: none; }
-.help-tool-links a i { color: var(--ms-accent-text); font-size: 18px; }
+.help-tool-links a i { color: var(--ms-accent-text); font-size: var(--ms-fs-lg); }
 .help .page-foot { margin-top: 4px; min-height: 44px; }
 
 /* ---------- 手機（< 768px） ---------- */
 @media (max-width: 767.98px) {
     .ms-compact .ms-shell { padding: 4px 12px 12px; }
-    .ms-compact .ms-toolhead .ms-title { font-size: 20px; }
     .ms-compact .help-head { padding-bottom: 12px; }   /* 說明頁的頁首卡沒有底部狀態列，自己補下內距 */
 }
 
@@ -209,12 +157,13 @@
     .tool-card { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "icon go" "text text"; align-items: start; align-content: start; row-gap: 16px; min-height: 0; padding: 22px; }
     .tool-icon { grid-area: icon; width: 52px; height: 52px; border-radius: 14px; font-size: 25px; }
     .tool-text { grid-area: text; }
-    .tool-go { grid-area: go; align-self: center; font-size: 20px; }
-    .tool-name { font-size: 20px; }
+    .tool-go { grid-area: go; align-self: center; font-size: var(--ms-fs-h2); }
+    .tool-name { font-size: var(--ms-fs-h2); }
     .card-subtools { grid-column: 1 / -1; margin-top: 0; }
     .data-block { margin-top: 16px; }
     .data-head { grid-template-areas: none; padding: 16px 22px; }
     .data-head .tool-icon, .data-head .tool-text, .data-head .tool-go { grid-area: auto; }
+    /* 圖示保持 21px，維持在 44px 方塊內的比例。 */
     .data-head .tool-icon { width: 44px; height: 44px; border-radius: 12px; font-size: 21px; }
     .data-head .tool-text { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px; }
     .data-head .tool-desc { margin: 0; }
@@ -222,7 +171,7 @@
     .data-pages > li { position: relative; border-top: 0; }
     .data-pages > li + li::before { content: ""; position: absolute; top: 14px; bottom: 14px; left: -8.5px; width: 1px; background: var(--ms-border); }
     .data-page { grid-template-columns: auto minmax(0, 1fr) auto; min-height: 68px; padding: 12px 22px; }
-    .data-page-icon { justify-self: start; font-size: 22px; }
+    .data-page-icon { justify-self: start; font-size: var(--ms-fs-xl); }
     .help-tool-links { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 }
 /* 平板寬度每欄只有 234px：縮小資料頁面的內距，說明才不會多折一行 */

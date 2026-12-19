@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <!-- 版本號：和 CHANGELOG.md 最新一版、下面每個本地 .css／.js 的 ?v=、頁尾顯示的版本一致（tests/home.test.js 會比對） -->
-    <meta name="application-version" content="1.14.1">
+    <meta name="application-version" content="1.15.0">
     <meta name="description" content="怪物彈珠工具箱：抽卡統計、果實分配、羈絆場次與轉蛋資料庫的入口。">
     <title>怪物彈珠工具箱</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -14,25 +14,18 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <!-- 外觀（深色／淺色／跟隨系統）：載入樣式前先套用，開頁不閃。5 個工具共用 ms.shared.theme -->
     <script>(function () { try { var t = localStorage.getItem('ms.shared.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();</script>
-    <link rel="stylesheet" href="theme.css?v=1.14.1">
-    <link rel="stylesheet" href="style.css?v=1.14.1">
+    <link rel="stylesheet" href="theme.css?v=1.15.0">
+    <link rel="stylesheet" href="style.css?v=1.15.0">
 </head>
 <body class="ms-page ms-compact home">
     <div class="ms-shell">
         <!-- 頂列：左「外觀」、右「使用說明」（位置和各工具頁的「工具箱／怎麼用」相同） -->
         <div class="page-bar">
-            <!-- 外觀選單：結構照各工具的工具箱選單，開關與切換由 shared/shared.js 處理。
-                 三顆按鈕直接寫在這裡（線條圖示）；shared.js 看到已經有 .ms-theme-switch 就不會再放一組 -->
+            <!-- 外觀選單由 shared/shared.js 產生，載入失敗時由 script.js 收起。 -->
             <div class="ms-float page-tools">
                 <div class="toolbox-menu-wrapper">
                     <button type="button" class="toolbox-main-btn" aria-haspopup="true" aria-expanded="false"><i class="bi bi-circle-half" aria-hidden="true"></i> 外觀</button>
-                    <div class="toolbox-items-list">
-                        <div class="ms-theme-switch" role="group" aria-label="外觀">
-                            <button type="button" data-theme-value="light" aria-pressed="false"><i class="bi bi-sun" aria-hidden="true"></i> 淺色</button>
-                            <button type="button" data-theme-value="dark" aria-pressed="false"><i class="bi bi-moon" aria-hidden="true"></i> 深色</button>
-                            <button type="button" data-theme-value="system" title="跟隨系統" aria-pressed="false"><i class="bi bi-circle-half" aria-hidden="true"></i> 系統</button>
-                        </div>
-                    </div>
+                    <div class="toolbox-items-list"></div>
                 </div>
             </div>
             <a class="page-link" href="help.html"><i class="bi bi-question-circle" aria-hidden="true"></i> 使用說明</a>
@@ -85,7 +78,7 @@
                 </div>
             </details>
             <footer class="page-foot">
-                <p>&copy; <span id="copyright-year">2025</span> Monster Strike Toolbox・<a href="https://github.com/emily4027/monster-strike-toolbox/blob/main/CHANGELOG.md" target="_blank" rel="noopener" title="更新紀錄">v1.14.1</a></p>
+                <p>&copy; <span id="copyright-year">2025</span> Monster Strike Toolbox・<a href="https://github.com/emily4027/monster-strike-toolbox/blob/main/CHANGELOG.md" target="_blank" rel="noopener" title="更新紀錄">v1.15.0</a></p>
                 <a class="github-project-link" href="https://github.com/emily4027/monster-strike-toolbox" target="_blank" rel="noopener"><i class="bi bi-github" aria-hidden="true"></i> GitHub</a>
             </footer>
         </div>
@@ -104,8 +97,8 @@
         window.onAuthStateChanged = onAuthStateChanged;
     </script>
 
-    <script src="shared/shared.js?v=1.14.1"></script>
-    <script src="tools.js?v=1.14.1"></script>
-    <script src="script.js?v=1.14.1"></script>
+    <script src="shared/shared.js?v=1.15.0"></script>
+    <script src="tools.js?v=1.15.0"></script>
+    <script src="script.js?v=1.15.0"></script>
 </body>
 </html>

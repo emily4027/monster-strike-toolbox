@@ -7,7 +7,7 @@
 // url         工具網址（https）
 // emoji       沒填 icon 時的備用圖示（舊版選單也用它）
 // icon        圖示：Bootstrap Icons 類名
-// color       代表色（淺色模式）：和該工具頁首的圖示方塊同色。首頁 style.css 的 --tool-<id> 要跟著改（測試會比對）；
+// color       代表色（淺色模式）：和該工具頁首的圖示方塊同色。theme.css 的 --ms-tool-<id> 要跟著改（測試會比對）；
 //             style.css 沒列到的新工具直接用這個色
 // bg          （首頁已不使用，保留欄位）
 // parent      （選填）主工具的 id：選單裡排在主工具正後方並縮排；

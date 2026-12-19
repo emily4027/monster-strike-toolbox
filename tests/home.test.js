@@ -178,19 +178,21 @@ test('tools.js：每筆都保有各工具選單要用的欄位，網址都是 ht
     assert.equal(tools.find((t) => t.id === 'gacha-data').parent, 'gacha');   // 選單裡仍縮排在抽卡統計下面
 });
 
-test('工具色：style.css 的 --tool-<id> 淺色值等於 tools.js 的 color，深色值兩處都有', () => {
-    const css = read('style.css');
+test('工具色：theme.css 的 --ms-tool-<id> 淺色值等於 tools.js 的 color，深色值兩處都有', () => {
+    const css = read('theme.css');
+    const home = read('style.css');
+    assert.ok(home.includes('--tool: var(--card-color, var(--ms-accent))'), '未列出的工具使用 tools.js 提供的顏色');
     const tools = loadTools();
     const found = {};
-    for (const m of css.matchAll(/--tool-([a-z0-9-]+):\s*(#[0-9a-f]{6})\b/gi)) (found[m[1]] = found[m[1]] || []).push(m[2].toLowerCase());
-    for (const id of CORE_IDS) assert.ok(found[id], `style.css 缺 --tool-${id}`);
+    for (const m of css.matchAll(/--ms-tool-([a-z0-9-]+):\s*(#[0-9a-f]{6})\b/gi)) (found[m[1]] = found[m[1]] || []).push(m[2].toLowerCase());
+    for (const id of CORE_IDS) assert.ok(found[id], `theme.css 缺 --ms-tool-${id}`);
     for (const [id, values] of Object.entries(found)) {
         const t = tools.find((x) => x.id === id);
-        assert.ok(t, `style.css 有 --tool-${id}，tools.js 沒有這個工具`);
-        assert.equal(values.length, 3, `--tool-${id} 要有淺色、跟隨系統的深色、手動深色三處`);
-        assert.equal(values[0], t.color.toLowerCase(), `--tool-${id} 的淺色值要等於 tools.js 的 color`);
-        assert.equal(values[1], values[2], `--tool-${id} 的兩個深色值要一樣`);
-        assert.ok(css.includes(`.card-${id} { --tool: var(--tool-${id}); }`), `缺 .card-${id}`);
+        assert.ok(t, `theme.css 有 --ms-tool-${id}，tools.js 沒有這個工具`);
+        assert.equal(values.length, 3, `--ms-tool-${id} 要有淺色、跟隨系統的深色、手動深色三處`);
+        assert.equal(values[0], t.color.toLowerCase(), `--ms-tool-${id} 的淺色值要等於 tools.js 的 color`);
+        assert.equal(values[1], values[2], `--ms-tool-${id} 的兩個深色值要一樣`);
+        assert.ok(home.includes(`.card-${id} { --tool: var(--ms-tool-${id}); }`), `缺 .card-${id}`);
     }
 });
 
@@ -273,7 +275,11 @@ test('index.html：script.js 與 theme.css 要用的元素都在，結構沒走�
     assert.match(html, /<header class="ms-header ms-toolhead home-head">/);
     assert.match(html, /<div id="user-info" class="ms-user-chip" style="display: none;">/, '帳號區是 div，登出要按裡面的按鈕');
     assert.match(html, /<div class="ms-float page-tools">\s*<div class="toolbox-menu-wrapper">\s*<button type="button" class="toolbox-main-btn"/, '外觀選單的結構要讓 shared.js 認得');
-    assert.deepEqual([...html.matchAll(/data-theme-value="([a-z]+)"/g)].map((m) => m[1]), ['light', 'dark', 'system']);
+    assert.match(html, /<div class="toolbox-items-list"><\/div>/);
+    const theme = require('../shared/shared.js').buildThemeSwitchHtml();
+    assert.deepEqual([...theme.matchAll(/data-theme-value="([a-z]+)"/g)].map((m) => m[1]), ['light', 'dark', 'system']);
+    for (const icon of ['sun', 'moon', 'circle-half']) assert.ok(theme.includes(`class="bi bi-${icon}" aria-hidden="true"`));
+    assert.doesNotMatch(theme, /\p{Extended_Pictographic}/u);
     for (const id of CORE_IDS) assert.ok(html.includes(`<circle class="logo-${id}"`), `標誌缺 ${id} 那一顆`);
     assert.match(html, /<link rel="icon" href="favicon\.svg" type="image\/svg\+xml">/);
     assert.match(html, /href="https:\/\/github\.com\/emily4027\/monster-strike-toolbox"/);

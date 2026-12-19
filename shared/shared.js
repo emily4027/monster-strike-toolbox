@@ -206,9 +206,9 @@
     // =====================================================
     const THEME_KEY = 'ms.shared.theme';
     const THEME_OPTIONS = [
-        { value: 'light', label: '☀️ 淺色', title: '淺色' },
-        { value: 'dark', label: '🌙 深色', title: '深色' },
-        { value: 'system', label: '🖥️ 系統', title: '跟隨系統' },
+        { value: 'light', icon: 'bi-sun', label: '淺色', title: '淺色' },
+        { value: 'dark', icon: 'bi-moon', label: '深色', title: '深色' },
+        { value: 'system', icon: 'bi-circle-half', label: '系統', title: '跟隨系統' },
     ];
 
     function normalizeTheme(value) {
@@ -243,7 +243,7 @@
     // 外觀切換按鈕組的 HTML（放在懸浮工具箱選單最下面）
     function buildThemeSwitchHtml() {
         return '<div class="ms-theme-switch" role="group" aria-label="外觀">'
-            + THEME_OPTIONS.map((o) => `<button type="button" data-theme-value="${o.value}" title="${o.title}" aria-pressed="false">${o.label}</button>`).join('')
+            + THEME_OPTIONS.map((o) => `<button type="button" data-theme-value="${o.value}" title="${o.title}" aria-pressed="false"><i class="bi ${o.icon}" aria-hidden="true"></i> ${o.label}</button>`).join('')
             + '</div>';
     }
 

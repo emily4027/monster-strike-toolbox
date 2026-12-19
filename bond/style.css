@@ -3,70 +3,26 @@
     --bs-body-font-family: var(--ms-font);
     --bs-body-bg: transparent;
     /* 本工具的強調色（共用風格只覆寫這個） */
-    --ms-accent: #d6336c;
-    --ms-accent-text: color-mix(in srgb, var(--ms-accent) 76%, var(--ms-text));
-    --ms-result-bg: color-mix(in srgb, var(--ms-accent) 9%, var(--ms-surface));
-    --ms-result-line: color-mix(in srgb, var(--ms-accent) 25%, var(--ms-surface));
+    --ms-accent: var(--ms-tool-bond);
     --bond-success-text: #16653f;
-    --bond-danger-text: #ae2439;
     --bond-ticket-text: #785200;
     --orb-light: #fff8e1;
 }
 @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --ms-accent: #f06595; --orb-light: #3a3220; --bond-success-text: #7ee3a6; --bond-danger-text: #ff9999; --bond-ticket-text: #ffd47a; }
+    :root:not([data-theme="light"]) { --orb-light: #3a3220; --bond-success-text: #7ee3a6; --bond-ticket-text: #ffd47a; }
 }
-:root[data-theme="dark"] { --ms-accent: #f06595; --orb-light: #3a3220; --bond-success-text: #7ee3a6; --bond-danger-text: #ff9999; --bond-ticket-text: #ffd47a; }
+:root[data-theme="dark"] { --orb-light: #3a3220; --bond-success-text: #7ee3a6; --bond-ticket-text: #ffd47a; }
 
-.ms-compact .main-container { max-width: 1216px; padding: 8px 16px 20px; }
-
-.page-bar { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
-.ms-compact .page-tools {
-    position: relative;
-    inset: auto;
-    margin-right: auto;
-    padding: 0;
-    border: 0;
-    background: none;
-}
-.ms-compact .page-tools .toolbox-main-btn, #howto-toggle {
-    padding: 0 4px;
-    gap: 6px;
-    background: none;
-    border: 0;
-    box-shadow: none;
-    font-size: 14px;
-    font-weight: 600;
-    white-space: nowrap;
-    color: var(--ms-accent-text);
-}
-.ms-compact .page-tools .toolbox-main-btn::after { content: "▾"; }
-.ms-compact .page-tools .toolbox-items-list {
-    inset: calc(100% + 4px) auto auto 0;
-    min-width: min(240px, 90vw);
-    max-height: 70dvh;
-    overflow-y: auto;
-}
-.ms-compact .page-tools .is-open .toolbox-items-list { max-height: 70dvh; }
-.ms-compact .page-tools .toolbox-items-list a { flex: none; }
-.ms-compact .ms-toolhead .ms-title { font-size: 23px; }
+.ms-compact .main-container { padding: 8px 16px 20px; }
 
 .ms-page {
-    --ms-text-faint: var(--ms-text-muted);
-    --ms-danger: var(--bond-danger-text);
-    background-image: none;
-    font-size: 15px;
     overflow-wrap: anywhere;
 }
-.ms-page [hidden] { display: none !important; }
-.ms-page :where(button, a, input:not([type="checkbox"]), select, summary), .ms-page .btn { min-height: 44px; }
-.ms-page :is(button, a, summary, input, select):focus-visible {
-    outline: 2px solid var(--ms-accent-text) !important;
-    outline-offset: 3px;
-}
+.ms-page :where(button, a, input:not([type="checkbox"]), select, summary), .ms-page .btn { min-height: var(--ms-control-h); }
 .ms-page :is(.text-secondary, .form-text, .text-muted), .today-label, .overview, .roster-summary { color: var(--ms-text-muted) !important; }
 .ms-page .text-success { color: var(--bond-success-text) !important; }
-.ms-page .text-danger { color: var(--bond-danger-text) !important; }
-.ms-page .modal .form-check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.ms-page .text-danger { color: var(--ms-danger-text) !important; }
+.ms-page .modal .form-check { display: flex; align-items: center; gap: 8px; min-height: var(--ms-control-h); }
 .ms-page .modal .form-check-label { padding-block: 10px; }
 .ms-page .form-select {
     background-image: linear-gradient(45deg, transparent 50%, var(--ms-text) 50%), linear-gradient(135deg, var(--ms-text) 50%, transparent 50%);
@@ -91,7 +47,7 @@
     color: var(--ms-accent-contrast);
 }
 .ms-page .btn.btn-accent {
-    font-size: 16px;
+    font-size: var(--ms-fs-h3);
     font-weight: 600;
     min-height: 48px;
     width: 100%;
@@ -114,10 +70,8 @@
     text-decoration: none;
 }
 
-.ms-page .ms-toolhead .ms-auth-status, .today-label { font-size: 14px; }
-.ms-page .ms-toolhead #user-info #logout-btn { min-height: 44px; }
+.ms-page .ms-toolhead .ms-auth-status, .today-label { font-size: var(--ms-fs-base); }
 .ms-compact .ms-toolhead #user-display-name { white-space: normal; overflow: visible; }
-.ms-page .ms-toolhead .ms-login-btn { min-height: 44px; }
 @media (min-width: 768px) {
     .ms-page .ms-toolhead-side { max-width: 100%; }
 }
@@ -129,7 +83,7 @@
     align-items: center;
     gap: 5px;
     color: var(--ms-accent-text);
-    font-size: 14px;
+    font-size: var(--ms-fs-base);
     font-weight: 600;
     text-decoration: none;
     border: 0;
@@ -137,8 +91,8 @@
     padding: 0 4px;
 }
 .ms-page :is(.daily-heading a, footer a, .text-action):hover { text-decoration: underline; }
-.ms-page :is(h2, h3, h4, .section-title) { font-size: 18px; font-weight: 600; margin: 0; }
-.ms-page h3 { font-size: 16px; }
+.ms-page :is(h2, h3, h4, .section-title) { font-size: var(--ms-fs-lg); font-weight: 600; margin: 0; }
+.ms-page h3 { font-size: var(--ms-fs-h3); }
 .ms-page h2 i { color: var(--ms-accent-text); }
 .ms-page .section-card {
     background: var(--ms-surface);
@@ -159,16 +113,16 @@
 .daily-heading h2 { margin-right: auto; }
 #accountsSection, #rosterSection, #rosterSection + details { margin-top: 20px; }
 #rosterSection .roster-head, .ms-page .accounts-heading, .account-tabs { margin-bottom: 12px; }
-.disclosure, #accountPanel details { border-top: 1px solid var(--ms-border); }
+#accountPanel details { border-top: 1px solid var(--ms-border); }
 .disclosure:last-of-type { border-bottom: 1px solid var(--ms-border); }
-.disclosure > summary, #accountPanel summary { min-height: 52px; padding: 14px 0; font-size: 16px; font-weight: 600; }
-#staminaSummary { float: right; font-size: 14px; color: var(--ms-text-muted); font-weight: 400; }
+.disclosure > summary, #accountPanel summary { min-height: 52px; padding: 14px 0; font-size: var(--ms-fs-h3); font-weight: 600; }
+#staminaSummary { float: right; }
 .welcome { max-width: 460px; margin: auto; display: grid; gap: 14px; }
 .welcome ol { margin: 0; line-height: 2; }
 
 /* 今天一起打 */
 #playSection { display: grid; grid-template-columns: minmax(0, 1fr); }
-.result-box { background: var(--ms-result-bg); border-radius: 12px; padding: 16px; text-align: center; font-size: 14px; }
+.result-box { background: var(--ms-result-bg); border-radius: 12px; padding: 16px; text-align: center; font-size: var(--ms-fs-base); }
 .totals { display: grid; grid-template-columns: 1fr 1fr; margin: 6px 0 12px; }
 .totals span + span { border-left: 1px solid var(--ms-result-line); }
 .totals strong { display: block; font-size: 32px; color: var(--ms-accent-text); line-height: 1.2; }
@@ -195,7 +149,7 @@
     align-items: center;
     column-gap: 12px;
     margin-top: 12px;
-    font-size: 14px;
+    font-size: var(--ms-fs-base);
 }
 .play-plan .roster-head span:nth-child(2) { grid-column: span 2; }
 .play-plan .roster-head span:nth-child(odd) { color: var(--ms-text-muted); }
@@ -220,8 +174,8 @@
 .play-chip[aria-pressed="true"]::before { content: "☑"; color: var(--ms-accent-text); }
 .play-chip:hover:not(:disabled), .account-tab:hover { border-color: var(--ms-accent-text); }
 .play-record:has(.play-confirm[hidden]):has(#playResult[hidden]) { display: none; }
-.play-record { font-size: 14px; display: flex; flex-direction: column; }
-.actual-summary, #actualPicker .play-chip { font-size: 16px; font-weight: 600; }
+.play-record { font-size: var(--ms-fs-base); display: flex; flex-direction: column; }
+.actual-summary, #actualPicker .play-chip { font-size: var(--ms-fs-h3); font-weight: 600; }
 .actual-summary { gap: 4px 20px; margin-bottom: 6px; }
 .actual-summary i { color: var(--ms-accent-text); margin-right: 6px; }
 #actualPicker .play-chip { --dot: 10px; border-width: 2px; border-radius: 10px; }
@@ -231,14 +185,14 @@
 #joinHint { display: flex; align-items: center; gap: 0 6px; flex-wrap: wrap; }
 #joinList { flex-basis: 100%; padding: 8px; background: var(--ms-surface-2); }
 .play-confirm { margin-top: auto; }
-#playPreview { padding: 8px 0; font-size: 15px; }
+#playPreview { padding: 8px 0; font-size: var(--ms-fs-md); }
 #playPreview strong { color: var(--ms-accent-text); }
 #playResult { white-space: pre-line; margin-top: 10px; color: var(--bond-success-text); }
 #playSection #scheduleToggle {
     border-top: 1px solid var(--ms-border);
     margin-top: 14px;
     padding: 10px 0 0;
-    min-height: 44px;
+    min-height: var(--ms-control-h);
     color: var(--ms-text);
     text-align: left;
 }
@@ -266,7 +220,7 @@
 .bond-card { border-top: 1px solid var(--ms-border); padding: 16px 0; }
 .bond-top { align-items: flex-start; margin-bottom: 12px; }
 .bond-top .actions { gap: 5px; }
-.bond-social, .bond-note, .need-sub, .bar-label, .history-item .meta { font-size: 14px; color: var(--ms-text-muted); }
+.bond-social, .bond-note, .need-sub, .bar-label, .history-item .meta { font-size: var(--ms-fs-base); color: var(--ms-text-muted); }
 .game-info, .reward-info { display: grid; align-content: start; gap: 12px; }
 .reward-info { border-top: 1px solid var(--ms-border); margin-top: 14px; padding-top: 14px; }
 .need-main { font-size: 26px; color: var(--ms-accent-text); font-weight: 700; }
@@ -275,7 +229,7 @@
 .progress-bar.games { background: var(--ms-accent); }
 .reward-info .progress { height: 6px; }
 .progress-bar.cycle { background: #926cca; }
-.ticket-line { background: var(--orb-light); border-radius: 8px; padding: 6px 10px; font-size: 14px; }
+.ticket-line { background: var(--orb-light); border-radius: 8px; padding: 6px 10px; font-size: var(--ms-fs-base); }
 .ticket-line, .reward-line.orb { color: var(--bond-ticket-text); }
 .btn-row .btn { flex: 1 1 auto; }
 .reward-info .btn-row { justify-content: flex-end; }
@@ -285,7 +239,7 @@
 
 /* 隊友名單 */
 .roster-groups { display: grid; gap: 20px; }
-.roster-group-title, .roster-group-row { display: flex; align-items: center; min-height: 44px; }
+.roster-group-title, .roster-group-row { display: flex; align-items: center; min-height: var(--ms-control-h); }
 .roster-sort { width: auto; }
 .roster-row { border-top: 1px solid var(--ms-border); }
 .roster-row[open] { background: var(--ms-surface-2); }
@@ -300,8 +254,8 @@
 .roster-row[open] > .roster-summary-line::before { transform: rotate(90deg); }
 .roster-who { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
 .roster-who strong { word-break: break-all; }
-.roster-meta { font-size: 14px; color: var(--ms-text-muted); word-break: break-all; }
-.roster-brief { font-size: 0.85rem; white-space: nowrap; flex-shrink: 0; }
+.roster-meta { font-size: var(--ms-fs-base); color: var(--ms-text-muted); word-break: break-all; }
+.roster-brief { font-size: var(--ms-fs-base); white-space: nowrap; flex-shrink: 0; }
 .roster-brief.pending { color: var(--ms-accent-text); font-weight: 700; }
 .roster-brief.done { color: var(--bond-success-text); }
 .roster-brief.idle { color: var(--ms-text-faint); }
@@ -309,7 +263,7 @@
 .roster-status { display: flex; flex-wrap: wrap; gap: 6px; }
 .roster-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .roster-chip {
-    border: none; border-radius: 6px; padding: 4px 8px; font-size: 0.85rem;
+    border: none; border-radius: 6px; padding: 4px 8px; font-size: var(--ms-fs-base);
     background: var(--ms-surface); color: var(--ms-accent-text);
 }
 .roster-chip.done { background: var(--ms-surface); color: var(--bond-success-text); }
@@ -333,8 +287,8 @@
 }
 .progress-who { display: flex; flex-direction: column; flex: 1 1 100%; }
 .progress-row input[type="number"] { width: 72px; }
-.progress-group { font-size: .8rem; font-weight: 700; color: var(--ms-accent-text); margin-top: 4px; }
-.own-badge { background: color-mix(in srgb, #7e57c2 16%, var(--ms-surface)); color: var(--ms-text); border-radius: 6px; padding: 1px 6px; font-size: 0.8rem; }
+.progress-group { font-size: var(--ms-fs-sm); font-weight: 700; color: var(--ms-accent-text); margin-top: 4px; }
+.own-badge { background: color-mix(in srgb, #7e57c2 16%, var(--ms-surface)); color: var(--ms-text); border-radius: 6px; padding: 1px 6px; font-size: var(--ms-fs-sm); }
 
 /* --- Toast --- */
 #toast {
@@ -369,16 +323,11 @@
 }
 @media (max-width: 767.98px) {
     .ms-compact .main-container { padding: 4px 12px 16px; }
-    .page-bar { margin-bottom: 4px; }
-    .ms-compact .ms-toolhead .ms-title { font-size: 20px; }
     .ms-compact .ms-toolhead { margin-bottom: 4px; padding-top: 8px; }
     .actual-summary { margin-bottom: 2px; }
     .ms-toolhead-side { margin-top: 6px; padding-block: 3px; }
-    .ms-page .ms-toolhead .ms-auth-status, .today-label { font-size: 13px; }
+    .ms-page .ms-toolhead .ms-auth-status, .today-label { font-size: var(--ms-fs-sm); }
     .ms-page .section-card { padding: 14px; }
-    .ms-page .form-control, .ms-page .form-select { min-height: 44px; }
-    .ms-compact .page-tools .toolbox-items-list .toolbox-item { min-height: 44px; }
-    .ms-page h2 { font-size: 17px; }
     .ms-page .daily-heading .desktop-only, .ms-page .desktop-only, #schedulePanel .table-responsive { display: none; }
     .play-mobile-list { display: block; }
     #playSection { line-height: 1.4; }
@@ -386,7 +335,7 @@
     .totals { margin: 4px 0 8px; }
     .totals strong { display: inline; font-size: 28px; vertical-align: middle; }
     .play-next { padding-top: 8px; }
-    .play-next-pills { font-size: 22px; margin: 2px 0; line-height: 1.3; }
+    .play-next-pills { font-size: var(--ms-fs-xl); margin: 2px 0; line-height: 1.3; }
     .play-plan .roster-head { margin-top: 6px; column-gap: 8px; }
     /* 查看按鈕跨兩行，保留觸控範圍和完整預告。 */
     .play-confirm:has(#joinList[hidden]) {
@@ -400,12 +349,11 @@
     .play-confirm:has(#joinList[hidden]) #joinToggle { grid-column: 2; grid-row: 1 / 3; }
     .play-confirm:has(#joinList[hidden]) #playPreview { padding: 0; }
     #playPreview { padding: 3px 0 6px; }
-    .ms-compact .page-tools :is(.ms-theme-switch button, .toolbox-main-btn) { min-height: 44px; }
     .need-main { font-size: 24px; }
     .account-head .actions { width: 100%; justify-content: space-between; }
     .roster-summary-line { flex-wrap: wrap; padding-inline: 4px; }
     .roster-brief { white-space: normal; }
     .roster-body { padding-left: 12px; }
-    .ms-page :is(.form-control, .form-select) { font-size: 16px; }
+    .ms-page :is(.form-control, .form-select) { font-size: var(--ms-fs-h3); }
     #toast { left: 16px; right: 16px; top: 12px; max-width: none; }
 }

@@ -530,7 +530,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 renderAuthUI(null);
                 isCloudMode = false;
                 isCloudLoading = false;
-                updateCloudStatus('offline', '未登入 (離線模式，資料存在本機)');
+                updateCloudStatus('offline', '未登入・僅存本機');
             }
         });
 

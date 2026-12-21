@@ -16,6 +16,15 @@
 - 回歸工具（不公開）：`E:\Computer Science\Data\Monster-Strike\outputs\2026-12-22-全面審查\回歸工具\`：`news/` 222 篇歷史公告、`regress.js`／`reapply.js` 新舊解析比對（引數用 `C:/`、`E:/` 路徑；舊版程式用 `git archive <tag>` 取到暫存夾）、`g1.mjs` 抽卡兩台裝置實測。
 - 審查：Codex 5 小時額度滿時改由 Sonnet 子代理審（照 delegation 四欄）。
 
+## 待排：小試 playwright-cli（不急，排在修正清單手上那批之後）
+來源：「共用｜影片文章」12-22 轉交，轉述使用者同意小試；還沒開始、沒安裝。安裝前先跟使用者確認一次（套件名稱、來源、下載大小）。
+- 目標：用它的 WebKit＋iPhone 尺寸，看能不能抓到現有做法看不到的問題，回答「留／不留」。只挑一頁，建議羈絆「今天一起打」（Safari 未測）。
+- 產出：WebKit 與 Chromium 同尺寸截圖對照、主要操作各點一次、裝了多少 MB、一次檢查多久、留或不留的理由；附實際指令輸出，寫明 WebKit 模擬不等於真 iPhone Safari、哪些仍要真手機測。
+- 不做：不改網頁程式（問題先列出來）、不登入真帳號、不寫 Firestore（用本機預覽）、不接 CI、不寫成規則、不推到其他頁、不用 `--extension` 連使用者的 Chrome。
+- 回滾：不放進 repo 的正式依賴；不留就移除套件和這次下載的瀏覽器檔；用完關瀏覽器與本機伺服器。
+- 資料：https://github.com/microsoft/playwright-cli （指令以 README 為準）；評估紀錄在 `E:\Computer Science\Claude\docs\media-log.md` 最後一列。
+- 做完或卡住時傳一則給 `local_b92bc5ca-8b69-4113-826b-d3e0c024dfd1`（留／不留＋一句理由）。
+
 ## 等使用者
 見修正清單「等使用者」三項（取消亞絲娜名稱修正、羈絆換日歸零實測、Firebase 用量與自動索引）。
 

@@ -14,6 +14,8 @@
 
     function sanitizeLocalData(raw) {
         if (!raw || !Array.isArray(raw.accounts)) return null;
+        // 持有角色清單的備份也有 accounts，但沒有隊友名單：當成羈絆備份載入會把資料清空
+        if (raw.units && !Array.isArray(raw.roster)) return null;
         const data = L.sanitizeData(raw);
         return raw.accounts.length > 0 && data.accounts.length === 0 ? null : data;
     }

@@ -889,3 +889,9 @@ test('別分頁上傳後，舊版分頁清空本機 (沒有記號)：擋下空�
     assert.deepEqual(levels(w.cloud), [300, 100, 100]);
     assert.equal(w.cloud.settings.staminaPerGame, 90);
 });
+
+test('持有角色清單的備份 (有 accounts、units，沒有 roster) 不能當成羈絆備份', () => {
+    assert.equal(S.sanitizeLocalData({ accounts: [{ id: 'a', name: '大號' }], units: { a: [] } }), null);
+    assert.ok(S.sanitizeLocalData({ accounts: [account('a')] }));
+    assert.ok(S.sanitizeLocalData({ accounts: [account('a')], roster: [], units: {} }));
+});

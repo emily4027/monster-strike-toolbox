@@ -66,7 +66,8 @@ module.exports = function screen(initial, members, saved = {}) {
         Object.assign(context, {
             window: { firebaseAuth: {}, onAuthStateChanged(_, fn) { callback = fn; } },
             currentUser: null, awaitingAuth: true, authRevision: 0, clearTimeout, saveTimer: null,
-            USER_CACHE_KEY: 'user', renderAuthUI() {}, updateCloudStatus() {}, clearLocalCopy() {},
+            USER_CACHE_KEY: 'user', renderAuthUI() {}, updateCloudStatus() {},
+            tabState: { getOwner: () => null, isDirty: () => false }, clearLocalCopy(uid) { context.cleared = uid; },
             loadFromCloud() { context.isCloudLoading = false; run('render()'); },
         });
         await run(part('const waitForFirebase =', 'function fixCurrentAccount()') + '\ninitFirebaseAuth()');

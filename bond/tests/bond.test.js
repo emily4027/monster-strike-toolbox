@@ -472,3 +472,45 @@ test('今天一起打：規劃考慮隊伍位子；記錄一場時全部組合�
     const plan2 = L.planPlayTogether(L.normalizeData(d, TODAY).data, ['A', 'B', 'C'], ['Z', 'X'], TODAY);
     assert.equal(plan2.total, 1, 'Z 還差 1 場');
 });
+
+// ---- 2026-12-22 全面審查的回歸測試 ----
+const player = (id, name, extra = {}) => ({ id: 'P' + id, social: { platform: 'LINE', customPlatform: '', handle: name }, note: '', createdAt: 1, members: [{ id, name, level: 1500, createdAt: 1, ...extra }] });
+const account = (id, extra = {}) => ({ id, name: id, level: 1500, createdAt: 1, bonds: [], history: [], ...extra });
+
+test('刪掉有過歷史的隊友，重新整理後不會自己回到名單', () => {
+    const old = { ...L.makeBond({ partnerPlayerId: 'm1', partnerGameName: '小明', partnerLevel: 1500 }, TODAY, 1), id: 'h1', endedAt: 1 };
+    let data = L.normalizeData(L.sanitizeData({ settings, roster: [player('m1', '小明'), player('m2', '小華')], accounts: [account('a', { history: [old] })] }), TODAY).data;
+    data.roster = data.roster.filter((p) => p.id !== 'Pm1');
+    for (let i = 0; i < 3; i++) data = L.normalizeData(L.sanitizeData(JSON.parse(JSON.stringify(data))), TODAY).data;
+    assert.deepEqual(data.roster.map((p) => p.id), ['Pm2']);
+    assert.equal(data.accounts[0].history[0].partnerGameName, '小明');
+});
+
+test('等級改變讓上限低於已打場數：還差 1 場，不會卡在 0', () => {
+    const s = L.todayStatus(bondWith(1500, { gamesPlayed: 4 }), 800, settings, TODAY);
+    assert.equal(s.completedToday, false);
+    assert.equal(s.remainingGames, 1);
+    assert.equal(s.remainingStamina, 60);
+});
+
+test('不認得的新欄位在清洗後保留 (隊友、玩家、帳號、羈絆)', () => {
+    const p = player('m1', '小明', { fav: true }); p.tag = 'x';
+    const d = L.sanitizeData({ settings, roster: [p], accounts: [account('a', { color: 3, bonds: [{ ...L.makeBond({ partnerPlayerId: 'm1' }, TODAY, 1), memo: 'y' }] })] });
+    assert.equal(d.roster[0].members[0].fav, true);
+    assert.equal(d.roster[0].tag, 'x');
+    assert.equal(d.accounts[0].color, 3);
+    assert.equal(d.accounts[0].bonds[0].memo, 'y');
+});
+
+test('排程：總場數仍是最少，而且比每場重挑少換人', () => {
+    let seed = 7; const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+    for (let i = 0; i < 2000; i++) {
+        const k = 1 + rnd(3), needs = Array.from({ length: 1 + rnd(6) }, (_, order) => ({ id: 'a' + order, need: rnd(5), order }));
+        const max = Math.max(...needs.map((x) => x.need)), sum = needs.reduce((n, x) => n + x.need, 0);
+        const r = L.scheduleGames(needs, k);
+        assert.equal(r.total, Math.max(max, Math.ceil(sum / k)));
+        needs.forEach((x) => assert.equal(r.steps.reduce((n, s) => n + (s.accountIds.includes(x.id) ? s.games : 0), 0), x.need));
+    }
+    const four = Array.from({ length: 4 }, (_, order) => ({ id: 'a' + order, need: 3, order }));
+    assert.deepEqual(L.scheduleGames(four, 2).steps.map((s) => s.games), [3, 3]);
+});

@@ -165,14 +165,14 @@ test('匿名範例連打兩場，正確加入、略過、完成並從完成清�
     const { click, get, context } = ui;
     assert.match(byClass(ui, 'today-overview'), /3 段未完成0 段已羈完/);
     assert.match(get('joinList').label, /帳號A × 乙的小號/);
-    assert.match(get('scheduleToggle').label, /最少 2 場/);
+    assert.match(get('scheduleToggle').label, /預計 2 場/);
     assert.match(get('playPreview').label, /4 段/);
     click('recordPlayBtn');
     assert.equal(ui.run('document.activeElement.id'), 'recordPlayBtn');
     assert.match(get('playResult').label, /已記錄 4 段.*2 段羈絆達成/);
     assert.deepEqual(context.data.accounts.map((a) => a.history[0].partnerPlayerId), ['p_b', 'p_a']);
     assert.match(byClass(ui, 'today-overview'), /2 段未完成2 段已羈完/);
-    assert.match(get('scheduleToggle').label, /最少 1 場/);
+    assert.match(get('scheduleToggle').label, /預計 1 場/);
     assert.match(get('playPreview').label, /預計 2 段.*略過 2 段：2 段今天已完成/);
     click('recordPlayBtn');
     assert.match(get('playResult').label, /已記錄 2 段.*略過 2 段：2 段今天已完成/);
@@ -280,4 +280,63 @@ test('本機選擇會去重並排除不存在的 ID，自己帳號同名仍分�
     ui.click('recordPlayBtn');
     assert.deepEqual(ui.context.data.accounts[0], before);
     assert.equal(ui.context.data.accounts[1].history.length, 1);
+});
+
+test('全部羈完自動取消的隊友，按「還沒滿」後會選回同行', () => {
+    const data = fixture();
+    const [first, second] = members;
+    // 第一位隊友再打一場就滿，第二位還要打很多場
+    data.accounts.forEach((acc) => {
+        acc.bonds = [first, second].map((id) => ({ ...L.makeBond({ partnerPlayerId: id }, '2026-11-08', 1), id: acc.id + id, gamesPlayed: id === first ? 99 : 0 }));
+        acc.history = [];
+    });
+    data.roster.forEach((p) => p.members.forEach((m) => { m.level = data.accounts[0].level; }));
+    const ui = screen(L.normalizeData(L.sanitizeData(data), '2026-11-08').data, members);
+    ui.click('recordPlayBtn');
+    assert.equal(ui.run('playMembers.join()'), second);
+    const done = ui.context.data.accounts[0].history.find((h) => h.partnerPlayerId === first);
+    ui.run(`undoCompletion(${JSON.stringify(ui.context.data.accounts[0].id)}, ${JSON.stringify(done.id)})`);
+    assert.deepEqual([...ui.run('playMembers')].sort(), [first, second].sort());
+    // 已經手動選回的不能再加一次，不然一場會記成兩場
+    ui.run(`autoRemoved.add(${JSON.stringify(first)})`);
+    const other = ui.context.data.accounts[1], h = other.history.find((x) => x.partnerPlayerId === first);
+    ui.run(`undoCompletion(${JSON.stringify(other.id)}, ${JSON.stringify(h.id)})`);
+    assert.equal(ui.run('playMembers').filter((id) => id === first).length, 1);
+});
+
+test('在別的頁面登出後才打開：清掉已上傳過的別人資料，沒上傳的留著', async () => {
+    for (const [owner, dirty, user, expected] of [['old', false, null, 'old'], ['old', true, null, undefined], ['me', false, { uid: 'me' }, undefined], ['old', false, { uid: 'me' }, 'old']]) {
+        const ui = screen(fixture(), members);
+        const auth = await ui.startAuth();
+        ui.context.tabState = { getOwner: () => owner, isDirty: () => dirty };
+        ui.context.store.del = () => {};
+        await auth(user);
+        assert.equal(ui.context.cleared, expected, `${owner} ${dirty} ${user && user.uid}`);
+    }
+});
+
+test('回到分頁：別台改過才重新載入，有沒上傳的修改或剛查過就不查', async () => {
+    const source = readFileSync(require.resolve('../script.js'), 'utf8');
+    const from = source.indexOf('const CLOUD_CHECK_GAP');
+    const code = source.slice(from, source.indexOf('// 網路恢復後重試載入', from));
+    const make = ({ dirty = false, version = 2, editing = null } = {}) => {
+        const log = { reads: 0, loads: 0 };
+        const check = new Function('L', 'log', 'dirty', 'version', 'editing', `
+            const currentUser = { uid: 'u' }, isCloudMode = true, isCloudLoading = false, hasPendingCloudSave = false, authRevision = 0, data = {};
+            const tabState = { isDirty: () => dirty, getStamp: () => ({ version: 1, updatedAt: null }) };
+            const cloudRef = () => null, loadFromCloud = async () => { log.loads++; };
+            const document = { querySelector: () => editing };
+            const window = { getDoc: async () => { log.reads++; return { exists: () => true, data: () => ({ version }) }; } };
+            ${code}; return checkCloudUpdate;`)(L, log, dirty, version, editing);
+        return { log, check };
+    };
+    const changed = make();
+    await changed.check(); await changed.check();
+    assert.deepEqual(changed.log, { reads: 1, loads: 1 });
+    const same = make({ version: 1 }); await same.check();
+    assert.deepEqual(same.log, { reads: 1, loads: 0 });
+    const dirty = make({ dirty: true }); await dirty.check();
+    assert.deepEqual(dirty.log, { reads: 0, loads: 0 });
+    const editing = make({ editing: {} }); await editing.check();
+    assert.deepEqual(editing.log, { reads: 0, loads: 0 });
 });

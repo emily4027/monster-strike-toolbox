@@ -156,7 +156,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 修改資料的唯一入口：改完存檔、重畫
     // 改完後統一整理：自己帳號隊友的名稱 / 等級跟著更新、失效的修正場數清掉 (bond.js normalizeData)
-    function commit(mutate) {
+    // soon：改等級時手指還按在別的按鈕上，馬上重畫會讓那一下點擊落空，等放開再畫
+    let pressing = false, renderTimer = 0;
+    ['pointerdown', 'pointerup', 'pointercancel'].forEach((type) => document.addEventListener(type, () => { pressing = type === 'pointerdown'; }, true));
+    let changedInput = null;
+    function renderSoon() {
+        changedInput = document.activeElement;
+        const later = () => {
+            clearTimeout(renderTimer);
+            renderTimer = setTimeout(() => {
+                // 已經在打下一格：等那格也離開再畫，才不會把打到一半的字清掉
+                const el = document.activeElement;
+                if (pressing || (el && el.tagName === 'INPUT' && el !== changedInput && document.hasFocus())) later();
+                else render();
+            }, 60);
+        };
+        later();
+    }
+    function commit(mutate, { soon = false } = {}) {
         const before = clone(data);
         mutate();
         // 自己兩個帳號之間的羈絆是同一段：這次改了哪一邊，就複製到另一邊
@@ -175,7 +192,7 @@ document.addEventListener('DOMContentLoaded', () => {
             syncNotice('這個工具的登入狀態在別的分頁變了，這個分頁的修改沒有存到這台電腦，請先下載備份，再重新整理。', 'error');
         }
         fixCurrentAccount();
-        render();
+        if (soon) renderSoon(); else render();
         if (n.cleared > 0) showToast(`等級差或每場體力變了，${n.cleared} 段羈絆的場數已重新估算`, 'info');
     }
 
@@ -351,12 +368,13 @@ document.addEventListener('DOMContentLoaded', () => {
         data = tabState.open();
     }
 
-    function loadFromCloud() {
+    // background：回到分頁時的檢查。編輯視窗開著就不換資料 (表單存檔會蓋掉剛載入的內容)，讀不到也不改連線狀態
+    function loadFromCloud(background = false) {
         const revision = authRevision;
-        return withCloudLock(() => loadFromCloudLocked(revision));
+        return withCloudLock(() => loadFromCloudLocked(revision, background));
     }
 
-    async function loadFromCloudLocked(revision) {
+    async function loadFromCloudLocked(revision, background = false) {
         if (revision !== authRevision || !currentUser) return;
         const uid = currentUser.uid;
         const stampKey = S.keys.stamp + uid;
@@ -370,6 +388,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 // 一直有別的分頁在存：拿舊快照套用會把版本倒退，當作載入失敗，之後再試
                 if (attempt === 4) throw new Error('讀取期間雲端資料一直被其他分頁更新');
             }
+            if (background && isEditing()) return;
             if (!tabState.attached()) reattachLocal();
             else pullFromOtherTabs();
 
@@ -407,7 +426,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     upload = confirm('本機還留著另一個帳號的資料，而目前登入的帳號在雲端還沒有資料。\n\n' +
                         '按「確定」：上傳到目前登入的帳號。\n按「取消」：不上傳，並清空本機資料。');
                     if (revision !== authRevision) return;
-                    if (!tabState.attached() || store.get(stampKey) !== before) return loadFromCloudLocked(revision);
+                    if (!tabState.attached() || store.get(stampKey) !== before) return loadFromCloudLocked(revision, background);
                     pullFromOtherTabs();
                     if (!upload) backupLocalIfNeeded('本機還有修改沒上傳到雲端，已下載備份。');
                 }
@@ -426,6 +445,7 @@ document.addEventListener('DOMContentLoaded', () => {
             else updateCloudStatus('online', raw ? '雲端就緒 (已載入)' : '雲端就緒 (尚無資料)');
         } catch (error) {
             if (revision !== authRevision) return;
+            if (background) { console.warn('[CLOUD] 背景更新失敗，下次回到分頁再試', error); return; }
             isCloudLoading = false;
             isCloudMode = false;
             cloudLoadFailed = true;
@@ -439,6 +459,24 @@ document.addEventListener('DOMContentLoaded', () => {
             updateCloudStatus('offline', '雲端載入失敗 (修改先存在本機)');
             showToast('無法載入雲端資料，修改會先存在本機。網路恢復時會自動重試，也可以重新整理重新連線。', 'error',
                 { label: '重新整理', run: () => location.reload() });
+        }
+    }
+
+    // 回到這個分頁時看一次雲端：別台改過就重新載入，才不會拿舊畫面接著記 (這台有沒上傳的修改時，存檔那一步會合併)
+    const CLOUD_CHECK_GAP = 30 * 1000;
+    let lastCloudCheck = 0;
+    const isEditing = () => !!document.querySelector('.modal.show, dialog[open]');
+    async function checkCloudUpdate() {
+        if (!currentUser || !isCloudMode || isCloudLoading || hasPendingCloudSave || isEditing() || tabState.isDirty(data)) return;
+        if (Date.now() - lastCloudCheck < CLOUD_CHECK_GAP) return;
+        lastCloudCheck = Date.now();
+        const revision = authRevision;
+        try {
+            const snap = await window.getDoc(cloudRef(currentUser.uid));
+            if (revision !== authRevision || !snap.exists()) return;
+            if (!L.sameStamp(L.cloudStampOf(snap.data()), tabState.getStamp())) await loadFromCloud(true);
+        } catch (error) {
+            console.warn('[CLOUD] 檢查雲端更新失敗，下次回到分頁再試', error);
         }
     }
 
@@ -514,7 +552,9 @@ document.addEventListener('DOMContentLoaded', () => {
             hasPendingCloudSave = false;
             lastDirtyRetrySig = null;
             wipeBackup = null;
-            if (previous && (!user || previous.uid !== user.uid)) clearLocalCopy(previous.uid);
+            // 在別的頁面登出或換帳號後才打開這頁：本機資料屬於別人、又都上傳過了，也要清掉
+            const leftover = previous?.uid ?? (tabState.isDirty(data) ? null : tabState.getOwner());
+            if (leftover && leftover !== user?.uid) clearLocalCopy(leftover);
             currentUser = user;
             if (userChanged && data.accounts.length) renderPlay();
             if (user) {
@@ -761,7 +801,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const pillsJoined = (ids) => ids.flatMap((id, i) => (i ? [h('span', { class: 'acc-plus', text: '+' }), accPill(id)] : [accPill(id)]));
 
     let setupOpen = null, actualPickerOpen = false, scheduleOpen = false, joinOpen = false;
-    let finishedMembers = [], lastResult = null;
+    let finishedMembers = [], lastResult = null, lastPlayed = [];
+    const autoRemoved = new Set();   // 全部羈完而自動取消的同行隊友，按「還沒滿」時一起選回來
     const action = (label, onclick, props = {}) => h('button', { type: 'button', class: 'text-action', onclick, ...props }, label);
     const accountName = (id) => data.accounts.find((a) => a.id === id)?.name;
     function memberLabel(id) {
@@ -838,6 +879,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const allDone = (id) => chosenAccounts.length > 0 && doneCount(id) === chosenAccounts.length;
         const valid = playMembers.filter((id) => L.findMember(data.roster, id)).slice(0, MAX_PLAY_MEMBERS);
         playMembers = valid.filter((id) => !allDone(id));
+        valid.filter(allDone).forEach((id) => autoRemoved.add(id));
         if (valid.length !== playMembers.length) {
             finishedMembers = playMembers.length ? [] : valid;
             store.set(PLAY_MEMBERS_KEY, JSON.stringify(playMembers));
@@ -847,7 +889,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const ready = playMembers.length > 0 && chosenAccounts.length > 0;
         // 缺少選擇時首次自動展開，之後允許使用者手動收合。
         const showSetup = setupOpen ?? (!ready && !finished);
-        const plan = L.planPlayTogether(data, chosenAccounts, playMembers, t);
+        const plan = L.planPlayTogether(data, chosenAccounts, playMembers, t, lastPlayed);
         const suggested = plan.steps.length ? plan.steps[0].accountIds : [];
         const next = (playNext || suggested).filter((id) => chosenAccounts.includes(id)
             && !plan.rows.some((r) => r.accountId === id && r.full)).slice(0, plan.slots);
@@ -993,7 +1035,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 h('div', { class: 'warning text-danger', role: 'alert' }, accountName(id) + ' 的隊伍位子不足，未排入這次組合。',
                     action('查看' + accountName(id), () => viewAccount(id)))),
             toggle('scheduleToggle', 'schedulePanel', scheduleOpen,
-                [h('strong', {}, '完整排程'), plan.total ? `最少 ${plan.total} 場・${plan.steps.length} 種組合` : '目前沒有可排程的帳號'],
+                [h('strong', {}, '完整排程'), plan.total ? `預計 ${plan.total} 場・${plan.steps.length} 種組合` : '目前沒有可排程的帳號'],
                 (v) => { scheduleOpen = v; }),
             h('div', { id: 'schedulePanel', hidden: !scheduleOpen },
                 plan.total > 0 && [h('h3', { class: 'play-label' }, '每場帶哪幾個帳號'),
@@ -1029,6 +1071,7 @@ document.addEventListener('DOMContentLoaded', () => {
             data = r.data;
         });
         playNext = null;
+        lastPlayed = accountIds;
         actualPickerOpen = joinOpen = false;
         const { done, full, text } = skippedSummary(r.skipped);
         lastResult = `✓ 已記錄 ${r.added} 段`
@@ -1263,6 +1306,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const r = L.undoDoneToday(acc, bondId, data.settings, today());
             if (r.error === 'full') { showToast('隊伍已滿 3 位，請先結束一位再放回', 'error'); return; }
             if (r.error) { showToast('已經換日，無法撤銷，請用「修改次數」調整', 'error'); return; }
+            const back = autoRemoved.delete(e.partnerPlayerId) && !playMembers.includes(e.partnerPlayerId) && playMembers.length < MAX_PLAY_MEMBERS;
+            if (back) {
+                playMembers = [...playMembers, e.partnerPlayerId];
+                store.set(PLAY_MEMBERS_KEY, JSON.stringify(playMembers));
+            }
             commit(() => { data.accounts = data.accounts.map((a) => (a.id === accId ? r.account : a)); });
             showToast(`已放回隊伍，${e.partnerGameName} 之後跑滿上限改成 ${r.newLimit} 場`, 'info');
         });
@@ -1273,7 +1321,7 @@ document.addEventListener('DOMContentLoaded', () => {
         withAccount(accId, (acc) => {
             if (level === null) { showToast(`等級請輸入 ${L.LEVEL_MIN}–${L.LEVEL_MAX} 的整數`, 'error'); input.value = acc.level; return; }
             if (level === acc.level) return;
-            commit(() => { acc.level = level; });
+            commit(() => { acc.level = level; }, { soon: true });
         });
     }
 
@@ -1286,7 +1334,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (level === b.partnerLevel) return;
             // 名單玩家：改的是名單上的等級，所有和他羈絆的帳號一起更新
             const x = b.partnerPlayerId && L.findMember(data.roster, b.partnerPlayerId);
-            commit(() => { if (x) x.member.level = level; else replaceBond(acc, { ...b, partnerLevel: level }); });
+            commit(() => { if (x) x.member.level = level; else replaceBond(acc, { ...b, partnerLevel: level }); }, { soon: true });
         });
     }
 
@@ -1775,6 +1823,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (document.hidden) return;
         pullFromOtherTabs();
         schedulePulledChanges();
+        checkCloudUpdate();
         if (today() !== lastRenderedDate) render();
     });
 });

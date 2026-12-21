@@ -128,10 +128,11 @@
         const info = gameLimit(bond, myLevel, settings);
         const completedToday = isCompletedToday(bond, today);
         const played = bond.gamesPlayed || 0;
-        const remainingGames = completedToday ? 0 : Math.max(0, info.limit - played);
+        // 等級或體力改變讓上限低於已打場數時，還沒達成就至少差 1 場 (下一場自動算滿)，不會卡在「還差 0 場」
+        const remainingGames = completedToday ? 0 : Math.max(1, info.limit - played);
         const remainingStamina = completedToday ? 0 : info.overridden
             ? remainingGames * info.staminaPerGame
-            : Math.max(0, info.stamina - played * info.staminaPerGame);
+            : played >= info.limit ? info.staminaPerGame : Math.max(0, info.stamina - played * info.staminaPerGame);
         return { ...info, completedToday, played, remainingGames, remainingStamina };
     }
 
@@ -426,9 +427,11 @@
         };
     }
 
+    // 以下各層都先帶上原本的欄位：舊版頁面不認得的新欄位也要原樣保留，存檔時才不會洗掉
     function sanitizeMember(raw) {
         if (!isObj(raw) || typeof raw.id !== 'string' || !raw.id) return null;
         return {
+            ...raw,
             id: raw.id,
             name: str(raw.name) || '未命名',
             level: intOr(raw.level, LEVEL_MIN, LEVEL_MAX, LEVEL_MIN),
@@ -445,6 +448,7 @@
             return { id: 'person_' + raw.id, social: sanitizeSocial(raw.social), note: str(raw.note, 300), createdAt, members: m ? [m] : [] };
         }
         return {
+            ...raw,
             id: raw.id,
             social: sanitizeSocial(raw.social),
             note: str(raw.note, 300),
@@ -481,6 +485,7 @@
     function sanitizeBond(raw) {
         if (!isObj(raw) || typeof raw.id !== 'string' || !raw.id) return null;
         const b = {
+            ...raw,
             id: raw.id,
             partnerAccountId: idOrNull(raw.partnerAccountId),
             partnerPlayerId: idOrNull(raw.partnerPlayerId),
@@ -500,14 +505,15 @@
             createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : 0,
             note: str(raw.note, 300),
         };
-        if (isObj(raw.lastCompletion) && dateOr(raw.lastCompletion.date)) b.lastCompletion = raw.lastCompletion;
-        if (dateOr(raw.endedAt)) b.endedAt = raw.endedAt;
+        if (!isObj(raw.lastCompletion) || !dateOr(raw.lastCompletion.date)) delete b.lastCompletion;
+        if (!dateOr(raw.endedAt)) delete b.endedAt;
         return b;
     }
 
     function sanitizeAccount(raw) {
         if (!isObj(raw) || typeof raw.id !== 'string' || !raw.id) return null;
         return {
+            ...raw,
             id: raw.id,
             name: str(raw.name) || '未命名帳號',
             level: intOr(raw.level, LEVEL_MIN, LEVEL_MAX, LEVEL_MIN),
@@ -597,7 +603,7 @@
                     b.partnerLevel = x.member.level;
                     b.partnerSocial = { ...x.player.social };
                 } else if (reconcile) toRosterPlayer(b);   // 進行中的羈絆不能沒有隊友
-                else b.partnerPlayerId = null;            // 歷史紀錄：玩家已從名單刪除，保留名稱就好
+                // 歷史紀錄：玩家已從名單刪除，保留原 id 與名稱 (清成 null 會被當成舊格式補回名單)
             } else if (reconcile || b.partnerGameName) toRosterPlayer(b);
             if (!reconcile) return b;
             const r = reconcileOverride(b, acc.level, d.settings);
@@ -756,15 +762,19 @@
         return { need: s.remainingGames, state: found && found.active ? 'active' : 'notInTeam', active: !!(found && found.active), played: s.played, limit: s.limit };
     }
 
-    // 每場挑「還要打最多場」的 k 個帳號：總場數 = max(最多的那個, ceil(總和 / k))，這是最少的
-    function scheduleGames(needs, k) {
+    // 每場挑 k 個帳號：不能再休息的優先，其次沿用上一場的 (last) 少換人，再來是還要打最多場的；總場數 = max(最多的那個, ceil(總和 / k))，這是最少的
+    function scheduleGames(needs, k, last = []) {
         const left = needs.map((x) => ({ ...x }));
         const games = [];
+        let prev = last;
         while (left.some((x) => x.need > 0)) {
+            const total = Math.max(...left.map((x) => x.need), Math.ceil(left.reduce((n, x) => n + x.need, 0) / k));
+            const urgent = (x) => (x.need === total ? 2 : prev.includes(x.id) ? 1 : 0);   // 每場都得上的優先，其次沿用上一場的人
             const pick = left.filter((x) => x.need > 0)
-                .sort((x, y) => y.need - x.need || x.order - y.order)
+                .sort((x, y) => urgent(y) - urgent(x) || y.need - x.need || x.order - y.order)
                 .slice(0, k);
             pick.forEach((x) => { x.need--; });
+            prev = pick.map((x) => x.id);
             games.push(pick.map((x) => x.id).sort((a, b) => needs.findIndex((n) => n.id === a) - needs.findIndex((n) => n.id === b)));
         }
         // 同樣組合的併成一步：「A + B 打 2 場」(順序不影響總場數，照第一次出現的順序)
@@ -777,7 +787,7 @@
         return { total: games.length, steps };
     }
 
-    function planPlayTogether(data, accountIds, memberIds, today) {
+    function planPlayTogether(data, accountIds, memberIds, today, last = []) {
         const members = memberIds.map((id) => findMember(data.roster, id)).filter(Boolean).map((x) => x.member);
         const slots = PARTY_SIZE - members.length;
         const accounts = accountIds.map((id) => data.accounts.find((a) => a.id === id)).filter(Boolean);
@@ -788,7 +798,7 @@
             const need = full ? 0 : Math.max(0, ...cells.map((c) => c.need));
             return { accountId: acc.id, order, cells, toAdd, full, need };
         });
-        const plan = slots > 0 ? scheduleGames(rows.filter((r) => !r.full).map((r) => ({ id: r.accountId, need: r.need, order: r.order })), slots)
+        const plan = slots > 0 ? scheduleGames(rows.filter((r) => !r.full).map((r) => ({ id: r.accountId, need: r.need, order: r.order })), slots, last)
             : { total: 0, steps: [] };
         return { slots, rows, ...plan };
     }

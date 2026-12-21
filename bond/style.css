@@ -161,6 +161,15 @@
 }
 .play-pick { flex-direction: column; align-items: stretch; }
 .play-pick-row { margin: 6px 0; }
+/* 同行隊友：格子表，一格一位玩家（社群帳號）。左欄名字、右欄他的遊戲帳號，固定同一橫排；放不下時帳號鈕縮窄、字在鈕內換行，不換排也不用左右滑 */
+.play-pick { gap: 0; }
+.play-person { flex-wrap: nowrap; align-items: stretch; padding-right: 12px; border: 1px solid var(--ms-border); border-top-width: 0; overflow: hidden; }
+.play-person:first-child { margin-top: 8px; border-top-width: 1px; border-radius: var(--ms-r-md) var(--ms-r-md) 0 0; }
+.play-person:last-child { border-radius: 0 0 var(--ms-r-md) var(--ms-r-md); }
+.play-person:only-child { border-radius: var(--ms-r-md); }
+.play-person > strong { flex: 0 0 8em; display: flex; align-items: center; margin-right: 4px; padding: 8px 12px; background: var(--ms-surface-2); border-right: 1px solid var(--ms-border); line-height: 1.35; text-wrap: balance; }
+/* 帳號鈕平分右欄、最寬只到自己的字寬：短的維持原寬，長的才縮窄換行 */
+.play-person > .play-chip { flex: 1 1 0; max-width: max-content; display: flex; align-items: center; margin-block: 8px; line-height: 1.35; text-align: start; text-wrap: balance; }
 .play-chip, .account-tab {
     background: var(--ms-surface);
     color: var(--ms-text);
@@ -337,6 +346,10 @@
     .play-next { padding-top: 8px; }
     .play-next-pills { font-size: var(--ms-fs-xl); margin: 2px 0; line-height: 1.3; }
     .play-plan .roster-head { margin-top: 6px; column-gap: 8px; }
+    /* 同行隊友（手機）：名字改成每格上方的標題列，下面一排是他的遊戲帳號；鈕最窄 5.8em（放得下 4 位數等級），再擠（320 寬＋3 個帳號）才在格內折成兩排 */
+    .play-person { flex-wrap: wrap; gap: 0 8px; padding: 0 10px 7px; }
+    .play-person > strong { flex: 0 0 calc(100% + 20px); margin: 0 -10px; padding: 3px 10px; border-right: 0; border-bottom: 1px solid var(--ms-border); font-size: var(--ms-fs-base); }
+    .play-person > .play-chip { min-width: 5.8em; margin-block: 7px 0; }
     /* 查看按鈕跨兩行，保留觸控範圍和完整預告。 */
     .play-confirm:has(#joinList[hidden]) {
         display: grid;

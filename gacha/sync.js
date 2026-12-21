@@ -64,12 +64,14 @@
     //   兩邊新增的紀錄 id 剛好相同 → 兩筆都保留 (雲端那筆換新 id；只有這種情況會改 id)；
     //     但日期、活動、帳號都相同就是同一筆 (例如上傳成功但沒收到回應，之後又改過) → 以本機為準
     // 注意：果實分配用紀錄 id 記住匯入來源，其他地方不要更改既有紀錄的 id
-    //   兩邊新增了內容完全相同的紀錄 → 只留一筆；基準裡本來就有的不同筆，合併後剛好相同也都留著
-    function mergeRecords(base, local, remote) {
+    //   兩邊各新增了內容完全相同的紀錄 → 一對一配成一筆 (留 remote 那筆的 id；keepLocal 時留 local 的)，
+    //     replaced 列出 { from: 拿掉的 id, to: 留下的 id }，持有角色清單靠它把重複加入的角色收掉；
+    //     同一邊自己記了兩筆相同的 (真的抽到兩次)、或和基準裡的舊紀錄相同，都留著
+    function mergeRecords(base, local, remote, { keepLocal = false } = {}) {
         const baseById = new Map(base.map((r) => [r.id, r]));
         const localById = new Map(local.map((r) => [r.id, r]));
         const remoteById = new Map(remote.map((r) => [r.id, r]));
-        const ids = [...new Set([...remoteById.keys(), ...localById.keys(), ...baseById.keys()])];
+        const ids = [...new Set([...(keepLocal ? localById : remoteById).keys(), ...remoteById.keys(), ...localById.keys(), ...baseById.keys()])];
         const usedIds = new Set(ids);
         let nextId = Date.now();
         const merged = [];
@@ -94,16 +96,21 @@
             }
         });
 
-        const seen = new Set(merged.filter((r) => baseById.has(r.id)).map(recordKey));
+        const waiting = new Map();   // 內容 → 只有一邊有、還沒配對的新紀錄 id
+        const replaced = [];
         return {
             records: merged.filter((r) => {
-                if (baseById.has(r.id)) return true;
+                const inLocal = localById.has(r.id), inRemote = remoteById.has(r.id);
+                if (baseById.has(r.id) || inLocal === inRemote) return true;
                 const k = recordKey(r);
-                if (seen.has(k)) return false;
-                seen.add(k);
+                if (!waiting.has(k)) waiting.set(k, { local: [], remote: [] });
+                const mine = inLocal ? 'local' : 'remote';
+                const other = waiting.get(k)[inLocal ? 'remote' : 'local'];
+                if (other.length) { replaced.push({ from: r.id, to: other.shift() }); return false; }
+                waiting.get(k)[mine].push(r.id);
                 return true;
             }),
-            conflicts, conflictRecords
+            conflicts, conflictRecords, replaced
         };
     }
 
@@ -115,10 +122,11 @@
     function resolveCloudLoad({ local, base, cloud, hasEdits, pendingEmpty }) {
         const pending = hasEdits && (local.length > 0 || (pendingEmpty && !!base));
         const merged = pending && !!base;
-        const result = merged ? mergeRecords(base, local, cloud) : { records: cloud, conflictRecords: [] };
+        const result = merged ? mergeRecords(base, local, cloud) : { records: cloud, conflictRecords: [], replaced: [] };
         return {
             records: result.records,
             conflictRecords: result.conflictRecords,
+            replaced: result.replaced,
             changes: merged ? countChanges(base, local) : 0,
             emptied: merged && local.length === 0,
             unsyncedLocal: pending && !merged ? local : null
@@ -144,7 +152,7 @@
     }
 
     // 併入登入前記的紀錄：沒有共同基準，同一筆內容不同時以雲端為準，不覆蓋雲端 (conflictRecords 交給呼叫端備份、提示)
-    const adoptLocalRecords = (local, cloud) => mergeRecords([], cloud, local);
+    const adoptLocalRecords = (local, cloud) => mergeRecords([], cloud, local, { keepLocal: true });
 
     function conflictText(records, side = '這台') {
         if (records.length === 0) return '';

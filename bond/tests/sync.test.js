@@ -155,3 +155,71 @@ test('別的分頁改本機資料：只有內容不同的寫入才算', () => {
     assert.equal(L.isForeignLocalChange({ key: 'bond_current_account_v1', newValue: 'a2' }, KEY, mine), false);
     assert.equal(L.isForeignLocalChange(null, KEY, mine), false);
 });
+
+const roster = (members) => [{ id: 'P', social: { platform: 'LINE', customPlatform: '', handle: 'ming' }, note: '', createdAt: 1, members }];
+const member = (id, level = 100) => ({ id, name: '小明' + id, level, createdAt: 1 });
+const withRoster = (members) => { const d = base(); d.roster = roster(members); return d; };
+
+test('兩台各替同一位玩家加遊戲帳號：兩個都在；一邊改等級、一邊加帳號也都在', () => {
+    const b = withRoster([member('m1')]);
+    const local = clone(b); local.roster[0].members.push(member('m2'));
+    const remote = clone(b); remote.roster[0].members.push(member('m3')); remote.roster[0].members[0].level = 120;
+    const r = L.mergeData(b, local, remote);
+    assert.deepEqual(r.data.roster[0].members.map((m) => [m.id, m.level]).sort(), [['m1', 120], ['m2', 100], ['m3', 100]]);
+    assert.equal(r.conflicts, 0);
+    assert.equal(L.countChanges(b, local), 1);
+    assert.equal('playerId' in r.data.roster[0].members[0], false);
+});
+
+test('一邊刪了玩家：另一邊沒動就刪掉，另一邊替他加了帳號就留下新加的', () => {
+    const b = withRoster([member('m1')]);
+    const local = clone(b); local.roster = [];
+    assert.equal(L.countChanges(b, local), 1);
+    assert.equal(L.mergeData(b, local, clone(b)).data.roster.length, 0);
+    const remote = clone(b); remote.roster[0].members.push(member('m2'));
+    assert.deepEqual(L.mergeData(b, local, remote).data.roster.map((p) => [p.id, p.members.map((m) => m.id)]), [['P', ['m2']]]);
+    // 兩邊各刪一個，一個都不剩
+    const two = withRoster([member('m1'), member('m2')]);
+    const x = clone(two); x.roster[0].members.shift();
+    const y = clone(two); y.roster[0].members.pop();
+    assert.equal(L.mergeData(two, x, y).data.roster.length, 0);
+});
+
+test('兩台各自第一次記同一位隊友：只留進度多的，算進遺失備份；沒有共同基準時不動', () => {
+    const b = withRoster([member('m1')]);
+    const add = (id, fields) => { const d = clone(b); d.accounts[0].bonds.push({ ...L.makeBond({ partnerPlayerId: 'm1' }, '2026-12-22', 5), id, ...fields }); return d; };
+    const mine = (d) => d.accounts[0].bonds.concat(d.accounts[0].history).filter((x) => x.partnerPlayerId === 'm1').map((x) => x.id);
+    let r = L.mergeData(b, add('L', { gamesPlayed: 2 }), add('R', { gamesPlayed: 1 }));
+    assert.deepEqual([mine(r.data), r.lostLocal, r.lostRemote, r.duplicates], [['L'], 0, 1, 1]);
+    r = L.mergeData(b, add('L', { gamesPlayed: 1 }), add('R', { gamesPlayed: 1 }));
+    assert.deepEqual([mine(r.data), r.lostLocal, r.lostRemote], [['R'], 1, 0]);
+    // 一台已經達成 (在歷史)，另一台還在打
+    const done = clone(b); done.accounts[0].history.push({ ...L.makeBond({ partnerPlayerId: 'm1' }, '2026-12-22', 5), id: 'H', cycleCount: 1, lastCompletedDate: '2026-12-22', endedAt: '2026-12-22' });
+    assert.deepEqual(mine(L.mergeData(b, add('L', { gamesPlayed: 2 }), done).data), ['H']);
+    assert.equal(mine(L.mergeData(L.emptyData(), add('L'), add('R')).data).length, 2);
+    // 只有一邊新增、或兩邊看到同一筆：照舊
+    assert.deepEqual(mine(L.mergeData(b, add('L'), clone(b)).data), ['L']);
+    assert.deepEqual(mine(L.mergeData(b, add('S', { gamesPlayed: 2 }), add('S', { gamesPlayed: 1 })).data), ['S']);
+});
+
+test('一台在名單補進度、另一台拉進隊伍開打：留在隊伍，場數和補的次數都在', () => {
+    const b = withRoster([member('m1')]);
+    const ref = { type: 'player', id: 'm1' };
+    const local = clone(b); local.accounts[0] = L.setPairProgress(local.accounts[0], ref, { cycleCount: 5, totalCycles: 1, completedToday: false }, '2026-12-22', 5);
+    const remote = clone(b); remote.accounts[0].bonds.push({ ...L.makeBond({ partnerPlayerId: 'm1' }, '2026-12-22', 5), id: 'R', gamesPlayed: 2 });
+    for (const [x, y] of [[local, remote], [remote, local]]) {
+        const r = L.mergeData(b, x, y);
+        const mine = (list) => list.filter((e) => e.partnerPlayerId === 'm1');
+        assert.deepEqual(mine(r.data.accounts[0].bonds).map((e) => [e.id, e.cycleCount, e.totalCycles, e.gamesPlayed]), [['R', 5, 1, 2]]);
+        assert.equal(mine(r.data.accounts[0].history).length, 0);
+        assert.equal(r.lostLocal + r.lostRemote, 0);
+    }
+});
+
+test('重複的隊友被別台收掉後，這台又對舊的那筆打一場：不會又變成兩筆', () => {
+    const empty = withRoster([member('m1')]);
+    const at = (id, gamesPlayed) => { const d = clone(empty); d.accounts[0].bonds.push({ ...L.makeBond({ partnerPlayerId: 'm1' }, '2026-12-22', 5), id, gamesPlayed }); return d; };
+    const r = L.mergeData(at('R', 0), at('R', 1), at('L', 2));
+    assert.deepEqual(r.data.accounts[0].bonds.filter((e) => e.partnerPlayerId === 'm1').map((e) => e.id), ['L']);
+    assert.equal(r.lostLocal, 1);
+});

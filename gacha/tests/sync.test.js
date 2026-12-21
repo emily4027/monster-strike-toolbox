@@ -133,3 +133,15 @@ test('離線修改載入時和雲端衝突：回報是哪一筆', () => {
     const r = resolveCloudLoad({ local: [rec(1, { pulls: 1 })], base: [rec(1)], cloud: [rec(1, { pulls: 2 })], hasEdits: true });
     assert.deepEqual(r.conflictRecords.map((x) => x.id), [1]);
 });
+
+test('內容相同只配對「兩邊各新記一筆」的：同一邊記兩筆、或和舊紀錄相同都留著', () => {
+    const rec = (id, fields) => ({ id, date: '2026-12-22', event: '同場', account: 'A', pulls: 10, notes: '亞森', tag: 'none', ...fields });
+    const other = rec(9, { event: '別場' });
+    const run = (base, local, remote) => { const m = require('../sync.js').mergeRecords(base, local, remote); return [m.records.map((r) => r.id).sort((a, b) => a - b), m.replaced]; };
+    const edited = { ...other, pulls: 20 };
+    assert.deepEqual(run([other], [edited], [other, rec(1), rec(2)]), [[1, 2, 9], []]);        // 另一台真的抽到兩次
+    assert.deepEqual(run([rec(1), other], [rec(1), other, rec(2)], [rec(1), edited]), [[1, 2, 9], []]);   // 和已同步的舊紀錄相同
+    assert.deepEqual(run([], [rec(1)], [rec(2)]), [[2], [{ from: 1, to: 2 }]]);
+    assert.deepEqual(run([], [rec(1), rec(3)], [rec(2), rec(4)]), [[2, 4], [{ from: 1, to: 2 }, { from: 3, to: 4 }]]);
+    assert.deepEqual(run([], [rec(1), rec(3)], [rec(2)])[0], [2, 3]);
+});

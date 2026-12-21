@@ -514,3 +514,22 @@ test('排程：總場數仍是最少，而且比每場重挑少換人', () => {
     const four = Array.from({ length: 4 }, (_, order) => ({ id: 'a' + order, need: 3, order }));
     assert.deepEqual(L.scheduleGames(four, 2).steps.map((s) => s.games), [3, 3]);
 });
+
+test('誤按「已經滿了」再按「還沒滿」：場數與上限都回到按之前', () => {
+    const before = bondWith(1490, { gamesPlayed: 1 });
+    const full = L.markFull(before, 1500, settings, TODAY).bond;
+    const u = L.notFullYet(full, 1500, settings, TODAY);
+    assert.equal(u.newLimit, null);
+    assert.equal(u.bond.gamesPlayed, 1);
+    assert.equal(L.gameLimit(u.bond, 1500, settings).limit, L.gameLimit(before, 1500, settings).limit);
+    const custom = bondWith(1490, { gamesPlayed: 1 });
+    const set = L.setCounts(custom, { cycleCount: 0, completedToday: false, gamesPlayed: 1, limit: 5 }, 1500, settings, TODAY);
+    assert.equal(L.gameLimit(L.notFullYet(L.markFull(set, 1500, settings, TODAY).bond, 1500, settings, TODAY).bond, 1500, settings).limit, 5);
+});
+
+test('修改次數、調整進度勾「今天已達成」：已打場數歸 0，隔天從頭算', () => {
+    assert.equal(L.setCounts(bondWith(1490, { gamesPlayed: 2 }), { cycleCount: 3, completedToday: true, gamesPlayed: 2, limit: null }, 1500, settings, TODAY).gamesPlayed, 0);
+    const acc = { id: 'a', bonds: [bondWith(1490, { gamesPlayed: 2, partnerPlayerId: 'p' })], history: [] };
+    const set = (completedToday) => L.setPairProgress(acc, { type: 'player', id: 'p' }, { cycleCount: 3, totalCycles: 0, completedToday }, TODAY).bonds[0].gamesPlayed;
+    assert.deepEqual([set(true), set(false)], [0, 2]);
+});

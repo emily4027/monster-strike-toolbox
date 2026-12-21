@@ -223,7 +223,8 @@
     const canUndoCompletion = (bond, today) =>
         !!bond.lastCompletion && bond.lastCompletion.date === today && bond.lastCompletedDate === today;
 
-    // 「還沒滿」：撤銷今天這次達成，上限改成「達成時的場數 + 1」
+    // 「還沒滿」：撤銷今天這次達成。自動達成的，上限改成「達成時的場數 + 1」；
+    //   自己按「已經滿了」達成的 (誤按)，上限還原成按之前的，newLimit 為 null
     function notFullYet(bond, myLevel, settings, today) {
         if (!canUndoCompletion(bond, today)) return { bond, undone: false };
         const b = cloneBond(bond);
@@ -235,6 +236,7 @@
         b.gamesOverride = lc.prevGamesOverride;
         b.overrideBasis = lc.prevOverrideBasis;
         delete b.lastCompletion;
+        if (!lc.auto) return { bond: b, undone: true, newLimit: null };
         const newLimit = Math.max(lc.gamesAtCompletion, 0) + 1;
         setOverride(b, newLimit, myLevel, settings);
         return { bond: b, undone: true, newLimit };
@@ -254,7 +256,7 @@
     function setCounts(bond, { cycleCount, completedToday, gamesPlayed, limit }, myLevel, settings, today) {
         const b = cloneBond(bond);
         b.cycleCount = cycleCount;
-        b.gamesPlayed = gamesPlayed;
+        b.gamesPlayed = completedToday ? 0 : gamesPlayed;   // 達成後羈絆條歸 0，和 applyCompletion 一致
         if (completedToday) b.lastCompletedDate = today;
         else if (b.lastCompletedDate === today) b.lastCompletedDate = null;
         delete b.lastCompletion;
@@ -371,7 +373,7 @@
         return b;
     }
 
-    // 「還沒滿」：今天羈完而退出的隊友放回隊伍，並撤銷這次達成 (上限 +1)
+    // 「還沒滿」：今天羈完而退出的隊友放回隊伍，並撤銷這次達成 (上限見 notFullYet)
     function undoDoneToday(account, entryId, settings, today, now = Date.now()) {
         const acc = JSON.parse(JSON.stringify(account));
         const entry = acc.history.find((e) => e.id === entryId);
@@ -404,7 +406,7 @@
         }
         entry.cycleCount = cycleCount;
         entry.totalCycles = totalCycles;
-        if (completedToday) entry.lastCompletedDate = today;
+        if (completedToday) { entry.lastCompletedDate = today; entry.gamesPlayed = 0; }
         else if (entry.lastCompletedDate === today) entry.lastCompletedDate = null;
         delete entry.lastCompletion;
         return acc;
@@ -855,10 +857,13 @@
     };
     const sameRecord = (a, b) => (a === undefined || b === undefined) ? a === b : stableStringify(a) === stableStringify(b);
 
-    // 巢狀資料 → 以 id 為單位的扁平紀錄 (設定 / 帳號 / 羈絆 / 歷史各自一筆)
+    // 巢狀資料 → 以 id 為單位的扁平紀錄 (設定 / 玩家 / 玩家底下的遊戲帳號 / 帳號 / 羈絆 / 歷史各自一筆)
     function flatten(data) {
         const out = [{ key: 'settings', value: data.settings }];
-        (data.roster || []).forEach((p) => out.push({ key: 'p:' + p.id, value: p }));
+        (data.roster || []).forEach(({ members, ...p }) => {
+            out.push({ key: 'p:' + p.id, value: p });
+            members.forEach((m) => out.push({ key: 'm:' + m.id, value: { ...m, playerId: p.id } }));
+        });
         data.accounts.forEach((a) => {
             const { bonds, history, ...acc } = a;
             out.push({ key: 'a:' + a.id, value: acc });
@@ -874,7 +879,10 @@
         const accounts = new Map();
         records.filter((r) => r.key.startsWith('a:')).map((r) => r.value).sort(byCreated)
             .forEach((a) => accounts.set(a.id, { ...a, bonds: [], history: [] }));
-        data.roster = records.filter((r) => r.key.startsWith('p:')).map((r) => r.value).sort(byCreated);
+        // 遊戲帳號照原本的順序接回玩家底下；兩邊各刪一個而一個都不剩的玩家不留
+        const players = new Map(records.filter((r) => r.key.startsWith('p:')).map((r) => [r.value.id, { ...r.value, members: [] }]));
+        records.filter((r) => r.key.startsWith('m:')).forEach(({ value: { playerId, ...m } }) => { if (players.has(playerId)) players.get(playerId).members.push(m); });
+        data.roster = [...players.values()].filter((p) => p.members.length > 0).sort(byCreated);
         records.forEach(({ key, value }) => {
             if (key === 'settings') data.settings = value;
             const list = key.startsWith('b:') ? 'bonds' : key.startsWith('h:') ? 'history' : null;
@@ -891,6 +899,46 @@
 
     const recordMap = (data) => new Map(flatten(data).map(({ key, value }) => [key, value]));
 
+    // 兩台各自第一次記同一位隊友：同一個帳號會多出兩段羈絆、佔兩個位子 → 只留進度多的那一邊 (一樣多就留雲端的)
+    //   只看「只有一邊有」的紀錄，其中要有基準沒有的新紀錄 (另一筆可能是被別台換掉、這台又改過而留下的)，
+    //   而且基準要有這個帳號 (沒有共同基準時分不出是不是同一次，不動)。拿掉的算進 lost，呼叫端會先下載備份
+    //   一邊在隊伍、另一邊只是在歷史補的進度 (不是拉進隊伍後才達成的)：留在隊伍，次數帶入較多的
+    function newOnBothSides(merged, b, l, r) {
+        const groups = new Map();
+        merged.forEach(({ key, value }) => {
+            const [kind, id] = [key.slice(0, 2), key.slice(2)];
+            const ref = (kind === 'b:' || kind === 'h:') && partnerRefOf(value);
+            if (!ref || !b.has('a:' + value.accountId)) return;
+            const inLocal = l.has('b:' + id) || l.has('h:' + id), inRemote = r.has('b:' + id) || r.has('h:' + id);
+            if (inLocal === inRemote) return;
+            const group = [value.accountId, ref.type, ref.id].join('|');
+            if (!groups.has(group)) groups.set(group, { local: [], remote: [] });
+            groups.get(group)[inLocal ? 'local' : 'remote'].push({ key, value, fresh: !b.has('b:' + id) && !b.has('h:' + id) });
+        });
+        const times = (v) => (v.totalCycles || 0) * CYCLE_LENGTH + (v.cycleCount || 0);
+        const progress = (rows) => Math.max(...rows.map(({ value: v }) => times(v) * 1000 + (v.gamesPlayed || 0)));
+        const drop = new Set();
+        let lostLocal = 0, lostRemote = 0;
+        groups.forEach(({ local, remote }) => {
+            if (!local.length || !remote.length || ![...local, ...remote].some((x) => x.fresh)) return;
+            const active = [...local, ...remote].filter(({ key }) => key.startsWith('b:'));
+            const past = [...local, ...remote].filter(({ key }) => key.startsWith('h:'));
+            if (active.length === 1 && past.length && past.every(({ value: v }) => !v.lastCompletedDate || v.lastCompletedDate < active[0].value.startedAt)) {
+                const best = past.reduce((x, y) => (times(y.value) > times(x.value) ? y : x)).value;
+                if (times(best) > times(active[0].value)) {
+                    const row = merged.find(({ key }) => key === active[0].key);
+                    row.value = { ...row.value, cycleCount: best.cycleCount, totalCycles: best.totalCycles };
+                }
+                past.forEach(({ key }) => drop.add(key));
+                return;
+            }
+            const keepLocal = progress(local) > progress(remote);
+            (keepLocal ? remote : local).forEach(({ key }) => drop.add(key));
+            if (keepLocal) lostRemote += remote.length; else lostLocal += local.length;
+        });
+        return { drop, lostLocal, lostRemote };
+    }
+
     // 以 id 逐筆比較：只有一邊改了 → 用改了的那邊；兩邊都改了同一筆 → 以本機為準 (計入 conflicts)
     function mergeRecords(b, l, r) {
         const keys = [...new Set([...r.keys(), ...l.keys(), ...b.keys()])];
@@ -906,6 +954,15 @@
             else { v = lv; conflicts++; }
             if (v !== undefined) merged.push({ key, value: v });
         });
+        // 一邊刪了玩家、另一邊替他加或改了遊戲帳號 → 玩家跟著留下
+        const playerIds = new Set(merged.filter(({ key }) => key.startsWith('p:')).map(({ value }) => value.id));
+        merged.filter(({ key, value }) => key.startsWith('m:') && !playerIds.has(value.playerId)).forEach(({ value: { playerId } }) => {
+            const key = 'p:' + playerId;
+            const value = l.get(key) || r.get(key) || b.get(key);
+            if (!value || playerIds.has(playerId)) return;
+            playerIds.add(playerId);
+            merged.push({ key, value });
+        });
         const accountKeys = new Set(merged.filter(({ key }) => key.startsWith('a:')).map(({ key }) => key));
         let lostLocal = 0, lostRemote = 0;
         merged.forEach(({ key, value }) => {
@@ -913,7 +970,9 @@
             if (l.has(key) && !sameRecord(l.get(key), b.get(key))) lostLocal++;
             if (r.has(key) && !sameRecord(r.get(key), b.get(key))) lostRemote++;
         });
-        return { data: unflatten(merged), conflicts, lostLocal, lostRemote };
+        const twice = newOnBothSides(merged, b, l, r);
+        return { data: unflatten(merged.filter(({ key }) => !twice.drop.has(key))), conflicts,
+            lostLocal: lostLocal + twice.lostLocal, lostRemote: lostRemote + twice.lostRemote, duplicates: twice.lostLocal + twice.lostRemote };
     }
 
     const mergeData = (base, local, remote) => mergeRecords(recordMap(base), recordMap(local), recordMap(remote));
@@ -928,8 +987,10 @@
         const bm = new Map(flatten(base).map((r) => [r.key, r.value]));
         const lm = new Map(flatten(local).map((r) => [r.key, r.value]));
         let n = 0;
-        lm.forEach((v, k) => { if (!sameRecord(bm.get(k), v)) n++; });
-        bm.forEach((_, k) => { if (!lm.has(k)) n++; });
+        // 整位玩家新增或刪除時只算一筆，不把底下的遊戲帳號再算一次
+        const withPlayer = (k, v) => k.startsWith('m:') && bm.has('p:' + v.playerId) !== lm.has('p:' + v.playerId);
+        lm.forEach((v, k) => { if (!sameRecord(bm.get(k), v) && !withPlayer(k, v)) n++; });
+        bm.forEach((v, k) => { if (!lm.has(k) && !withPlayer(k, v)) n++; });
         return n;
     }
 

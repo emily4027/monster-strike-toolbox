@@ -157,6 +157,41 @@
             + '\n持有帳號 ' + accounts.join('、');
     }
 
+    // 兩台各記了同一筆、紀錄合併成一筆後 (sync.js 的 replaced)：同一筆的角色只留紀錄寫的隻數，
+    // 多的移到垃圾桶 (可還原)。優先留有註記的 (多半已分配果實)，再留原本就屬於留下那筆的。
+    //   回傳 { data, trashed: [角色名稱] }；沒有要改的時 data 原樣回傳
+    function mergeSources(data, replaced, records, now, renameName = identity) {
+        const byId = new Map(records.map((record) => [String(record.id), record]));
+        const trashed = [];
+        const updates = new Map();
+        const index = sourceIndex(data, renameName);
+        const targets = new Map();
+        for (const { from, to } of replaced) targets.set(String(to), [...(targets.get(String(to)) || []), String(from)]);
+        for (const [to, froms] of targets) {
+            const wanted = byId.has(to) ? counts(byId.get(to), renameName) : new Map();
+            for (const [name, count] of wanted) {
+                const kept = index.get(to)?.get(name) || [];
+                const extra = froms.flatMap((from) => index.get(from)?.get(name) || []);
+                if (!extra.length) continue;
+                const owned = [...kept, ...extra].filter(({ unit }) => unit.state === 'owned')
+                    .sort((a, b) => (b.unit.tags?.length || 0) - (a.unit.tags?.length || 0));
+                // 留下那筆裡使用者自己丟掉的不補回來
+                const limit = Math.max(0, count - kept.filter(({ unit }) => unit.state !== 'owned').length);
+                let k = kept.reduce((max, { unit }) => Math.max(max, unit.from.k), 0);
+                owned.forEach(({ unit }, i) => {
+                    const moved = unit.from.rid === to ? {} : { from: { ...unit.from, rid: to, k: ++k } };
+                    if (i < limit) { if (moved.from) updates.set(unit.id, { ...unit, ...moved, updatedAt: now }); return; }
+                    trashed.push(unit.name);
+                    updates.set(unit.id, { ...unit, state: 'trashed', updatedAt: now });
+                });
+            }
+        }
+        if (!updates.size) return { data, trashed };
+        const units = Object.fromEntries(Object.entries(data.units).map(([accountId, list]) =>
+            [accountId, list.map((unit) => updates.get(unit.id) || unit)]));
+        return { data: { ...data, units }, trashed };
+    }
+
     function createOwnedSync({
         owned, chooseAccount, confirmTrash, confirmRename, lookupCid, newId, now = Date.now, renameName = identity
     }) {
@@ -335,7 +370,7 @@
         if (saved !== null) return syncRecords(saved);
     }
 
-    const api = { createOwnedSync, detectRename, pendingRecords, pendingSummary, saveThenSync };
+    const api = { createOwnedSync, mergeSources, detectRename, pendingRecords, pendingSummary, saveThenSync };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.GachaOwnedSync = api;
 })(this);

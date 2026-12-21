@@ -231,7 +231,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (merge.lostLocal) downloadJson(local, localBackupName());
         if (merge.lostRemote && !remoteBackedUp) downloadJson(remote, remoteName());
         const count = merge.lostLocal + merge.lostRemote;
-        return count ? `${count} 筆修改所屬的帳號已被刪除，已下載備份` : '';
+        const gone = count - (merge.duplicates || 0);
+        return [gone ? `${gone} 筆修改所屬的帳號已被刪除` : '', merge.duplicates ? '兩台各記了同一位隊友，只留進度多的那筆' : '']
+            .filter(Boolean).concat(count ? '已下載備份' : []).join('，');
     }
 
     function backupCloudWipe(uid, cloud) {
@@ -1312,7 +1314,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 store.set(PLAY_MEMBERS_KEY, JSON.stringify(playMembers));
             }
             commit(() => { data.accounts = data.accounts.map((a) => (a.id === accId ? r.account : a)); });
-            showToast(`已放回隊伍，${e.partnerGameName} 之後跑滿上限改成 ${r.newLimit} 場`, 'info');
+            showToast(`已放回隊伍，${e.partnerGameName} ${r.newLimit ? `之後跑滿上限改成 ${r.newLimit} 場` : '跑滿上限維持原本的'}`, 'info');
         });
     }
 

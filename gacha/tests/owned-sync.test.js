@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const O = require('../../shared/owned.js');
-const { createOwnedSync, detectRename, pendingRecords, pendingSummary, saveThenSync } = require('../owned-sync.js');
+const { createOwnedSync, mergeSources, detectRename, pendingRecords, pendingSummary, saveThenSync } = require('../owned-sync.js');
 const { createStore } = require('../storage.js');
 
 const record = (notes, fields = {}) => ({ id: 42, account: '主帳', tag: 'none', notes, ...fields });
@@ -1135,4 +1135,23 @@ test('本機紀錄的擁有者：剛登出的優先；別頁登出後留下的�
     assert.equal(owner(true)({ uid: 'me' }), 'me');
     assert.equal(owner(false)(null), 'old');
     assert.equal(owner(true)(null), null);
+});
+
+test('兩台各記同一筆、紀錄合併後：持有角色只留紀錄寫的隻數，多的進垃圾桶，優先留有註記的', () => {
+    const unit = (id, rid, k, fields) => ({ id, name: '亞森', cid: null, tags: [], from: { rid, name: '亞森', k }, state: 'owned', createdAt: 1, ...fields });
+    const run = (list, notes = '亞森', replaced = [{ from: 7, to: 42 }]) => {
+        const result = mergeSources({ accounts: [], units: { a: list } }, replaced, [record(notes)], 99);
+        return [result.data.units.a.filter((u) => u.state === 'owned').map((u) => [u.id, u.from.rid, u.from.k]), result.trashed.length, result];
+    };
+    assert.deepEqual(run([unit('u1', '42', 1), unit('u2', '7', 1)]).slice(0, 2), [[['u1', '42', 1]], 1]);
+    assert.deepEqual(run([unit('u1', '42', 1), unit('u2', '7', 1, { tags: ['友情'] })]).slice(0, 2), [[['u2', '42', 2]], 1]);
+    // 只有被併掉那筆加過角色：改掛到留下那筆，不丟
+    assert.deepEqual(run([unit('u2', '7', 1)]).slice(0, 2), [[['u2', '42', 1]], 0]);
+    // 一筆抽到 2 隻
+    assert.equal(run([unit('u1', '42', 1), unit('u2', '42', 2), unit('u3', '7', 1), unit('u4', '7', 2)], '亞森*2')[1], 2);
+    // 使用者自己丟掉的不補回來；別筆紀錄的同名角色不動
+    assert.deepEqual(run([unit('u1', '42', 1, { state: 'trashed' }), unit('u2', '7', 1), unit('u5', '8', 1)]).slice(0, 2), [[['u5', '8', 1]], 1]);
+    const untouched = [unit('u1', '42', 1)];
+    const same = mergeSources({ accounts: [], units: { a: untouched } }, [{ from: 7, to: 42 }], [record('亞森')], 99);
+    assert.equal(same.data.units.a, untouched);
 });

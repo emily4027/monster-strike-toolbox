@@ -288,8 +288,25 @@
             }, '無法讀取持有清單。');
         };
 
+        // 紀錄合併時拿掉的重複筆 (見 sync.js mergeRecords 的 replaced)：持有清單多出來的角色一起收掉
+        function mergeSources(replaced, records) {
+            if (!replaced?.length || !syncApi?.mergeSources) return;
+            return enqueue(async (context, setData) => {
+                await prepareLookup?.();   // 名稱對照載入後才認得舊名
+                let trashed = [];
+                const loaded = await context.store.update((latest) => {
+                    const result = syncApi.mergeSources(latest, replaced, records, Date.now(), renameName);
+                    trashed = result.trashed;
+                    return result.data;
+                });
+                setData(loaded);
+                if (context.uid) channel?.postMessage(context.key);
+                if (trashed.length) notify(`兩台裝置記了同一筆紀錄，已合併成一筆；持有角色多出的 ${trashed.length} 隻（${trashed.slice(0, 5).join('、')}${trashed.length > 5 ? '等' : ''}）已移到垃圾桶，可到「我的角色」還原。`, 'info');
+            }, '紀錄已合併成一筆，但持有清單可能多了重複的角色，請到「我的角色」確認。');
+        }
+
         return {
-            open, commit, refresh,
+            open, commit, refresh, mergeSources,
             pendingIds(records, scope) {
                 const summary = data && canUse() && syncApi?.pendingSummary
                     ? syncApi.pendingSummary(records.filter(({ id }) => !savingEdits.has(id)), data, renameName) : null;

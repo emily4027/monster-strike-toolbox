@@ -590,6 +590,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             const recordsChanged = !sameRecordSet(commit.records, records);
             records = commit.records;
+            ownedPage?.mergeSources(result.merge?.replaced, result.written);
             if (recordsChanged || result.merge) {
                 dateFilterDirty = true;
                 renderAll();
@@ -643,7 +644,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // 本機紀錄屬於哪個帳號：這頁剛登出的，或在別的頁面登出後留下的 (還有修改沒上傳就先留著)
     const leftoverOwner = (previousUser) => previousUser?.uid ?? (tabState.isDirty(records) ? null : tabState.getOwner());
 
-    function clearLocalCopyOfCloudRecords(uid) {
+    function clearLocalCopyOfCloudRecords(uid, notice = '登出時還有修改沒上傳到雲端，已自動下載備份。') {
         clearTimeout(saveTimeout);
         hasPendingCloudSave = false;
         cancelledEdits.clear();
@@ -654,7 +655,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let backedUp = false;
         if (willLose && needsBackup() && !tabState.alreadyExported(records)) {
             downloadJson(records, `gacha_local_backup_${todayStamp()}.json`);
-            if (records.length > 0) showToast('登出時還有修改沒上傳到雲端，已自動下載備份。', 'info');
+            if (records.length > 0) showToast(notice, 'info');
             else showToast(EMPTY_BACKUP_NOTE, 'info', TOAST_LONG_MS);
             backedUp = true;
         }
@@ -746,6 +747,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 records = cloneRecords(loaded.records);
                 const adopted = adopt && unsyncedLocal ? adoptLocalRecords(unsyncedLocal, cloudClean) : null;
                 if (adopted) records = cloneRecords(adopted.records);
+                ownedPage?.mergeSources((adopted || loaded).replaced, records);
                 if (adopted?.conflictRecords.length) downloadJson(unsyncedLocal, `gacha_local_backup_${todayStamp()}.json`);
                 // 刪光會清掉雲端的紀錄：先留一份雲端備份
                 if (loaded.emptied && cloudClean.length > 0) downloadJson(cloudClean, `gacha_cloud_backup_${todayStamp()}.json`);
@@ -819,6 +821,9 @@ document.addEventListener('DOMContentLoaded', () => {
             if (saveResult.hidden) updateCloudStatus('error', '雲端載入失敗，暫停同步');
             else displaySaveStatus('failed');
             showToast('無法載入雲端資料，修改會先存在本機，下次連上時合併。', 'error');
+            // 本機還是另一個帳號的紀錄 (有沒上傳的修改才會留到現在)：先備份再清掉，免得接下來的修改混進那個帳號
+            const localOwner = tabState.attached() ? tabState.getOwner() : null;
+            if (localOwner && localOwner !== uid) clearLocalCopyOfCloudRecords(localOwner, '上一個帳號還有修改沒上傳到雲端，已自動下載備份。');
             // 脫鉤的分頁要先接回 localStorage，之後的修改才真的會存在本機
             if (currentUser && currentUser.uid === uid && !tabState.attached()) {
                 if (reattachLocalRecords()) showToast('無法載入雲端資料；這個分頁有還沒上傳的修改，已下載備份。', 'info');
@@ -1143,9 +1148,15 @@ document.addEventListener('DOMContentLoaded', () => {
     // 載入靜態的 events.json (備援 / 初始資料)
     async function loadStaticEvents() {
         try {
-            const response = await fetch('events.json');
-            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-            const data = await response.json();
+            // 先用資料庫每天的備份，讀不到才用這裡的舊檔
+            const read = (url) => fetch(url).then((response) => {
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                return response.json();
+            });
+            const data = await read('/monster-strike-gacha-data/backup/firestore/events.json').then((backup) => {
+                if (!Array.isArray(backup?.events) || !backup.events.length) throw new Error('備份格式不正確');
+                return backup.events;
+            }).catch(() => read('events.json'));
             if (!Array.isArray(data)) throw new Error('載入的資料格式不正確');
             if (masterEvents.length > 0) return;   // 雲端清單已先讀到，不能用備援資料覆蓋
             masterEvents = dedupeMasterEvents(data.filter(isValidEvent).map(normalizeMasterEvent));

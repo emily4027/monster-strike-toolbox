@@ -27,7 +27,8 @@ function page({ signedOut = [], cloud, answer = () => true, onGet } = {}) {
         saveData() { log.uploads++; }, saveToCloud() { log.uploads++; }, withCloudLock: (f) => f(), confirmUploadLocalRecords: () => answer(ctx),
         confirm: () => answer(ctx), downloadJson: (d) => log.downloads.push(d), todayStamp: () => 't', showToast: (m) => log.toasts.push(m),
         updateCloudStatus() {}, displaySaveStatus() {}, saveResult: {}, reattachLocalRecords: () => false,
-        hasUnsavedInput: () => false, readFormValues: () => ({}), cloud
+        hasUnsavedInput: () => false, readFormValues: () => ({}), ownedPage: { mergeSources: (list) => { if (list?.length) log.replaced = list; } },
+        clearLocalCopyOfCloudRecords(uid) { log.cleared = uid; }, cloud
     };
     new Function('ctx', `with (ctx) { ${code}; ctx.load = loadFromCloudLocked; ctx.back = syncOnReturn; }`)(ctx);
     return ctx;
@@ -70,4 +71,23 @@ test('舊帳號讀取失敗，不關掉新帳號的雲端同步', async () => {
     await p.load();
     assert.equal(p.isCloudMode, true);
     assert.equal(p.isCloudLoading, true);
+});
+
+test('兩台各記了同一筆：合併成一筆，並通知持有清單哪一筆被併掉', async () => {
+    const same = { date: '2026-12-22', event: '同場', notes: '亞森' };
+    const p = page({ signedOut: [rec(1, same)], cloud: doc([rec(2, same), rec(3)]) });
+    await p.load();
+    assert.deepEqual(p.records.map((r) => r.id).sort(), [2, 3]);   // 雲端那筆的編號不變
+    assert.deepEqual(p.log.replaced, [{ from: 1, to: 2 }]);
+});
+
+test('換帳號後讀不到雲端：本機還是前一個帳號的紀錄就先備份清掉，同一個帳號不動', async () => {
+    for (const owner of ['a', 'u']) {
+        const p = page({ onGet: () => { throw new Error('網路錯誤'); } });
+        p.map.set('last_uid', owner);
+        p.tabState.open();
+        await p.load();
+        assert.equal(p.log.cleared, owner === 'a' ? 'a' : undefined);
+        assert.equal(p.isCloudMode, false);
+    }
 });

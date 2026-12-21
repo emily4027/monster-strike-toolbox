@@ -184,3 +184,14 @@ test('抽卡紀錄拒絕無來源、寶珠、無法記為一隻的名稱與不�
     assert.throws(() => renameOneCharacter('舊名', '', '舊名', '保底'), /單一抽卡角色/);
     assert.throws(() => renameOneCharacter('舊名、新名*9007199254740991', '', '舊名', '新名'), /數量超出範圍/);
 });
+
+test('名字以 X 結尾的角色抽到 2 隻，不會變成另一隻', () => {
+    same(['赫拉X*2', '赫拉X×2', '赫拉X 赫拉X', '赫拉Xx2', '赫拉X 2隻'], '赫拉X*2');
+    same(['赫拉x2', '赫拉*2'], '赫拉*2');
+    assert.equal(formatCharacterString(formatCharacterString('赫拉X*2')), '赫拉X*2');
+});
+
+test('「保底」「10連」「？？」不算抽到角色', () => {
+    for (const s of ['保底', '10連', '？？', '無']) assert.equal(countCharacters(s), 0, s);
+    assert.equal(countCharacters('保底、亞森*2'), 2);
+});

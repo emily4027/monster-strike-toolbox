@@ -22,7 +22,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
     // 純函式放在 sync.js、notes.js (有自動化測試，見 tests/)
-    const { cloudStampOf, sameRecord, sameRecordSet, resolveCloudLoad, newDuplicateSlots, duplicateSlotsText, resolveCloudWrite, createTabState } = window.GachaSync;
+    const { cloudStampOf, sameStamp, sameRecord, sameRecordSet, resolveCloudLoad, newDuplicateSlots, duplicateSlotsText, resolveCloudWrite, adoptLocalRecords, conflictText, createTabState } = window.GachaSync;
     const { getCleanNotes, formatCharacterString, countCharacters, rankCharacters, renameCharacters,
         recordedCharactersOf, characterCounts, adjustCharacterCount } = window.GachaNotes;
     const { createStore, storagePrefix, syncStampPrefix } = window.GachaStorage;
@@ -50,7 +50,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const CHARACTER_POOLS_URL = '/monster-strike-gacha-data/pools.json';
     const CHARACTER_ROSTER_URL = '/monster-strike-gacha-data/characters.json';   // 角色名冊 (名稱顯示用)
 
-    const CLOUD_SAVE_DELAY_MS = 1500;
+    const CLOUD_SAVE_DELAY_MS = 300;
     const CLOUD_LOCK_WAIT_MS = 15000;
     const TOAST_DURATION_MS = 3000;
     const TOAST_LONG_MS = 8000;                          // 需要使用者處理的長訊息
@@ -563,6 +563,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const base = tabState.baseFor(uid) || [];
         const knownStamp = tabState.getStamp();
         const rollbacks = [...cancelledEdits.values()].filter((edit) => edit.uid === uid);
+        if (!tabState.isDirty(records) && !rollbacks.length) return displaySaveStatus('synced');   // 排在前面的上傳已經送過了
         try {
             if (!window.runTransaction) throw new Error('Firebase SDK functions missing');
             const ref = getCloudDocRef();
@@ -595,9 +596,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             if (result.merge) {
                 const duplicates = duplicateSlotsText(newDuplicateSlots(localSnapshot, records));
-                showToast('雲端資料已被其他裝置更新，已自動合併兩邊的修改。' + (result.merge.conflicts > 0
-                    ? `（${result.merge.conflicts} 筆兩邊都改過，採用這台的版本）`
-                    : '') + duplicates, 'info', duplicates ? TOAST_LONG_MS : undefined);
+                showToast('雲端資料已被其他裝置更新，已自動合併兩邊的修改。' + conflictText(result.merge.conflictRecords) + duplicates, 'info', duplicates ? TOAST_LONG_MS : undefined);
             }
             if (result.rollbackConflicts.length) {
                 for (const edit of rollbacks) {
@@ -641,6 +640,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 登出後不把雲端紀錄留在畫面與 LocalStorage 上。
     // 這個分頁有還沒上傳的修改、而且清除後就再也找不到時，先自動下載備份。回傳是否已自動備份
+    // 本機紀錄屬於哪個帳號：這頁剛登出的，或在別的頁面登出後留下的 (還有修改沒上傳就先留著)
+    const leftoverOwner = (previousUser) => previousUser?.uid ?? (tabState.isDirty(records) ? null : tabState.getOwner());
+
     function clearLocalCopyOfCloudRecords(uid) {
         clearTimeout(saveTimeout);
         hasPendingCloudSave = false;
@@ -664,7 +666,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // 本地日期 YYYY-MM-DD（toISOString 是 UTC，台灣早上 8 點前會變成前一天）
-    const todayStamp = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    // 台灣日期 (UTC+8)，不看裝置的時區
+    const todayStamp = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
 
     // 從 localStorage 的原字串取出紀錄 (讀不到或壞掉當作空)
     function recordsFromRaw(raw) {
@@ -689,7 +692,8 @@ document.addEventListener('DOMContentLoaded', () => {
         return backup;
     }
 
-    async function loadFromCloudLocked({ preserveForm = false } = {}) {
+    // background：回到分頁時的檢查。雲端沒變就什麼都不做，讀不到也不改連線狀態
+    async function loadFromCloudLocked({ preserveForm = false, background = false } = {}) {
         if (!currentUser) return;
         const uid = currentUser.uid;
         sessionStorage.removeItem(OLD_DATA_CACHE_PREFIX + uid);
@@ -703,6 +707,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!currentUser || currentUser.uid !== uid) return;
                 if (store.get(syncStampPrefix + uid) === before) break;
             }
+            if (background && (!docSnap.exists() || sameStamp(cloudStampOf(docSnap.data()), tabState.getStamp()) || !canRefresh())) return;
             isCloudLoading = false;
 
             let detachedBackup = false;
@@ -716,6 +721,19 @@ document.addEventListener('DOMContentLoaded', () => {
             const cloudRecords = data && Array.isArray(data.records) ? data.records : [];
             const oldBase = tabState.baseFor(uid);
 
+            // 登入前在這台記的 (不屬於任何帳號)：問過再併入；持有角色清單本來就會併入，兩邊才會一致
+            let adopt = false;
+            if (cloudRecords.length > 0 && !oldBase && !tabState.getOwner() && records.length > 0 && tabState.hasLocalEdits(records)
+                && !sameRecordSet(records, sanitizeRecords(cloudRecords).records)) {
+                adopt = confirm(`這台裝置有 ${records.length} 筆登入前記的紀錄，要併進目前登入的帳號嗎？\n\n按「取消」不併入，會下載一份備份。`);
+                // 等待回答期間別的分頁可能又記了一筆，或已完成登入載入
+                if (!tabState.attached()) {
+                    isCloudLoading = true;
+                    return loadFromCloudLocked({ preserveForm });
+                }
+                records = tabState.pull(records).records;
+            }
+
             if (cloudRecords.length > 0 || (oldBase && data)) {
                 // 本機有還沒存到雲端的修改時 (含刪光)：有同步基準就合併，沒有就以雲端為準並先備份
                 const local = cloneRecords(records);
@@ -726,6 +744,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 const loaded = resolveCloudLoad({ local, base: oldBase, cloud: cloudClean, hasEdits, pendingEmpty });
                 const { changes: offlineChanges, unsyncedLocal } = loaded;
                 records = cloneRecords(loaded.records);
+                const adopted = adopt && unsyncedLocal ? adoptLocalRecords(unsyncedLocal, cloudClean) : null;
+                if (adopted) records = cloneRecords(adopted.records);
+                if (adopted?.conflictRecords.length) downloadJson(unsyncedLocal, `gacha_local_backup_${todayStamp()}.json`);
                 // 刪光會清掉雲端的紀錄：先留一份雲端備份
                 if (loaded.emptied && cloudClean.length > 0) downloadJson(cloudClean, `gacha_cloud_backup_${todayStamp()}.json`);
                 tabState.replaceForCloud(uid, records, cloudClean, cloudStamp, !sameRecordSet(records, cloudClean));
@@ -743,7 +764,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 } else if (loaded.emptied && cloudClean.length > 0) {
                     showToast('已套用離線時刪除全部紀錄的修改，刪除前的雲端紀錄已下載備份', 'info', TOAST_LONG_MS);
                 } else if (offlineChanges > 0) {
-                    showToast(`已載入雲端紀錄，並合併 ${offlineChanges} 筆離線時的修改`, 'success');
+                    showToast(`已載入雲端紀錄，並合併 ${offlineChanges} 筆離線時的修改${conflictText(loaded.conflictRecords)}`, 'success', loaded.conflictRecords.length ? TOAST_LONG_MS : undefined);
+                } else if (adopted) {
+                    showToast(`已載入雲端紀錄，並併入 ${unsyncedLocal.length} 筆登入前的紀錄${conflictText(adopted.conflictRecords, '雲端')}`, 'success', adopted.conflictRecords.length ? TOAST_LONG_MS : undefined);
                 } else if (unsyncedLocal && !sameRecordSet(unsyncedLocal, cloudClean)) {
                     downloadJson(unsyncedLocal, `gacha_local_backup_${todayStamp()}.json`);
                     showToast('本機有還沒上傳的紀錄，已下載備份，並改用雲端紀錄。', 'info');
@@ -767,6 +790,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     saveData();
                     showToast(saveResult.textContent, 'info');
                 } else {
+                    // 前一個帳號還沒上傳的修改，清掉前先留一份
+                    if (tabState.isDirty(records)) downloadJson(records, `gacha_local_backup_${todayStamp()}.json`);
                     records = [];
                     dateFilterDirty = true;
                     tabState.replaceForCloud(uid, records, [], cloudStamp, false);
@@ -784,6 +809,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const notices = (dropNote && duplicates ? dropNote + '。' : '') + (detachedBackup ? '這個分頁有還沒上傳的修改，已下載備份。' : '') + duplicates;
             if (notices) showToast(notices, 'info', duplicates ? TOAST_LONG_MS : undefined);
         } catch (error) {
+            if (currentUser?.uid !== uid) return;   // 讀取期間已換帳號：不動新帳號的連線狀態
+            if (background) { console.warn('[CLOUD] 背景更新失敗，下次回到分頁再試', error); return; }
             // 讀不到雲端時改回離線模式，避免之後的編輯以本機紀錄覆蓋雲端；
             // 這段期間的修改會在下次成功連上雲端時合併
             isCloudLoading = false;
@@ -800,6 +827,35 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
     }
+
+    // ---- 回到分頁、恢復網路 ----
+    // 沒在輸入、沒開視窗時才換成雲端的新內容
+    const canRefresh = () => !document.querySelector('dialog[open]') && editingRecordId === null
+        && !hasPendingCloudSave && !tabState.isDirty(records) && !hasUnsavedInput(formBaseline, readFormValues());
+    let lastCloudCheck = 0;
+
+    async function syncOnReturn() {
+        if (document.visibilityState === 'hidden' || !currentUser || isCloudLoading || hasPendingCloudSave || navigator.onLine === false) return;
+        if (isCloudMode && tabState.isDirty(records)) return saveToCloud();   // 上次沒傳成功的補傳
+        if (Date.now() - lastCloudCheck < 30 * 1000) return;
+        lastCloudCheck = Date.now();
+        if (!isCloudMode) {   // 開頁時沒讀到雲端：再試一次，成功就恢復同步
+            isCloudMode = true;
+            isCloudLoading = true;
+            updateCloudStatus('saving', '正在從雲端載入...');
+            return withCloudLock(() => loadFromCloudLocked({ preserveForm: true }));
+        }
+        if (canRefresh()) return withCloudLock(() => loadFromCloudLocked({ preserveForm: true, background: true }));
+    }
+
+    // 切走或關掉頁面前，把還在等待的修改馬上送出
+    function flushPendingSave() {
+        if (!hasPendingCloudSave) return;
+        clearTimeout(saveTimeout);
+        saveToCloud();
+    }
+    document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? flushPendingSave() : syncOnReturn()));
+    window.addEventListener('online', syncOnReturn);
 
     // ---- 管理員 ----
     function setAdminMode(enabled) {
@@ -845,7 +901,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 currentUser = user;
                 if (user) {
                     // 沒經過未登入就直接換帳號：先清掉前一個帳號留在這台電腦上的紀錄
-                    if (previousUser && previousUser.uid !== user.uid) clearLocalCopyOfCloudRecords(previousUser.uid);
+                    const leftover = leftoverOwner(previousUser);
+                    if (leftover && leftover !== user.uid) clearLocalCopyOfCloudRecords(leftover);
                     const userData = { uid: user.uid, displayName: user.displayName, photoURL: user.photoURL };
                     sessionStorage.setItem(USER_CACHE_KEY, JSON.stringify(userData));
                     renderAuthUI(userData);
@@ -865,10 +922,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     isCloudLoading = false;
                     updateCloudStatus('offline', '未登入・僅存本機');
 
-                    // 在本頁登出 (含其他分頁登出)：清除留在這台電腦上的雲端紀錄
+                    // 在本頁或別的頁面登出：清除留在這台電腦上的雲端紀錄
                     // 一開始就未登入的離線使用者不受影響
-                    if (previousUser) {
-                        const backedUp = clearLocalCopyOfCloudRecords(previousUser.uid);
+                    const leftover = leftoverOwner(previousUser);
+                    if (leftover) {
+                        const backedUp = clearLocalCopyOfCloudRecords(leftover);
                         // 有自動備份時不要用「已登出」提示蓋掉備份提示
                         if (userInitiatedLogout && !backedUp) showToast('已登出，本機上的雲端紀錄已清除', 'info');
                     }
@@ -946,6 +1004,7 @@ document.addEventListener('DOMContentLoaded', () => {
             saveTimeout = setTimeout(saveToCloud, CLOUD_SAVE_DELAY_MS);
         } else {
             displaySaveStatus(isCloudLoading ? 'loading' : currentUser ? 'failed' : 'offline');
+            if (currentUser && !isCloudLoading) setTimeout(syncOnReturn);   // 開頁時沒連上雲端：趁存檔再試一次
         }
         return recordsWriteFailed || !tabState.attached() ? null : records;
     }
@@ -1768,7 +1827,7 @@ document.addEventListener('DOMContentLoaded', () => {
         editingRecordId = null;
         form.reset();
         tagSelect.value = 'none';
-        dateInput.valueAsDate = new Date();
+        dateInput.value = todayStamp();
         submitBtnText.textContent = '儲存紀錄';
         cancelEditBtn.style.display = 'none';
         togglePullFields(true);
@@ -1795,7 +1854,7 @@ document.addEventListener('DOMContentLoaded', () => {
         showEventInputUI();
         eventInput.value = '';
         eventEndDateInput.value = '';   // 新活動不要沿用上一個活動的結束日
-        dateInput.valueAsDate = new Date();
+        dateInput.value = todayStamp();
         tagSelect.value = 'none';
         togglePullFields(true);
         pullsInput.value = '';
@@ -2318,7 +2377,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const localOwner = currentUser ? null : tabState.getOwner();
             const cloudNote = currentUser ? '\n登入狀態下，雲端的紀錄也會一併清除。'
                 : localOwner ? '\n目前沒有登入，只會清除這台電腦上的紀錄；登入後會再載入雲端的紀錄。' : '';
-            if (confirm(`警告：這將刪除所有儲存的抽卡紀錄！確定嗎？${cloudNote}`)) {
+            if (confirm(`警告：這將刪除所有儲存的抽卡紀錄！確定嗎？${cloudNote}\n\n按「確定」會先自動下載目前紀錄的備份。`)) {
+                if (records.length > 0) downloadJson(records, `gacha_初始化前_${todayStamp()}.json`);
                 if (localOwner) {
                     records = sanitizeRecords(tabState.clear(localOwner)).records;
                     dateFilterDirty = true;
@@ -2352,13 +2412,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     const cloudNote = (isCloudMode && currentUser) ? '\n登入狀態下，雲端的紀錄也會一併被取代。' : '';
                     if (records.length > 0 && !confirm(
-                        `載入「${file.name}」（${jsonData.length} 筆）會取代目前的 ${records.length} 筆紀錄，確定嗎？${cloudNote}`
+                        `載入「${file.name}」（${jsonData.length} 筆）會取代目前的 ${records.length} 筆紀錄，確定嗎？${cloudNote}\n\n按「確定」會先自動下載目前紀錄的備份。`
                     )) return;
 
                     if (jsonData.length > 0 && sanitizeRecords(jsonData).records.length === 0) {
                         showToast('載入失敗：檔案裡沒有格式正確的紀錄，目前的紀錄沒有更動。', 'error');
                         return;
                     }
+                    if (records.length > 0) downloadJson(records, `gacha_載入前_${todayStamp()}.json`);
                     const dropped = setRecords(jsonData);
                     const deleteAll = !!currentUser && jsonData.length === 0;
                     // 備份只取代抽卡紀錄，持有角色保留原來的來源與狀態。

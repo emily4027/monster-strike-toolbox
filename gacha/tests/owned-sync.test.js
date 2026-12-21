@@ -361,7 +361,7 @@ function pageFixture(initial, held, { file, fixes, signedIn = false, failLocal =
     const document = {
         body: { classList: { toggle() {} } },
         addEventListener(event, listener) { listener(); },
-        createElement: () => ({ style: {}, dataset: {}, children: [], setAttribute() {},
+        createElement: () => ({ style: {}, dataset: {}, children: [], setAttribute() {}, click() {},
             appendChild(child) { this.children.push(child); }, classList: { add() {} } }),
         createDocumentFragment: () => ({ rows: [], appendChild(row) { this.rows.push(row); } }),
         querySelector: () => ({}),
@@ -389,6 +389,7 @@ function pageFixture(initial, held, { file, fixes, signedIn = false, failLocal =
             return elements.get(id);
         }
     };
+    const downloads = [];
     const context = vm.createContext({
         document, MSOwned: O, CharacterPools: pickerPools ? { ...pools, poolsForEvent: () => pickerPools } : pools,
         GachaDisplay: display,
@@ -416,6 +417,7 @@ function pageFixture(initial, held, { file, fixes, signedIn = false, failLocal =
         addEventListener(event, listener) { listeners.set(event, listener); },
         removeEventListener(event, listener) { if (listeners.get(event) === listener) listeners.delete(event); },
         setTimeout() {}, clearTimeout() {}, scrollTo() {},
+        Blob: class { constructor(parts) { downloads.push(JSON.parse(parts.join(''))); } }, URL: { createObjectURL: () => 'blob:', revokeObjectURL() {} },
         confirm(message) { prompts.push(message); return true; },
         Option: function (label, value, defaultSelected, selected) { Object.assign(this, { label, value, selected }); },
         FileReader: class {
@@ -487,6 +489,7 @@ function pageFixture(initial, held, { file, fixes, signedIn = false, failLocal =
         cloud: () => cloudData,
         setCloudRecords(list) { cloudData = { records: list, version: cloudData.version + 1 }; },
         setOtherTabRecords(list) { storage.set('gachaRecords', JSON.stringify(list)); },
+        downloads,
         importFile() { elements.get('import-file-input').change({ target: { files: [{ name: '備份.json' }] } }); },
         closeDialog(value, id = 'owned-account-dialog') {
             const dialog = elements.get(id);
@@ -875,7 +878,7 @@ test('儲存結果分開表示本機、同步中、已同步與失敗，本機�
     for (const options of [{}, { failLocal: true }, { signedIn: true }, { signedIn: true, failCloud: true }]) {
         const page = pageFixture([savedRecord('')], O.emptyRoster(), options);
         await page.flush();
-        page.edit(42, '主帳', '');
+        page.edit(42, '主帳', '保底');   // 內容要真的有改，沒改就不必上傳
         const result = page.elements.get('record-save-result');
         assert.match(result.textContent, options.failLocal ? /本機未存.*備份/ : /本機已存/);
         if (options.failLocal) assert.doesNotMatch(page.elements.get('toast-message').textContent, /已存|已更新/);
@@ -1095,6 +1098,8 @@ test('載入備份只存抽卡紀錄，保留已連結和失去來源的持有�
     assert.equal(page.dialogs, 0);
     assert.equal(page.prompts.length, 1);
     assert.match(page.prompts[0], /會取代目前的 2 筆紀錄/);
+    assert.equal(page.downloads.length, 1);   // 取代前先留一份
+    assert.equal(page.downloads[0].length, 2);
 });
 
 test('編輯單筆時，舊名仍有紀錄就預選新建，移往既有帳號則提示角色留在原帳號', async () => {
@@ -1122,4 +1127,12 @@ test('編輯單筆時，舊名仍有紀錄就預選新建，移往既有帳號�
     assert.equal(page.writes.at(-1).find(({ id }) => id === 42).account, '副帳');
     assert.equal(page.elements.get('toast-message').textContent, '這筆紀錄的持有角色仍在原帳號');
     assert.deepEqual(page.held().units, held.units);
+});
+
+test('本機紀錄的擁有者：剛登出的優先；別頁登出後留下的只在都上傳過時才算', () => {
+    const line = require('node:fs').readFileSync(require.resolve('../script.js'), 'utf8').match(/const leftoverOwner = [^\n]+/)[0];
+    const owner = (dirty) => new Function('records', 'tabState', line + '; return leftoverOwner;')([], { isDirty: () => dirty, getOwner: () => 'old' });
+    assert.equal(owner(true)({ uid: 'me' }), 'me');
+    assert.equal(owner(false)(null), 'old');
+    assert.equal(owner(true)(null), null);
 });

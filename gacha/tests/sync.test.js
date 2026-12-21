@@ -97,3 +97,39 @@ test('三方合併：上傳成功但沒收到回應、之後又改過，不會�
     assert.equal(m.records.length, 1);
     assert.equal(m.records[0].pulls, 20);
 });
+
+test('兩邊改了同一筆的不同欄位：兩邊的修改都留下，不算衝突', () => {
+    const m = mergeRecords([rec(1)], [rec(1, { notes: '尼奧' })], [rec(1, { pulls: 60 })]);
+    assert.equal(m.records[0].notes, '尼奧');
+    assert.equal(m.records[0].pulls, 60);
+    assert.equal(m.conflicts, 0);
+});
+
+test('script.js 用到的 sync.js 函式都有引入', () => {
+    const source = require('node:fs').readFileSync(require.resolve('../script.js'), 'utf8');
+    const [line, names] = source.match(/const \{([^}]+)\} = window\.GachaSync;/);
+    const imported = new Set(names.split(',').map((n) => n.trim()));
+    const missing = Object.keys(require('../sync.js')).filter((n) => !imported.has(n) && new RegExp('(?<![.\\w])' + n + '\\(').test(source.replace(line, '')));
+    assert.deepEqual(missing, []);
+});
+
+test('逐欄合併後和另一筆內容相同：基準裡本來就有的兩筆都留著', () => {
+    const a = rec(1, { date: '2026-01-01', event: 'E' }), b = rec(2, { date: '2026-01-02', event: 'F' });
+    const m = mergeRecords([a, b], [{ ...a, event: 'F' }, b], [{ ...a, date: '2026-01-02' }, b]);
+    assert.deepEqual(m.records.map((r) => r.id).sort(), [1, 2]);
+});
+
+test('併入登入前的紀錄：同一筆內容不同以雲端為準並回報，其他都留下', () => {
+    const { adoptLocalRecords, conflictText } = require('../sync.js');
+    const m = adoptLocalRecords([rec(1, { pulls: 1 }), rec(3, { event: '新' })], [rec(1, { pulls: 99 })]);
+    assert.equal(byId(m.records, 1).pulls, 99);
+    assert.equal(m.records.length, 2);
+    assert.match(conflictText(m.conflictRecords, '雲端'), /採用雲端的版本/);
+    assert.equal(conflictText([]), '');
+});
+
+test('離線修改載入時和雲端衝突：回報是哪一筆', () => {
+    const { resolveCloudLoad } = require('../sync.js');
+    const r = resolveCloudLoad({ local: [rec(1, { pulls: 1 })], base: [rec(1)], cloud: [rec(1, { pulls: 2 })], hasEdits: true });
+    assert.deepEqual(r.conflictRecords.map((x) => x.id), [1]);
+});

@@ -33,10 +33,11 @@
 
         function chooseAccount(name, accounts) {
             document.getElementById('owned-account-message').textContent = '選擇「' + name + '」對應的持有帳號。';
-            // 預設新建同名帳號：直接按確定時不會把角色記到別的帳號
+            // 已有同名帳號就預設選它；沒有才預設新建，直接按確定時不會把角色記到別的帳號
+            const sameName = accounts.find((account) => account.name === name);
             select.replaceChildren(
-                new Option('新建同名帳號「' + name + '」', 'new', true, true),
-                ...accounts.map((account) => new Option(account.name, account.id))
+                new Option('新建同名帳號「' + name + '」', 'new', !sameName, !sameName),
+                ...accounts.map((account) => new Option(account.name, account.id, account === sameName, account === sameName))
             );
             return new Promise((resolve) => {
                 dialog.returnValue = '';
@@ -263,7 +264,13 @@
         root.addEventListener('storage', (event) => {
             if (event.key === O?.LOCAL_KEY && !active?.uid) refresh();
         });
-        root.addEventListener('focus', refresh);
+        // 切回視窗：登入時 60 秒內不重讀整份雲端清單 (同一台的其他分頁改了會另外通知，存檔時也會再比對雲端)
+        let lastFocusRead = 0;
+        root.addEventListener('focus', () => {
+            if (active?.uid && Date.now() - lastFocusRead < 60 * 1000) return;
+            lastFocusRead = Date.now();
+            refresh();
+        });
         if (channel) channel.onmessage = (event) => {
             if (!active?.uid || event.data !== active.key) return;
             enqueue(async (context, setData, checkActive) => {

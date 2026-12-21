@@ -43,14 +43,28 @@
             + base.filter((r) => !localIds.has(r.id)).length;
     }
 
+    // 兩邊都改了同一筆：只有一邊改的欄位採用改的那邊，兩邊都改成不同內容的欄位以本機為準 (算一筆衝突)
+    function mergeFields(base, local, remote) {
+        const same = (a, b) => stableStringify(a) === stableStringify(b);
+        const record = { ...local };
+        let conflict = false;
+        for (const key of new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)])) {
+            if (same(local[key], remote[key])) continue;
+            if (same(local[key], base[key])) {
+                if (remote[key] === undefined) delete record[key]; else record[key] = remote[key];
+            } else if (!same(remote[key], base[key])) conflict = true;
+        }
+        return { record, conflict };
+    }
+
     // 以紀錄 id 逐筆比較：
     //   只有一邊改了 (含刪除)      → 採用改了的那邊
-    //   兩邊都改了同一筆           → 以本機 (正在存檔的這台) 為準
+    //   兩邊都改了同一筆           → 逐欄合併，同一欄都改了以本機 (正在存檔的這台) 為準
     //   一邊刪除、另一邊修改       → 保留修改後的紀錄
     //   兩邊新增的紀錄 id 剛好相同 → 兩筆都保留 (雲端那筆換新 id；只有這種情況會改 id)；
     //     但日期、活動、帳號都相同就是同一筆 (例如上傳成功但沒收到回應，之後又改過) → 以本機為準
     // 注意：果實分配用紀錄 id 記住匯入來源，其他地方不要更改既有紀錄的 id
-    //   兩邊輸入了內容完全相同的紀錄 → 只留一筆
+    //   兩邊新增了內容完全相同的紀錄 → 只留一筆；基準裡本來就有的不同筆，合併後剛好相同也都留著
     function mergeRecords(base, local, remote) {
         const baseById = new Map(base.map((r) => [r.id, r]));
         const localById = new Map(local.map((r) => [r.id, r]));
@@ -60,6 +74,7 @@
         let nextId = Date.now();
         const merged = [];
         let conflicts = 0;
+        const conflictRecords = [];
 
         ids.forEach((id) => {
             const b = baseById.get(id), l = localById.get(id), r = remoteById.get(id);
@@ -72,13 +87,23 @@
                 while (usedIds.has(nextId)) nextId++;
                 usedIds.add(nextId);
                 merged.push({ ...r, id: nextId++ });
-            } else { merged.push(l); conflicts++; }
+            } else {
+                const { record, conflict } = b ? mergeFields(b, l, r) : { record: l, conflict: true };
+                merged.push(record);
+                if (conflict) { conflicts++; conflictRecords.push(record); }
+            }
         });
 
-        const seen = new Set();
+        const seen = new Set(merged.filter((r) => baseById.has(r.id)).map(recordKey));
         return {
-            records: merged.filter((r) => { const k = recordKey(r); if (seen.has(k)) return false; seen.add(k); return true; }),
-            conflicts
+            records: merged.filter((r) => {
+                if (baseById.has(r.id)) return true;
+                const k = recordKey(r);
+                if (seen.has(k)) return false;
+                seen.add(k);
+                return true;
+            }),
+            conflicts, conflictRecords
         };
     }
 
@@ -90,8 +115,10 @@
     function resolveCloudLoad({ local, base, cloud, hasEdits, pendingEmpty }) {
         const pending = hasEdits && (local.length > 0 || (pendingEmpty && !!base));
         const merged = pending && !!base;
+        const result = merged ? mergeRecords(base, local, cloud) : { records: cloud, conflictRecords: [] };
         return {
-            records: merged ? mergeRecords(base, local, cloud).records : cloud,
+            records: result.records,
+            conflictRecords: result.conflictRecords,
             changes: merged ? countChanges(base, local) : 0,
             emptied: merged && local.length === 0,
             unsyncedLocal: pending && !merged ? local : null
@@ -114,6 +141,15 @@
         const old = count(before);
         return [...count(after)].filter(([key, slot]) => slot.count > 1 && slot.count > (old.has(key) ? old.get(key).count : 0))
             .map(([, slot]) => slot);
+    }
+
+    // 併入登入前記的紀錄：沒有共同基準，同一筆內容不同時以雲端為準，不覆蓋雲端 (conflictRecords 交給呼叫端備份、提示)
+    const adoptLocalRecords = (local, cloud) => mergeRecords([], cloud, local);
+
+    function conflictText(records, side = '這台') {
+        if (records.length === 0) return '';
+        const shown = records.slice(0, 3).map((r) => `${r.date}「${r.event}」${r.account}`).join('、');
+        return `（${shown}${records.length > 3 ? `等 ${records.length} 筆` : ''} 兩邊都改過，採用${side}的版本）`;
     }
 
     function duplicateSlotsText(slots) {
@@ -378,7 +414,7 @@
         };
     }
 
-    const api = { cloudStampOf, sameStamp, stableStringify, recordKey, sameRecord, sameRecordSet, countChanges, mergeRecords, resolveCloudLoad, newDuplicateSlots, duplicateSlotsText, resolveCloudWrite, createTabState };
+    const api = { cloudStampOf, sameStamp, stableStringify, recordKey, sameRecord, sameRecordSet, countChanges, mergeRecords, resolveCloudLoad, newDuplicateSlots, duplicateSlotsText, resolveCloudWrite, adoptLocalRecords, conflictText, createTabState };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.GachaSync = api;
 })(this);

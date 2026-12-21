@@ -38,7 +38,7 @@
             .replace(/(^|\s)([xX])\s+(?=\d)/g, '$1$2')
             // 「亞森 *2」「亞森 x2」「亞森 2隻」：數量黏回前一個角色
             .replace(new RegExp('\\s+(?=[*×xX]\\d+' + TOKEN_END + ')', 'g'), '')
-            .replace(new RegExp('([^\\d\\s])\\s+(?=\\d+[隻體個]' + TOKEN_END + ')', 'g'), '$1')
+            .replace(new RegExp('([^\\d\\s])\\s+(?=\\d+[隻體個]' + TOKEN_END + ')', 'g'), '$1*')   // 補上 *，「赫拉X 2隻」的 X 才不會被當成乘號
             // 開頭或分隔符號後的「2隻 亞森」→「2隻亞森」
             .replace(/(^|[,，、;；+])\s*(\d+[隻體個])\s+(?=[^\s\d])/g, '$1$2');
     }
@@ -48,8 +48,8 @@
         let m = p.match(/^[*×xX](\d+)$/);
         if (m) return { multiplier: parseInt(m[1], 10) };
 
-        // 名稱在前：亞森*2、亞森x2、亞森2隻
-        m = p.match(/^(.+?)(?:[*×xX]+(\d+)[隻體個]?|(\d+)[隻體個])$/);
+        // 名稱在前：亞森*2、亞森x2、亞森2隻；x 只認一個，「赫拉X*2」是「赫拉X」×2 (果實分配、轉蛋資料庫的解析要一起改)
+        m = p.match(/^(.+?)(?:(?:[*×]+|[xX])(\d+)[隻體個]?|(\d+)[隻體個])$/);
         if (m) return { name: m[1].trim(), count: parseInt(m[2] || m[3], 10) };
 
         // 數量在前：2*亞森、2x亞森、2隻亞森 (名稱 1 個字以上)；2亞森 (名稱 2 個字以上)
@@ -133,7 +133,7 @@
             const p = part.trim();
             const m = p.match(/^(.*?)\*(\d+)$/);
             const name = (m ? m[1] : p).trim();
-            if (!name || /^\d+\s*[抽顆]?$/.test(name) || /^(無|沒有|没有|-|－)$/.test(name)) return sum;
+            if (!name || NOT_CHARACTER.test(name)) return sum;
             return sum + (m ? parseInt(m[2], 10) : 1);
         }, 0);
     }
@@ -167,7 +167,7 @@
             if (r.event !== eventName || r.tag === 'orb') return;
             parseCharacterList(getCleanNotes(r.notes), r.tag).forEach(({ name }) => {
                 const shown = nameOf(name);
-                if (!shown || /^(?:\d+\s*[抽顆]?|[?？]+\s*抽|無|沒有|没有|-|－)$/.test(shown)) return;
+                if (!shown || NOT_CHARACTER.test(shown)) return;
                 const key = keyOf(shown);
                 if (!names.has(key)) names.set(key, shown);
             });

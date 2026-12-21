@@ -42,3 +42,12 @@ test('待匯入列：一次最多 99 列，其餘記在 more', () => {
     assert.deepEqual(batch(100), { rows: 99, more: 1 });
     assert.deepEqual(batch(1e9), { rows: 99, more: 1e9 - 99 });
 });
+
+test('名字以 X 結尾的角色：X 不是乘號', () => {
+    assert.deepEqual(parse('赫拉X*2'), [{ name: '赫拉X', count: 2 }]);
+    assert.deepEqual(parse('赫拉x2'), [{ name: '赫拉', count: 2 }]);
+});
+
+test('「保底」「10連」「？？」不是角色，帶數量也不算', () => {
+    assert.deepEqual(parse('保底、10連、？？、保底*2、赫拉X*2'), [{ name: '赫拉X', count: 2 }]);
+});

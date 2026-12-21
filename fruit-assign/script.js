@@ -2629,7 +2629,7 @@ document.addEventListener('DOMContentLoaded', () => {
     //   也支援「2新春」(數字在前) 與「杏子α、*2」(上一隻 ×2)；
     //   「3抽」「11顆」「無」和單獨的數字不是角色，會略過
     // GACHA_PARSE_BEGIN
-    const GACHA_NOT_CHARACTER = /^(?:[\d?？]+\s*抽|\d+\s*顆|\d+|無)$/;
+    const GACHA_NOT_CHARACTER = /^(?:[\d?？]+\s*抽|\d+\s*[顆連石]?|[NnＮｎ]連|[?？]+[.…‥。]*|保底|石|無|沒有|没有|-|－)$/;   // 和抽卡統計 notes.js 的 NOT_CHARACTER 一致
     const parseCount = (text) => Math.min(parseInt(text, 10), Number.MAX_SAFE_INTEGER);   // 數量照實讀，不截斷
     function parseGachaCharacters(notes) {
         const counts = new Map();
@@ -2648,7 +2648,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            const m = p.match(/^(.+?)(?:[ *xX×]+(\d+)[隻體]?|(\d+)[隻體])?$/);
+            // x 只認一個：「赫拉X*2」是「赫拉X」×2，名字結尾的 X 不能當成乘號
+            const m = p.match(/^(.+?)(?:(?:[*×]+|[xX])(\d+)[隻體]?|(\d+)[隻體])?$/);
             if (!m) return;
             let name = m[1].trim();
             let count = parseCount(m[2] || m[3] || '1');
@@ -2657,6 +2658,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if (lead) {
                 count = parseCount(lead[1]);
                 name = lead[2].trim();
+            }
+            if (GACHA_NOT_CHARACTER.test(name)) {   // 「保底*2」
+                last = '';
+                return;
             }
             if (!name || count <= 0) return;
             counts.set(name, (counts.get(name) || 0) + count);
@@ -2854,7 +2859,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function replaceGachaName(notes, oldName, newName) {
         return String(notes).split(/([,，、\s+]+)/).map((part, i) => {
             if (i % 2 === 1 || !part || GACHA_NOT_CHARACTER.test(part)) return part;
-            const m = part.match(/^(.+?)((?:[ *xX×]+\d+[隻體]?|\d+[隻體])?)$/);
+            const m = part.match(/^(.+?)((?:(?:[*×]+|[xX])\d+[隻體]?|\d+[隻體])?)$/);
             if (!m) return part;
             const lead = !m[2] && m[1].match(/^(\d+)(\D{2,}.*)$/);
             const prefix = lead ? lead[1] : '';
@@ -2948,7 +2953,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (typeof r.notes !== 'string') return r;
             const notes = String(r.notes).split(/([,，、\s+]+)/).map((part, i) => {
                 if (i % 2 === 1 || !part || GACHA_NOT_CHARACTER.test(part)) return part;
-                const m = part.match(/^(.+?)((?:[ *xX×]+\d+[隻體]?|\d+[隻體])?)$/);
+                const m = part.match(/^(.+?)((?:(?:[*×]+|[xX])\d+[隻體]?|\d+[隻體])?)$/);
                 if (!m) return part;
                 const lead = !m[2] && m[1].match(/^(\d+)(\D{2,}.*)$/);
                 const prefix = lead ? lead[1] : '';

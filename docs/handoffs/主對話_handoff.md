@@ -13,7 +13,7 @@
 - Safari、Firefox；首頁以外各頁的真手機、真登入。
 
 ## 做法（使用者已定案）
-- 整頁改版：設計交 Fable 子代理（model "fable"、effort "max"）；Claude 緊才改 6.3 Astra xhigh；Claude 5 小時剩不到 20% 先等重置。施工 Codex medium，審查與修正 low。正本 `~/.claude/skills/delegation/codex-models.md`。
+- 改版與美觀調整交給誰、用什麼強度：照 `~/.claude/skills/delegation/codex-models.md`（正本，這裡不抄）。
 - 設計稿附錄若已是實測過的定稿程式（首頁就是），直接套用再交 Codex 審，可省一次施工。
 - 改版一定先給改前改後截圖，使用者同意才提交、上線。
 - 工具箱發版要同步改 `index.html`、`help.html` 的版本字串（測試會擋）；改到各工具的 `script.js` 或 `shared.js` 時，也要改各頁 `?v=`。

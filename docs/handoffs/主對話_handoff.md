@@ -10,6 +10,12 @@
 3. 每項的行號、重現方式、改法在 `E:\Computer Science\Data\Monster-Strike\outputs\2026-12-22-全面審查\<工具>\report.md`；報告含弱點細節，不要提交進公開 repo。
 4. 週報 `docs/reports/feedback_2026-12-20.md`（未追蹤、不是主對話建的）還沒處理；週報處理到：無紀錄，從這份開始。
 
+## 第 1 批收尾狀態（12-22）
+- 線上版本已確認：fruit 2.10.3、gacha-data 1.24.2、gacha 1.21.1、bond 1.6.2。沒有做到一半的程式。
+- 還沒做的小事：`docs/handoffs/gacha-data_handoff.md`（在 gacha-data repo）沒更新；gacha-data 每日爬蟲下次跑完看一次 Actions 是否正常（新加了測試關卡與 10 天沒公告就失敗）；週報 2026-12-20 未處理。
+- 回歸工具（不公開）：`E:\Computer Science\Data\Monster-Strike\outputs\2026-12-22-全面審查\回歸工具\`：`news/` 222 篇歷史公告、`regress.js`／`reapply.js` 新舊解析比對（引數用 `C:/`、`E:/` 路徑；舊版程式用 `git archive <tag>` 取到暫存夾）、`g1.mjs` 抽卡兩台裝置實測。
+- 審查：Codex 5 小時額度滿時改由 Sonnet 子代理審（照 delegation 四欄）。
+
 ## 等使用者
 見修正清單「等使用者」三項（取消亞絲娜名稱修正、羈絆換日歸零實測、Firebase 用量與自動索引）。
 

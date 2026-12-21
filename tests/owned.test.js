@@ -546,3 +546,14 @@ test('同一本機帳號的來源分散時，抽卡對應依重複數及順序�
     assert.deepEqual(merged.units, cloud.units);
     assert.deepEqual(O.mergeLocalIntoCloud(local, merged, local), merged);
 });
+
+test('三方合併：這版不認得的欄位，本機的修改也會留下', () => {
+    const base = roster(), change = (fn) => { const d = structuredClone(base); fn(unit(d)); return d; };
+    base.units[accountId][0].level = 1;
+    const local = change((u) => { u.level = 99; }), remote = change((u) => { u.tags = ['同族']; });
+    const merged = unit(O.mergeRoster(base, local, remote));
+    assert.equal(merged.level, 99);
+    assert.deepEqual(merged.tags, ['同族']);
+    const removed = unit(O.mergeRoster(base, change((u) => { delete u.level; }), remote));
+    assert.ok(!Object.hasOwn(removed, 'level'));
+});

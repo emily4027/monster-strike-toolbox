@@ -157,8 +157,11 @@
             // 無基準時各欄位共用同一個時間判斷，直接選列也保留了兩邊相同的值。
             if (!previous) return left.updatedAt > right.updatedAt ? left : right;
             const combined = { ...right };
-            for (const field of fields) {
-                if (!same(left[field], previous[field])) combined[field] = left[field];
+            // 連同這版不認得的欄位一起合併，之後加新欄位時舊頁面才不會把修改變回舊值
+            for (const field of new Set([...fields, ...Object.keys(left), ...Object.keys(previous)])) {
+                if (field === 'id' || field === 'updatedAt' || same(left[field], previous[field])) continue;
+                if (Object.hasOwn(left, field)) combined[field] = left[field];
+                else delete combined[field];
             }
             combined.updatedAt = Math.max(left.updatedAt, right.updatedAt);
             return combined;

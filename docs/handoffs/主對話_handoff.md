@@ -1,16 +1,21 @@
-# 主對話交接（2026-12-19，由 local_a9758a2d-685b-4856-9608-5c2efcfe0bee 更新）
+# 主對話交接（2026-12-22，由 local_a9758a2d-685b-4856-9608-5c2efcfe0bee 更新）
 
 ## 已完成（全部已提交、已推送、已打 tag；沒有改到一半的檔案）
-- 全站改版五頁與最後一步「共用 theme.css」都上線：toolbox 1.15.0、gacha 1.20.0、fruit 2.10.1、bond 1.5.0、gacha-data 1.24.0（筆記 `docs/notes/toolbox/2026-12-19-共用樣式整理.md`）。抽卡頁是樣板；選單去 emoji、未登入字樣統一也一起做了。
-- 改 `theme.css` 或 `shared/` 發版時，五個工具各頁的 `?v=` 都要更新，先推 toolbox 再推 gacha-data。
+- Opus 5.6 全面審查（五工具＋雲端硬碟評估）完成；使用者說「照優先順序開始修」。清單與狀態：`docs/reports/全面審查修正清單_2026-12-22.md`（正本，修完一批就更新）。
+- 第 1 批已上線：bond 1.6.1、gacha 1.21.0、fruit 2.10.2、toolbox 1.15.1、gacha-data 1.24.1，和聖誕節轉蛋 6 場。
 
 ## 下一步
-1. 沒有排定的工作，等使用者開口；其他待辦見 `PROGRESS.md`「待決事項」。
-2. 沒做的小建議：說明圖沒有重拍（按鈕高度、字級和現況略有差異）；抽卡（舊彈在主卡池前不併、加減按鈕重畫後焦點、清除本機失敗提示）；果實（可搬入／已完成篩選不影響主力下拉選單、`topModal` 用 DOM 順序判斷、篩選時庫存合計重算兩次）。
+1. 第 1 批剩下的，依序：果實 F1 F3 F4 F5 F9 F12 F13(a) F14 → 資料庫 D1 根治、D4 D5 D9 D10 D13 → 抽卡 G1 → 羈絆 S8 B10 B11 B12。一個工具一批，測試與審查過就上線，免問。
+2. 之後第 2 批（不動外觀的不順）、第 3 批（動外觀，先給改前改後圖）、第 4 批（對接性）。
+3. 每項的行號、重現方式、改法在 `E:\Computer Science\Data\Monster-Strike\outputs\2026-12-22-全面審查\<工具>\report.md`；報告含弱點細節，不要提交進公開 repo。
+4. 週報 `docs/reports/feedback_2026-12-20.md`（未追蹤、不是主對話建的）還沒處理；週報處理到：無紀錄，從這份開始。
+
+## 等使用者
+見修正清單「等使用者」三項（取消亞絲娜名稱修正、羈絆換日歸零實測、Firebase 用量與自動索引）。
 
 ## 還沒驗證
-- 真帳號登入時「登入服務晚到」的情境；這批修正的最後一輪（第三輪審查後的修改）只由主對話核對與實測，沒有再送審。
-- Safari、Firefox；首頁以外各頁的真手機、真登入。
+- 這批都沒用真帳號、真手機測；雲端情境用假雲端＋無頭 Chrome 模擬。抽卡第二輪審查的修正有補測試與實測，沒有再送審。
+- Safari、Firefox。
 
 ## 做法（使用者已定案）
 - 改版與美觀調整交給誰、用什麼強度：照 `~/.claude/skills/delegation/codex-models.md`（正本，這裡不抄）。
@@ -23,6 +28,8 @@
 - 本機預覽：在上層資料夾起 `jwebserver -p 8001`，用完關。
 - 說明圖 `docs/help-shots/shoot.mjs`；整頁對照圖 `docs/help-shots/full.mjs`；模擬登入服務慢 `docs/help-shots/slow-login.mjs`。
 - 拍改前版本：`git worktree add ../_head HEAD`，再設 `HELP_BASE=http://127.0.0.1:8001/_head/`，用完移除 worktree。
+- 兩台裝置同步實測：審查留下的 `outputs\2026-12-22-全面審查\gacha\scripts\t04-sync.mjs` 等（要先在上層資料夾起 port 8022 的伺服器；`lib.mjs` 的 DIR 指向暫存資料夾，搬走後要改；Chrome 設定檔會快取 script.js，改程式後先刪它的 Cache）。
+- 用腳本改檔時注意 `gacha/script.js`、`fruit-assign/script.js` 可能是 CRLF，字串比對前先統一換行。
 - Codex：`codex exec -m gpt-6.3-astra -c model_reasoning_effort=<low|medium> -s read-only|workspace-write - < 提示檔`；在上層資料夾跑要加 `--skip-git-repo-check`；用背景執行，不用 nohup。
 
 ## 背景工作

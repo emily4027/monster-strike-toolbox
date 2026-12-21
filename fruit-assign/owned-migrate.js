@@ -9,7 +9,7 @@
     const key = (...parts) => JSON.stringify(parts);
     const fields = { main: 'characters', storage: 'storageCharacters' };
     const fruitNoteTags = ['同族', '戰型', '擊種', '雙削', '熱友'];
-    const needsMigration = (data) => data.schema !== 2 && (Boolean(data.gachaAccount)
+    const needsMigration = (data) => !(data.schema >= 2) && (Boolean(data.gachaAccount)
         || Object.values(fields).some((field) => data[field] !== undefined
             && (!Array.isArray(data[field]) || data[field].length > 0)));
 

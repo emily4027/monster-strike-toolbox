@@ -13,8 +13,9 @@ document.addEventListener('DOMContentLoaded', () => {
     //   9. 渲染
     //  10. 事件綁定 (所有按鈕事件集中在 bindEvents)
     //
-    //  新增資料欄位：只要把欄位名稱加進 DATA_FIELDS 與 createDefaultState，
-    //  存檔、讀檔、備份、重置、切換存檔都會自動處理。
+    //  新增 1.x 資料欄位：把欄位名稱加進 DATA_FIELDS 與 createDefaultState。
+    //  新增 2.0 欄位：改 owned-slot.js 的 fields、empty、validate，並在 normalizeData 先替舊存檔補預設值再驗證，
+    //  否則既有存檔會全部被判成格式無效。
     //  資料有變動時，一律呼叫 commit() (= 存檔 + 重新渲染)。
     // =====================================================
 
@@ -381,6 +382,10 @@ document.addEventListener('DOMContentLoaded', () => {
     let migrationBusy = false;
     let upgradeRevision = 0;
     let ownedStorageError = '';
+    let lateLocalRev = null;        // 登入服務太久沒回報、改用本機存檔時的 editRev
+    let pendingTagJobs = 0;         // 已放開畫面、還在背景更新的註記
+    const tagFailed = new Set();     // 註記沒更新成功的角色
+    let tagNotice = '';
     let localSlotChanged = false;
     let characterRoster = null;
     const characterSuffix = (unit) => (ownedNumbers.get(unit.id) || '') + ownedSlot.unitLabel(unit).slice(unit.name.length)
@@ -472,6 +477,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // 將讀到的資料套用到 state (缺少的欄位使用預設值)
     // 換成另一份資料 (載入存檔、雲端更新) 時會清空復原紀錄；復原 / 重做本身用 keepHistory 保留紀錄
     function normalizeData(data) {
+        if (ownedSlot.isNewer(data)) return pickFields(data);   // 只供比對，套用時由 applyData 擋下
         if (ownedSlot.isOwned(data)) {
             const fields = pickFields(ownedSlot.validate(data));
             delete fields.ownedMigrationDeferred;
@@ -489,7 +495,13 @@ document.addEventListener('DOMContentLoaded', () => {
         return out;
     }
 
+    const newerBlocked = () => ownedStorageError === ownedSlot.NEWER_FORMAT;
     function applyData(data, { keepHistory = false } = {}) {
+        if (ownedSlot.isNewer(data)) {
+            clearMemoryData();
+            ownedStorageError = ownedSlot.NEWER_FORMAT;
+            return;
+        }
         const normalized = normalizeData(data);
         state = ownedSlot.view(normalized);
         ownedStorageError = '';
@@ -517,6 +529,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const get = (field) => raw ? localStorage.getItem('ms.fruit.' + localKeyFor(slot, field)) : store.get(localKeyFor(slot, field));
         const owned = get(OWNED_SLOT_KEY);
         const separate = owned === null ? {} : JSON.parse(owned);
+        if (ownedSlot.isNewer(separate)) throw new Error(ownedSlot.NEWER_FORMAT);
         if (owned !== null && !ownedSlot.isOwned(separate) && separate?.ownedMigrationDeferred !== true) {
             throw new Error('本機持有存檔格式無效');
         }
@@ -539,7 +552,7 @@ document.addEventListener('DOMContentLoaded', () => {
             console.log(`[DATA] LocalStorage 載入成功 (Slot: ${currentSlot})`);
         } catch (e) {
             clearMemoryData();
-            ownedStorageError = '無法讀取本機存檔，已暫停編輯。';
+            ownedStorageError = e.message === ownedSlot.NEWER_FORMAT ? e.message : '無法讀取本機存檔，已暫停編輯。';
             console.error('LocalStorage 讀取失敗', e);
         }
     }
@@ -563,6 +576,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function saveToLocalStorage() {
         if (localSlotChanged) throw new Error('其他分頁已更新存檔，請先下載這份修改的備份。');
+        if (ownedSlot.isNewer(JSON.parse(store.get(getLocalKey(OWNED_SLOT_KEY)) ?? '{}'))) throw new Error(ownedSlot.NEWER_FORMAT);
         if (!ownedSlot.isOwned(state)) {
             const key = getLocalKey(OWNED_SLOT_KEY);
             const stored = JSON.parse(store.get(key) ?? '{}');
@@ -772,6 +786,7 @@ document.addEventListener('DOMContentLoaded', () => {
         else sessionStorage.removeItem(getDataCacheKey(currentUser.uid, slot));
 
         if (isCurrent) {
+            closeSlotModals();   // 轉移、搬入視窗裡的來源與目標是舊資料
             if (cloudData) applyData(cloudData);
             else clearMemoryData();   // 這個存檔已在其他裝置刪除或初始化
             renderAll();
@@ -787,6 +802,7 @@ document.addEventListener('DOMContentLoaded', () => {
     //   performSave()：單飛，把目前的修改送到雲端；失敗時保持「有未存」並自動重試 (5s→15s→30s→60s)。
     //   ensureSaved()：切換存檔 / 登出前確認修改已存好，失敗時讓使用者選擇。
     function saveData() {
+        if (newerBlocked()) return;   // 畫面是空的，存回去會蓋掉較新格式的存檔
         if (bootContext && bootContext.slot === currentSlot) {
             // 重新整理後、登入狀態還沒確認：不能存本機 (本機存檔放的是離線資料，不是這份雲端資料)，只寫草稿
             editRev++;
@@ -871,7 +887,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // 回傳 'saved' | 'conflict' | 'failed' | 'stale' | 'idle'
     async function doSave() {
         cancelPendingSave();
-        if (!cloudActive() || saveBlocked || isCloudLoading || bootContext) return 'idle';
+        if (!cloudActive() || saveBlocked || isCloudLoading || bootContext || newerBlocked()) return 'idle';
         if (!hasUnsaved()) return 'saved';
 
         const rev = editRev;
@@ -1515,9 +1531,16 @@ document.addEventListener('DOMContentLoaded', () => {
         if (currentSlot === 'default') return customAlert('無法刪除預設存檔，請先切換到其他存檔再進行操作，或直接使用「全部初始化」功能。');
 
         const slotName = getSelectedSlotText();
-        if (!(await customConfirm(`確定要刪除「${slotName}」嗎？此操作無法復原。`))) return;
-
         const deletedSlot = currentSlot;
+        const context = editContext();
+        // 確認視窗開著時登入狀態或存檔可能換掉，不能刪到別的存檔
+        const changed = () => {
+            if (context === editContext() && currentSlot === deletedSlot) return false;
+            customAlert('登入狀態或存檔已變更，沒有刪除任何存檔。請確認後再操作一次。');
+            return true;
+        };
+        if (!(await customConfirm(`確定要刪除「${slotName}」嗎？此操作無法復原。`)) || changed()) return;
+
         const useCloud = cloudActive();
 
         // 登入時要再確認一次，才會連雲端資料一起刪除；按取消則完全不刪
@@ -1526,7 +1549,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 `「${slotName}」在雲端也有資料，刪除後所有裝置都會看不到，而且無法復原。確定要連雲端一起刪除嗎？`,
                 '再次確認：刪除雲端資料'
             );
-            if (!ok) return;
+            if (!ok || changed()) return;
 
             // 先擋住自動存檔 (含失敗重試、網路恢復)，等進行中的存檔結束再刪，避免刪除後又被寫回雲端
             saveBlocked = true;
@@ -1534,7 +1557,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (savePromise && !(await waitForSave(savePromise))) {
                 return customAlert('刪除失敗：上一次儲存還沒有回應，請檢查網路後再試一次。存檔沒有被刪除。');
             }
-            if (currentSlot !== deletedSlot || !cloudActive()) return;   // 等待期間登入狀態變了
+            if (changed() || !cloudActive()) return;   // 等待期間登入狀態變了
             const { uid } = currentUser;
             try {
                 const { deleteDoc } = window.firebaseModules;
@@ -1578,12 +1601,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const usable = new Set();
         await Promise.all(pageIds.map(async (id) => { if (await claimPage(id)) usable.add(id); }));
         // 接手期間可能又有新的修改寫成草稿，所以接手完再列一次
-        return draftStore.list(uid).filter((d) => usable.has(d.pageId) || isMyDraft(d));
+        // 較新格式的草稿留在原處，等重新整理換成新版頁面再處理
+        return draftStore.list(uid).filter((d) => (usable.has(d.pageId) || isMyDraft(d)) && !ownedSlot.isNewer(d.data));
     }
 
     // 某帳號除了畫面上這份之外、沒有分頁在用的草稿 (登出前要一併處理)
     async function findOrphanDrafts(uid) {
-        const others = draftStore.list(uid).filter((d) => d.pageId !== pageId || d.slot !== currentSlot);
+        const others = draftStore.list(uid).filter((d) => (d.pageId !== pageId || d.slot !== currentSlot) && !ownedSlot.isNewer(d.data));
         const usable = new Set();
         await Promise.all([...new Set(others.map((d) => d.pageId))].map(async (id) => { if (await claimPage(id)) usable.add(id); }));
         return others.filter((d) => usable.has(d.pageId));
@@ -1787,6 +1811,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const uid = user.uid;
         const isStale = () => epoch !== authEpoch;
         settleAuth();
+        const editedLocally = lateLocalRev !== null && editRev > lateLocalRev;
+        lateLocalRev = null;
 
         const previousUid = dataOwnerUid || (currentUser ? currentUser.uid : null);
         if (previousUid && previousUid !== uid) releaseOtherAccount(previousUid);
@@ -1907,6 +1933,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (now && now.savedAt === d.savedAt && now.rev === d.rev) draftStore.remove(d.key);
             });
 
+            if (editedLocally && cloudData) {
+                customAlert('登入比較慢，確認登入前做的修改存在這台電腦的本機存檔（登出後看得到），現在顯示的是雲端存檔。');
+            }
             if (notices.length > 0) customAlert(`上次有尚未上傳的修改，已恢復並補存：${notices.join('、')}。`);
             if (!retainedEdits && hasSaveDuringLoad) {
                 hasSaveDuringLoad = false;
@@ -1952,6 +1981,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // 未登入 / 登出：畫面上的雲端資料一律換回這台電腦的本機 (離線) 資料
     function handleUserLogout() {
         settleAuth();
+        lateLocalRev = null;
         detachSave();
         const owner = ownerUid() || dataOwnerUid;
         if (owner && !(logoutIntent && logoutIntent.discard)) {
@@ -1987,7 +2017,12 @@ document.addEventListener('DOMContentLoaded', () => {
         auth = window.firebaseAuth;
         envAppId = window.envAppId || 'default-app-id';
 
-        setTimeout(() => lockEditing(false), 10000);   // 服務載入了卻一直沒回報登入結果：不要永遠鎖住
+        // 服務載入了卻一直沒回報登入結果：不要永遠鎖住。沒有快取內容時改用本機存檔，之後的修改才存得下來
+        setTimeout(() => {
+            if (authEpoch > 0) return;
+            if (bootContext) lockEditing(false);
+            else fallBackToLocal();
+        }, 10000);
         window.onAuthStateChanged(auth, async (user) => {
             const epoch = ++authEpoch;
             ownedContext = null;
@@ -2008,6 +2043,26 @@ document.addEventListener('DOMContentLoaded', () => {
                 else openOwnedStore(null);
             }
         });
+    }
+
+    // 登入服務沒有回應：改用這台電腦的本機存檔，修改也存本機。之後才登入成功就走一般的登入流程
+    function fallBackToLocal() {
+        settleAuth();
+        lateLocalRev = editRev;
+        if (slotSource === 'cloud') {
+            useLocalSlotList();
+            restoreLastSlot();
+            renderSlotOptions();
+        }
+        openOwnedStore(null);
+        updateCloudStatus('offline', '登入服務沒有回應 (離線模式)');
+        loadFromLocalStorage();
+        renderAll();
+        updateTitle();
+        if (hasSaveDuringLoad) {
+            hasSaveDuringLoad = false;
+            customAlert('載入完成前做的修改沒有保存（畫面已換成這台電腦的資料），請重新操作。');
+        }
     }
 
     // 等待 Firebase SDK 載入 (Polling)
@@ -2042,17 +2097,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (draftOk) updateCloudStatus('offline', '雲端連線逾時 (離線)，修改會保留在這台裝置，連線後重新整理會自動補存');
                 return;
             }
-            openOwnedStore(null);
-            updateCloudStatus('offline', '登入服務沒有回應 (離線模式)');
-            if (state.characters.length === 0) {
-                loadFromLocalStorage();
-                renderAll();
-                updateTitle();
-                if (hasSaveDuringLoad) {
-                    hasSaveDuringLoad = false;
-                    customAlert('載入完成前做的修改沒有保存（畫面已換成這台電腦的資料），請重新操作。');
-                }
-            }
+            fallBackToLocal();
         });
     }
 
@@ -2535,6 +2580,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!targetType || !targetContainer || targetSlotIndex === undefined) return customAlert('請完整選擇目標類型和容器');
 
         const { sourceType, fruitName, sourceIndex } = currentTransfer;
+
+        // 開啟視窗後資料可能已變動：目標要還是空的 (主力要還在等這顆)，否則會蓋掉別的果實
+        const targetReady = targetType === 'main'
+            ? (state.fruitAssignments[targetContainer] || [])[targetSlotIndex] === fruitName
+                && !(state.fruitObtained[targetContainer] || [])[targetSlotIndex]
+            : targetType === 'bank' ? !state.bankAssignments[parseInt(targetContainer, 10)]
+                : state.storageCharacters.includes(targetContainer) && !(state.storageAssignments[targetContainer] || [])[targetSlotIndex];
+        if (!targetReady) return customAlert('轉移失敗：目標已經有變動，請重新選擇。');
 
         // 1. 從來源移除
         if (!takeFruitFromSource(sourceType, sourceIndex, fruitName)) return customAlert('轉移失敗：來源果實狀態不正確或已被移除。');
@@ -4074,7 +4127,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const hasEmptyUi = !!(guide && noMatch && wrap);
         if (panel) panel.classList.toggle('is-empty', noChars);
         if (hasEmptyUi) {
-            guide.hidden = !noChars;
+            guide.hidden = !noChars || !!ownedStorageError;   // 讀不到存檔時不要引導重新建立
             noMatch.hidden = noChars || targetChars.length > 0;
             wrap.hidden = targetChars.length === 0;
         }
@@ -4116,7 +4169,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 else progress.textContent = fruitOverview.progressText(counts);
                 meta.appendChild(progress);
             }
-            meta.appendChild(createRowMenu(name, nameId, assigned.some(Boolean), rowMenuHtml));
+            meta.appendChild(createRowMenu(name, nameId, rowMenuHtml));
             nameCell.append(nameSpan, meta);
             row.appendChild(nameCell);
 
@@ -4143,7 +4196,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (editDisabled()) return;
                     if (!state.fruitAssignments[name]) state.fruitAssignments[name] = [];
                     state.fruitAssignments[name][i] = select.value;
-                    if (!select.value && state.fruitObtained[name]) state.fruitObtained[name][i] = false;
+                    if (state.fruitObtained[name]) state.fruitObtained[name][i] = false;   // 換成另一顆就要重新取得
                     // 依改完的分配加上、換掉或拿掉註記
                     const tag = expectedCharacterTag(name);
                     if (ownedSlot.isOwned(state)) {
@@ -4212,7 +4265,7 @@ document.addEventListener('DOMContentLoaded', () => {
             + `<option value="remove">${ownedSlot.isOwned(state) ? '移出主力' : '刪除角色'}</option></optgroup>`;
     }
 
-    function createRowMenu(name, nameId, hasAssignment, html) {
+    function createRowMenu(name, nameId, html) {
         const menu = document.createElement('select');
         menu.className = 'row-menu';
         menu.setAttribute('aria-labelledby', `${nameId} row-menu-label`);
@@ -4221,20 +4274,23 @@ document.addEventListener('DOMContentLoaded', () => {
         menu.onchange = () => {
             const action = menu.value;
             menu.value = '';   // 立刻跳回「操作」
-            runRowAction(name, action, hasAssignment);
+            runRowAction(name, action);
         };
         return menu;
     }
 
-    async function runRowAction(name, action, hasAssignment) {
+    // 「操作」選單與「快速分配組合」共用
+    async function runRowAction(name, action) {
         if (editDisabled()) return;
         if (action.startsWith('preset:')) {
             const preset = PRESETS[Number(action.slice(7))];
             if (!preset) return;
             const button = $(preset.btnId);
             const label = button ? button.textContent.trim() : '組合';
-            if (hasAssignment && !(await confirmEdit(
-                `「${characterLabel(name)}」已經有分配。\n套用「${label}」會覆蓋原本的果實，並取消已獲得標記。`, '套用組合'))) return;
+            const assigned = state.fruitAssignments[name] || [];
+            const extra = assigned.map((fruit, i) => (fruit && !preset.fruits[i] ? `\n果實 ${i + 1}（${fruit}）也會清空。` : '')).join('');
+            if (assigned.some(Boolean) && !(await confirmEdit(
+                `「${characterLabel(name)}」已經有分配。\n套用「${label}」會覆蓋原本的果實，並取消已獲得標記。${extra}`, '套用組合'))) return;
             applyPreset(name, preset);
         } else if (action === 'clear') {
             await clearAssignment(name);
@@ -4321,14 +4377,13 @@ document.addEventListener('DOMContentLoaded', () => {
     async function autoTagAllCharacters() {
         if (editDisabled()) return;
         if (ownedSlot.isOwned(state)) {
-            const changes = state.units.filter((id) => (state.unitFruits[id] || []).some(Boolean) && ownedUnits.has(id))
+            const changes = state.units.filter((id) => ((state.unitFruits[id] || []).some(Boolean) || tagFailed.has(id)) && ownedUnits.has(id))
                 .map((name) => ({ name, tag: expectedCharacterTag(name) }))
-                .filter(({ name, tag }) => tag !== null && (ownedUnits.get(name).tags
-                    .filter((value) => PRESETS.some((preset) => preset.tag === value)).join('、') !== tag));
+                .filter(({ name, tag }) => tag !== null && ownedTagDiffers(name, tag));
             if (!changes.length) return customAlert('所有角色的註記都已經和分配相符。');
             const preview = changes.slice(0, 10).map(({ name, tag }) => `${characterLabel(name)} → ${tag || '移除分配註記'}`).join('\n');
             if (await confirmEdit(`會更新 ${changes.length} 個角色的註記：\n${preview}`, '依分配自動加註記')
-                && await editOwnedTags(changes)) customAlert(`已更新 ${changes.length} 個角色的註記。`);
+                && await editOwnedTags(changes, { background: false })) customAlert(`已更新 ${changes.length} 個角色的註記。`);
             return;
         }
         const renamedTo = (name, tag) => (tag ? `${stripTag(name)}(${tag})` : stripTag(name));
@@ -4605,6 +4660,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const uid = user?.uid ?? null;
         const context = { uid, epoch: authEpoch, key: ownedScope(uid), roster: null, queue: Promise.resolve() };
         ownedContext = context;
+        tagFailed.clear();
+        tagNotice = '';
         context.store = uid && O ? cloudOwnedStore(context) : localOwnedStore;
         renderOwnedControls();
         if (refresh) refreshOwnedStore();
@@ -4621,6 +4678,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return Promise.all(ids.map(async (id) => {
             const snap = cloud ? await getDoc(getCloudDocRef(context.uid, id)) : null;
             const data = cloud ? (snap.exists() ? pickFields(snap.data()) : createDefaultState()) : readLocalSlotData(id, { raw: true });
+            if (ownedSlot.isNewer(data)) throw new Error(ownedSlot.NEWER_FORMAT);
             const name = list.names[id] || slotLabelOf(id);
             checkOwnedContext(context);
             return { id, name, data, version: snap ? snapVersion(snap) : null };
@@ -4740,7 +4798,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderOwnedControls() {
         const notice = $('ownedSlotNotice');
-        notice.textContent = editNotice() || ownedContext?.warning || '';
+        notice.textContent = editNotice() || ownedContext?.warning || tagNotice;
         notice.hidden = !notice.textContent;
         const owned = ownedSlot.isOwned(state);
         DOM.gachaImportBtn.innerHTML = owned
@@ -4786,6 +4844,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const list = parseSlotListDoc(snap.exists() ? snap.data() : null);
         const slots = await Promise.all([...new Set(['default', ...list.ids])].map(async (id) => {
             const saved = await tx.get(getCloudDocRef(uid, id));
+            if (saved.exists() && ownedSlot.isNewer(saved.data())) throw new Error(ownedSlot.NEWER_FORMAT);
             return { id, data: saved.exists() ? saved.data() : {}, version: snapVersion(saved), exists: saved.exists() };
         }));
         return { snap, list, slots };
@@ -4906,15 +4965,33 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    async function updateOwned(edit, afterSave, rewriteDraw) {
+    // 連不上網路時 SDK 只給英文錯誤碼
+    const ownedErrorText = (error) => (/unavailable|deadline-exceeded|offline/i.test(`${error.code} ${error.message}`)
+        ? '連不上雲端，請確認網路後再試一次。' : error.message);
+
+    // releaseAfter：超過這個毫秒數就先放開畫面，寫入在背景排隊繼續 (只給不影響果實資料的註記用)
+    const TAG_WAIT_MS = 3000;
+    async function updateOwned(edit, afterSave, rewriteDraw, { releaseAfter = 0, onError } = {}) {
         if (editDisabled() || !ownedSlot.isOwned(state)) return false;
         const context = ownedContext;
         const slotContext = editContext();
         const accountId = state.ownedAccountId;
         ownedBusy = true;
         renderOwnedControls();
+        let released = false;
+        const release = () => {
+            if (released) return;
+            released = true;
+            ownedBusy = false;
+            renderAll();
+        };
+        const timer = releaseAfter ? setTimeout(() => {
+            if (context === ownedContext) tagNotice = '網路較慢，角色註記還在更新。果實已保留，可以繼續操作。';
+            release();
+        }, releaseAfter) : null;
         const check = () => {
             checkOwnedContext(context);
+            if (releaseAfter) return;   // 註記屬於帳號，放開畫面後切換存檔也照樣寫完
             if (slotContext !== editContext() || state.ownedAccountId !== accountId) throw new Error('存檔已變更，請重新操作。');
         };
         try {
@@ -4933,11 +5010,15 @@ document.addEventListener('DOMContentLoaded', () => {
             afterSave?.(roster.units[accountId] || []);
             return true;
         } catch (error) {
-            if (context === ownedContext) customAlert('更新持有清單失敗：' + error.message);
+            if (context === ownedContext) {
+                if (onError) onError(error);
+                else customAlert('更新持有清單失敗：' + ownedErrorText(error));
+            }
             return false;
         } finally {
-            ownedBusy = false;
-            renderAll();
+            clearTimeout(timer);
+            if (!released) release();
+            else if (context === ownedContext) renderAll();   // 晚到的結果：換成最新名稱與提示
         }
     }
 
@@ -4976,8 +5057,28 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function editOwnedTags(changes) {
-        return updateOwned((data, accountId, now) => {
+    // 目前的分配註記和應有的不同才需要寫
+    const ownedTagDiffers = (id, tag) => (ownedUnits.get(id)?.tags ?? [])
+        .filter((value) => PRESETS.some((preset) => preset.tag === value)).join('、') !== tag;
+
+    async function editOwnedTags(changes, { background = true } = {}) {
+        // 還有註記在背景更新時，畫面上的註記是舊的，不能拿來判斷「沒變」；照順序排隊，最後一次的為準
+        const settle = (ok) => {
+            changes.forEach(({ name }) => (ok ? tagFailed.delete(name) : tagFailed.add(name)));
+            tagNotice = tagFailed.size
+                ? `有 ${tagFailed.size} 隻角色的註記沒有更新（果實已保留）。連線後可按「依分配自動加註記」補上。` : '';
+        };
+        if (!pendingTagJobs && !changes.some(({ name, tag }) => ownedTagDiffers(name, tag))) {
+            settle(true);
+            renderOwnedControls();
+            return true;
+        }
+        pendingTagJobs++;
+        const options = background ? { releaseAfter: TAG_WAIT_MS, onError: (error) => {
+            console.warn('[OWNED] 註記更新失敗', error);
+            settle(false);
+        } } : {};
+        const work = updateOwned((data, accountId, now) => {
             for (const { name: id, tag } of changes) {
                 const unit = data.units[accountId]?.find((item) => item.id === id);
                 if (!unit) throw new Error('找不到要更新註記的角色。');
@@ -4987,7 +5088,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 data = O.setUnitTags(data, accountId, id, tags, now);
             }
             return data;
-        });
+        }, () => settle(true), undefined, options);
+        try {
+            return await work;
+        } finally {
+            pendingTagJobs--;
+        }
     }
 
     function renameDrawRecord(records, from, name, renameName) {
@@ -5538,12 +5644,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (cloudActive()) {
             const { getDoc } = window.firebaseModules;
             const snap = await getDoc(getCloudDocRef(currentUser.uid, slot));
+            if (snap.exists() && ownedSlot.isNewer(snap.data())) throw new Error(ownedSlot.NEWER_FORMAT);
             if (snap.exists()) return backupSlotData(pickFields(snap.data()));
         }
         return backupSlotData(readLocalSlotData(slot), { local: true });
     }
 
     async function downloadBackup() {
+        if (newerBlocked()) return customAlert(ownedStorageError);   // 畫面是空的，下載下來會是空白備份
         const choice = await customChoice('要下載哪些存檔？', '下載備份', [
             { value: 'current', label: `只下載目前存檔【${slotLabelOf(currentSlot)}】`, cls: 'btn-green' },
             { value: 'all', label: `下載全部存檔（${slotList.length} 個）`, cls: 'btn-blue' }
@@ -5565,7 +5673,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } catch (error) {
             console.error('[BACKUP] 讀取存檔失敗', error);
-            customAlert('下載失敗：無法讀取存檔資料，請檢查網路後再試一次。');
+            customAlert(error.message === ownedSlot.NEWER_FORMAT ? '下載失敗：' + error.message
+                : '下載失敗：無法讀取存檔資料，請檢查網路後再試一次。');
         }
     }
 
@@ -5584,7 +5693,9 @@ document.addEventListener('DOMContentLoaded', () => {
         data.gachaImports = sanitizeGachaImports(d.gachaImports);
         data.gachaAccount = typeof d.gachaAccount === 'string' ? d.gachaAccount : '';
         for (const key in data.fruitObtained) {
-            if (Array.isArray(data.fruitObtained[key])) data.fruitObtained[key] = data.fruitObtained[key].map((v) => !!v);
+            const values = data.fruitObtained[key] || [];
+            data.fruitObtained[key] = Array.isArray(values) ? values.map((v) => !!v)
+                : Array.from({ length: FRUITS_PER_CHAR }, (_, i) => !!values[i]);
         }
         return data;
     }
@@ -5648,7 +5759,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function importBackupFlow(d, fileName) {
         const context = editContext();
         // 全部存檔的備份：先選要匯入哪一個
-        let picked = [{ name: '', data: normalizeImportedData(d) }];
+        let chosen = [{ name: '', data: d }];
         if (d.type === ALL_SLOTS_TYPE) {
             const slots = (Array.isArray(d.slots) ? d.slots : []).filter((s) => s && s.data && typeof s.data === 'object');
             if (slots.length === 0) return customAlert('載入失敗：備份檔裡沒有存檔資料。');
@@ -5656,9 +5767,17 @@ document.addEventListener('DOMContentLoaded', () => {
             if (slots.length > 1) choices.push({ value: 'all', label: `全部另存成新存檔（${slots.length} 個）`, cls: 'btn-green' });
             const choice = await customChoice(`「${fileName}」裡有 ${slots.length} 個存檔，要載入哪一個？`, '載入備份', choices);
             if (choice === null) return;
-            const chosen = choice === 'all' ? slots : [slots[Number(choice)]];
-            picked = chosen.map((s) => ({ name: s.name || '', data: normalizeImportedData(s.data) }));
+            chosen = choice === 'all' ? slots : [slots[Number(choice)]];
         }
+        // 全部檢查過才開始寫入，不會載到一半才發現壞掉
+        for (const { name, data } of chosen) {
+            try {
+                ownedSlot.assertBackup(data);
+            } catch (error) {
+                throw new Error((name ? `【${name}】` : '') + error.message);
+            }
+        }
+        const picked = chosen.map(({ name, data }) => ({ name: name || '', data: normalizeImportedData(data) }));
 
         if (picked.length > 1) {
             let added = 0;
@@ -5921,8 +6040,8 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         // 快速分配組合
-        PRESETS.forEach((preset) => {
-            $(preset.btnId).onclick = () => applyPreset(DOM.presetCharacterSelect.value, preset);
+        PRESETS.forEach(({ btnId }, index) => {
+            $(btnId).onclick = () => runRowAction(DOM.presetCharacterSelect.value, `preset:${index}`);
         });
 
         $('autoTagCharacters').onclick = autoTagAllCharacters;

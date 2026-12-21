@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '..', 'script.js'), 'utf8').replace(/\r\n/g, '\n');
 const part = (a, b) => source.slice(source.indexOf(a), source.indexOf(b, source.indexOf(a)));
 const lock = part('    function lockEditing(', '    // 登入狀態還沒確認 / 載入中');
-const code = lock + source.slice(source.indexOf('    function waitForFirebase()'), source.indexOf('    async function initApp()'));
+const code = lock + part('    // 登入服務沒有回應：改用這台電腦', '    async function initApp()');
 
 async function timeout(extra) {
     const main = {}, bar = {};
@@ -16,6 +16,8 @@ async function timeout(extra) {
         window: { MSShared: { waitFor: async () => false, recoverLateLogin(check, blocked) { ctx.late += 1; ctx.blocked = blocked; } } }, console: { warn() {} },
         authSettled: false, hasSaveDuringLoad: false, bootContext: null, state: { characters: [] }, late: 0, loads: 0, alerts: 0,
         setupAuthListener() {}, updateCloudStatus(_, text) { ctx.status = text; }, openOwnedStore() {}, renderAll() {}, updateTitle() {},
+        editRev: 0, lateLocalRev: null, slotSource: 'local',
+        useLocalSlotList() { ctx.slotSource = 'local'; }, restoreLastSlot() {}, renderSlotOptions() {},
         loadFromLocalStorage() { ctx.loads += 1; }, customAlert() { ctx.alerts += 1; }, ...extra,
     };
     vm.runInNewContext(code + '\nlockEditing(!bootContext); lockedAtStart = main.inert; waitForFirebase();', ctx);
@@ -55,4 +57,22 @@ test('本機存檔只在已確認未登入時顯示未登入，逾時或登入�
         vm.runInNewContext(save + '\nsaveLocalChanges();', ctx);
         assert.equal(ctx.status, expected);
     }
+});
+
+test('登入服務載入了卻沒回報：10 秒後改用本機存檔；有快取只解鎖；已回報就不動', () => {
+    const listener = part('    function setupAuthListener()', '    // 登入服務沒有回應：改用這台電腦');
+    for (const [authEpoch, bootContext, expected] of [[0, null, ['local']], [0, {}, ['unlock']], [1, null, []]]) {
+        const calls = [];
+        const ctx = { authEpoch, bootContext, window: { onAuthStateChanged() {} }, setTimeout: (fn, ms) => { assert.equal(ms, 10000); ctx.fire = fn; },
+            lockEditing: () => calls.push('unlock'), fallBackToLocal: () => calls.push('local') };
+        vm.runInNewContext('var db, auth, envAppId;' + listener + '\nsetupAuthListener();', ctx);
+        ctx.fire();
+        assert.deepEqual(calls, expected);
+    }
+});
+
+test('改用本機存檔時，快取的雲端清單換回本機清單', async () => {
+    const ctx = await timeout({ slotSource: 'cloud' });
+    assert.equal(ctx.slotSource, 'local');
+    assert.equal(ctx.lateLocalRev, 0);
 });

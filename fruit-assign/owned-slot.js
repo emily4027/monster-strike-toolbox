@@ -10,6 +10,9 @@
     const legacyFields = [...Object.keys(aliases), 'gachaImports', 'gachaAccount'];
     const fruitFields = ['unitFruits', 'unitObtained', 'storageUnitFruits'];
     const isOwned = (data) => data?.schema === 2;
+    // 比這版新的格式：舊頁面看不懂，一律停止編輯，不能當成 1.x 存回去
+    const isNewer = (data) => Number(data?.schema) > 2;
+    const NEWER_FORMAT = '這個存檔是較新版本的格式，已暫停編輯，資料沒有不見。請重新整理頁面。';
     const empty = (ownedAccountId) => ({
         schema: 2, ownedAccountId, units: [], storageUnits: [], unitFruits: {}, unitObtained: {}, storageUnitFruits: {}
     });
@@ -29,14 +32,34 @@
         return data;
     }
 
+    // 沒填的格子補 null：陣列中間有空洞時，雲端會拒收整份存檔
     function pack(data) {
-        if (!isOwned(data)) return data;
         const packed = { ...data };
-        for (const field of fruitFields) {
+        for (const field of isOwned(data) ? fruitFields : ['fruitAssignments', 'fruitObtained', 'storageAssignments']) {
+            if (!data[field]) continue;
             packed[field] = Object.fromEntries(Object.entries(data[field]).map(([id, values]) =>
-                [id, Array.from(values, (value) => value ?? null)]));
+                [id, Array.isArray(values) ? Array.from(values, (value) => value ?? null) : values]));
         }
         return packed;
+    }
+
+    // 載入備份前檢查：不是果實分配的備份、或內容壞掉就丟錯，不寫入任何資料
+    function assertBackup(data) {
+        if (isNewer(data)) throw new Error('這份備份來自較新的版本，請重新整理頁面後再載入。');
+        const isMap = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
+        const texts = (value) => Array.isArray(value) && value.every((item) => typeof item === 'string');
+        const fruits = (value) => Array.isArray(value) && value.every((item) => item == null || typeof item === 'string');
+        const mapOf = (value, valid) => value == null || (isMap(value) && Object.values(value).every(valid));
+        if (!isMap(data) || (!isOwned(data) && !Array.isArray(data.characters))) throw new Error('這不是果實分配的備份檔。');
+        if (isOwned(data)) validate(data);
+        else if (!texts(data.characters) || !(data.storageCharacters == null || texts(data.storageCharacters))
+            || !mapOf(data.fruitAssignments, fruits) || !mapOf(data.storageAssignments, fruits)
+            || !mapOf(data.fruitObtained, (value) => value == null || typeof value === 'object')) {
+            throw new Error('備份檔的角色或果實資料格式不正確。');
+        }
+        if (!(data.bankAssignments == null || fruits(data.bankAssignments)) || !mapOf(data.fruitCategories, texts)) {
+            throw new Error('備份檔的鳥籠或果實種類格式不正確。');
+        }
     }
 
     // 既有果實操作可沿用欄位，所有索引都是 unit id；舊欄位只供備份。
@@ -303,7 +326,7 @@
         }
     }
 
-    const api = { fields, legacyFields, isOwned, empty, validate, pack, view, activeAccount, hasBinding, availableAccounts,
+    const api = { fields, legacyFields, isOwned, isNewer, NEWER_FORMAT, assertBackup, empty, validate, pack, view, activeAccount, hasBinding, availableAccounts,
         resolveBinding, withSnapshot, readSnapshot, restoreSnapshot, trashUnboundAccount, reloadLocalSlot,
         unitLabel, numberUnits, joinUnitLabels, joinRecordTitle, joinMonths, joinMatchName, matchesJoinUnit, matchesUnitName,
         groupUnits, addUnits, removeUnit, runMigration };

@@ -130,7 +130,7 @@ python -m http.server 8000     # 然後開啟 http://localhost:8000/monster-stri
 
 `script.js` 依區塊整理：設定與常數 → 工具函式 → DOM 與狀態 → 存檔 → 初始化與登入 → Modal → 資料計算 → 果實轉移 → 渲染 → 事件綁定。
 
-- **新增資料欄位**：把欄位名稱加進 `storage.js` 的 `DATA_FIELDS` 與 `script.js` 的 `createDefaultState()`，本地存檔、雲端同步、備份匯出入、重置、切換存檔都會自動處理。
+- **新增資料欄位**：把欄位名稱加進 `storage.js` 的 `DATA_FIELDS` 與 `script.js` 的 `createDefaultState()`，這只適用舊格式 1.x。持有清單存檔（2.0）要改 `owned-slot.js` 的 `fields`、`empty`、`validate`，並在 `normalizeData()` 先替舊存檔補預設值再驗證，否則既有存檔會被判成格式無效；改格式編號（`schema`）後，舊頁面會停止編輯並請使用者重新整理。
 - **資料有變動**：呼叫 `commit()`（= 存檔 + 重新渲染 + 記錄復原步驟）。復原紀錄是在 `commit()` 時比對整份資料（`pickData()` 的 JSON）有沒有變，所以只要改資料後呼叫 `commit()` 就能復原，不需要另外處理；程式自動補的資料用 `commit({ history: false })`，不算一步。換成另一份資料時（`applyData()`、`clearMemoryData()`）會清空復原紀錄。
 - **可調整的設定**（位於檔案開頭）：`BANK_SLOTS`（鳥籠數）、`FRUITS_PER_CHAR`（每角色果實數）、`PRESETS`（快速組合）、`ATTACK_CATEGORIES`（總覽左側分類）。
 - **雲端資料路徑**：`artifacts/{appId}/users/{uid}/fruit_data/{文件}`，預設存檔的文件為 `fruit_assign`，其他存檔為 `fruit_assign_<存檔ID>`，存檔清單為 `fruit_slots`（`{ slots: [{ id, name }] }`）；`appId` 未提供時為 `default-app-id`。

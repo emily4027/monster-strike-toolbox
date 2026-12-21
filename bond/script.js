@@ -959,43 +959,65 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function actualPicker(plan, next) {
+        // 選滿後再點別的帳號：直接換下最早選的那個 (next 的第一個)，不必先取消
+        const filled = next.length >= plan.slots;
+        const swapOut = filled && plan.rows.some((r) => !r.full && !next.includes(r.accountId)) ? next[0] : null;
         return h('div', { id: 'actualPicker', hidden: !actualPickerOpen, role: 'group', 'aria-label': '本場實際出場' },
             h('div', { class: 'play-pick-row' }, plan.rows.map(({ accountId: id, full }) => {
                 const on = next.includes(id);
                 return action([accPill(id), full && ' 隊伍位子不足'], () => {
-                    playNext = on ? next.filter((x) => x !== id) : [...next, id];
+                    playNext = on ? next.filter((x) => x !== id) : [...next.slice(filled ? 1 : 0), id];
                     renderPlay('actual-' + id);
-                }, { id: 'actual-' + id, class: 'play-chip', 'aria-pressed': String(on), disabled: full || (!on && next.length >= plan.slots),
-                    'aria-label': accountName(id) + '，本場實際出場' + (full ? '，隊伍位子不足' : '') });
+                }, { id: 'actual-' + id, class: 'play-chip', 'aria-pressed': String(on), disabled: full,
+                    'aria-label': accountName(id) + '，本場實際出場' + (full ? '，隊伍位子不足' : !on && swapOut ? `，選了會換下${accountName(swapOut)}` : '') });
             })),
-            h('div', {}, `最多帶 ${plan.slots} 個自己的帳號，要換人請先取消一個已選帳號。`),
+            h('div', {}, `最多帶 ${plan.slots} 個自己的帳號。`,
+                swapOut && h('span', { class: 'd-inline-block' }, '已選滿，再點別的帳號會換下 ', accPill(swapOut), '。')),
             action('恢復建議', () => { playNext = null; renderPlay('resetActual'); }, { id: 'resetActual' }));
     }
 
     function schedule(plan, ready, toggle) {
         if (!ready) return [];
-        const cellText = (c) => c.state === 'doneToday' ? '✓ 今天已羈完'
-            : c.state === 'notInTeam' ? `不在隊伍・約 ${c.need} 場` : `還差 ${c.need} 場`;
+        // 某個帳號和某位隊友今天的狀態：未加入隊伍的場數是估計，記錄時會自動加入
+        const cell = (c) => c.state === 'doneToday' ? h('span', { class: 'text-success' }, '✓ 今天已羈完')
+            : c.state === 'notInTeam' ? [`約 ${c.need} 場`, h('small', {}, '未加入隊伍')] : `還差 ${c.need} 場`;
         const rowTitle = (r) => [accPill(r.accountId), r.full && h('div', { class: 'text-danger' }, '隊伍位子不足')];
+        // 這個帳號還要上場幾場：和各隊友之中還差最多的那個 (排程就是照這個數字排的)
+        const rowNeed = (r, label = '') => r.full ? h('span', { class: 'text-danger' }, '未排入') : r.need ? `${label}${r.need} 場` : '不用上場';
+        const needTitle = () => [h('strong', {}, '各帳號和每位隊友還差幾場'),
+            h('span', { class: 'sched-note' }, '每打一場，上場的帳號和每位同行隊友各 +1 場。')];
+        const joining = plan.rows.some((r) => r.cells.some((c) => c.state === 'notInTeam'));
+        let from = 1;   // 這個組合從接下來的第幾場開始 (只是顯示用的累計)
         return [
             ...plan.rows.filter((r) => r.full).map(({ accountId: id }) =>
                 h('div', { class: 'warning text-danger', role: 'alert' }, accountName(id) + ' 的隊伍位子不足，未排入這次組合。',
                     action('查看' + accountName(id), () => viewAccount(id)))),
             toggle('scheduleToggle', 'schedulePanel', scheduleOpen,
-                [h('strong', {}, '完整排程'), plan.total ? `最少 ${plan.total} 場・${plan.steps.length} 組出場組合` : '目前沒有可排程的帳號'],
+                [h('strong', {}, '完整排程'), plan.total ? `最少 ${plan.total} 場・${plan.steps.length} 種組合` : '目前沒有可排程的帳號'],
                 (v) => { scheduleOpen = v; }),
-            h('div', { id: 'schedulePanel', hidden: !scheduleOpen }, `每場最多帶 ${plan.slots} 個自己的帳號`,
-                h('ol', { class: 'play-steps' }, plan.steps.map((step, i) => h('li', {},
-                    pillsJoined(step.accountIds), ` × ${step.games} 場`, i === 0 && h('strong', {}, ' 下一場')))),
+            h('div', { id: 'schedulePanel', hidden: !scheduleOpen },
+                plan.total > 0 && [h('h3', { class: 'play-label' }, '每場帶哪幾個帳號'),
+                    h('div', { class: 'sched-note' }, `一場 ${L.PARTY_SIZE} 人，同行隊友 ${playMembers.length} 位，所以每場最多帶 ${plan.slots} 個自己的帳號。接下來照這個順序帶，預計再 ${plan.total} 場打完（隊友中途羈完會少打，每記錄一場重算）。`),
+                    h('ol', { class: 'play-steps' }, plan.steps.map((step, i) => {
+                        const first = from;
+                        from += step.games;
+                        return h('li', {},
+                            h('span', { class: 'step-no' }, step.games > 1 ? `第 ${first}～${from - 1} 場` : `第 ${first} 場`),
+                            h('span', { class: 'step-who' }, h('span', {}, pillsJoined(step.accountIds)),
+                                step.games > 1 && h('small', {}, `共 ${step.games} 場`), i === 0 && h('strong', {}, '下一場')));
+                    }))],
                 h('div', { class: 'table-responsive' }, h('table', { class: 'play-table' },
-                    h('caption', {}, '各段剩餘場次'),
-                    h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, '自己帳號'),
-                        playMembers.map((id) => h('th', { scope: 'col' }, memberLabel(id))))),
+                    h('caption', {}, needTitle()),
+                    h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, '自己的帳號'),
+                        playMembers.map((id) => h('th', { scope: 'col' }, memberLabel(id))), h('th', { scope: 'col' }, '還要上場'))),
                     h('tbody', {}, plan.rows.map((r) => h('tr', {},
-                        h('th', { scope: 'row' }, rowTitle(r)), r.cells.map((c) => h('td', {}, cellText(c)))))))),
-                h('div', { class: 'play-mobile-list' }, '各段剩餘場次', plan.rows.map((r) =>
-                    h('div', {}, h('strong', {}, rowTitle(r)), r.cells.map((c) =>
-                        h('div', { class: 'split' }, h('span', {}, memberLabel(c.memberId)), h('span', {}, cellText(c))))))))
+                        h('th', { scope: 'row' }, rowTitle(r)), r.cells.map((c) => h('td', {}, cell(c))), h('td', { class: 'row-need' }, rowNeed(r))))))),
+                h('div', { class: 'play-mobile-list' }, h('div', { class: 'sched-head' }, needTitle()), plan.rows.map((r) =>
+                    h('div', {}, h('div', { class: 'split' }, h('strong', {}, rowTitle(r)), h('span', { class: 'row-need' }, rowNeed(r, '還要上場 '))), r.cells.map((c) =>
+                        h('div', { class: 'split' }, h('span', {}, memberLabel(c.memberId)), h('span', {}, cell(c))))))),
+                h('div', { class: 'sched-legend' },
+                    h('div', { class: 'sched-note' }, h('b', {}, '還要上場'), '：這個帳號還要打幾場，取它和各隊友之中差最多的那個。'),
+                    joining && h('div', { class: 'sched-note' }, h('b', {}, '未加入隊伍'), '：還不在該帳號的羈絆隊伍裡，記錄時會自動加入，場數是估計。')))
         ];
     }
 

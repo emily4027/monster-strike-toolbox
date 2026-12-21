@@ -81,9 +81,8 @@ test('三帳號排程 A+B 兩場再 C 一場，換 C 並切換明細不改建議
     const { click, get, run, context } = ui;
     assert.equal(run('playAccounts'), null);
     assert.match(byClass(ui, 'actual-summary'), /帳號A帳號B/);
-    assert.match(byClass(ui, 'play-steps'), /帳號A.*帳號B × 2 場.*帳號C × 1 場/);
+    assert.equal(byClass(ui, 'play-steps'), '第 1～2 場帳號A+帳號B共 2 場下一場第 3 場帳號C');
     click('actualPickerToggle');
-    assert.ok(get('actual-c').disabled);
     click('actual-acc_a', 'actual-acc_b', 'actual-c', 'actualPickerToggle', 'tab-acc_b');
     assert.equal(run('currentAccountId'), 'acc_b');
     assert.equal(byClass(ui, 'actual-summary'), '帳號C');
@@ -98,6 +97,43 @@ test('三帳號排程 A+B 兩場再 C 一場，換 C 並切換明細不改建議
     assert.match(byClass(ui, 'actual-summary'), /帳號A帳號B/);
     const reload = screen(context.data, members, ui.saved);
     for (const id of ['acc_a', 'acc_b', 'c']) assert.ok(pressed(reload, 'plan-' + id));
+});
+
+test('出場選滿後再點別的帳號直接換下最早選的，提示和朗讀都說出會換下誰', () => {
+    const ui = screen(third(), members);
+    const { click, get, run } = ui;
+    click('actualPickerToggle');
+    assert.ok(!get('actual-c').disabled);
+    assert.match(get('actualPicker').label, /最多帶 2 個自己的帳號。已選滿，再點別的帳號會換下 帳號A。/);
+    assert.match(get('actual-c')['aria-label'], /選了會換下帳號A/);
+    click('actual-c');
+    assert.equal(run('playNext.join()'), 'acc_b,c');
+    assert.match(get('actualPicker').label, /會換下 帳號B。/);
+    click('actual-acc_a');
+    assert.equal(run('playNext.join()'), 'c,acc_a');
+    assert.match(get('playSection').label, /本場已調整/);
+    // 點已選的只是取消，不換人；沒滿時直接加入
+    click('actual-c');
+    assert.equal(run('playNext.join()'), 'acc_a');
+    assert.doesNotMatch(get('actualPicker').label, /換下/);
+    click('actual-acc_b');
+    assert.equal(run('playNext.join()'), 'acc_a,acc_b');
+    assert.doesNotMatch(get('playSection').label, /本場已調整/);
+});
+
+test('完整排程列出第幾場帶誰，表格有還要上場和未加入隊伍的說明', () => {
+    const ui = screen(third(), members);
+    const panel = ui.get('schedulePanel').label;
+    assert.match(panel, /一場 4 人，同行隊友 2 位，所以每場最多帶 2 個自己的帳號。接下來照這個順序帶，預計再 3 場打完（隊友中途羈完會少打，每記錄一場重算）。/);
+    assert.match(panel, /自己的帳號甲的大號乙的小號還要上場帳號A還差 2 場約 1 場未加入隊伍2 場帳號B還差 1 場還差 2 場2 場帳號C約 1 場未加入隊伍約 1 場未加入隊伍1 場/);
+    assert.match(panel, /帳號C還要上場 1 場甲的大號約 1 場未加入隊伍/);
+    assert.match(panel, /未加入隊伍：/);
+    ui.click('recordPlayBtn');
+    assert.match(ui.get('schedulePanel').label, /第 1 場帳號A\+帳號B下一場第 2 場帳號C/);
+    assert.match(ui.get('schedulePanel').label, /✓ 今天已羈完/);
+    ui.click('recordPlayBtn');
+    assert.match(ui.get('schedulePanel').label, /預計再 1 場打完（隊友中途羈完會少打，每記錄一場重算）。第 1 場帳號C下一場/);
+    assert.match(ui.get('schedulePanel').label, /帳號A不用上場甲的大號✓ 今天已羈完/);
 });
 
 test('清空、收合、恢復與改組，空陣列不等於預設值', () => {
@@ -170,7 +206,7 @@ test('隊伍不足不當成完成，警告可切至對應帳號，失效 ID 不�
     const ui = screen(L.normalizeData(data, '2026-11-08').data, members);
     assert.doesNotMatch(byClass(ui, 'play-next-pills'), /帳號C/);
     assert.ok(ui.get('actual-c').disabled);
-    assert.match(ui.get('schedulePanel').label, /隊伍位子不足/);
+    assert.match(ui.get('schedulePanel').label, /帳號C隊伍位子不足未排入甲的大號/);
     ui.find((e) => e.label === '查看帳號C').click();
     assert.equal(ui.run('currentAccountId'), 'c');
     ui.click('playSetupToggle', 'plan-acc_a', 'plan-acc_b');

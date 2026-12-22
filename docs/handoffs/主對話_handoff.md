@@ -4,11 +4,12 @@
 - Opus 5.6 全面審查（五工具＋雲端硬碟評估）完成；使用者說「照優先順序開始修」。清單與狀態：`docs/reports/全面審查修正清單_2026-12-22.md`（正本，修完一批就更新）。
 - 第 1 批已上線：bond 1.6.1、gacha 1.21.0、fruit 2.10.2、toolbox 1.15.1、gacha-data 1.24.1，和聖誕節轉蛋 6 場。
 
-- 第 2 批已上線：toolbox 1.16.0、gacha 1.22.0、fruit 2.11.0、bond 1.7.0、gacha-data 1.25.0（tag 都打了，線上八頁打開沒有錯誤）。
+- 第 2 批已上線：toolbox 1.16.0、gacha 1.22.0、fruit 2.11.0、bond 1.7.0、gacha-data 1.25.0。
+- 第 3 批已上線：toolbox 1.17.0、gacha 1.23.0、fruit 2.12.0、bond 1.8.2、gacha-data 1.26.0（tag 都打了，線上八頁打開沒有錯誤）。
+- 教訓：換版本號只能換 `?v=舊版本` 這種帶前綴的字串（羈絆曾把 `firebasejs/11.6.1` 換壞，登入斷了約兩個半小時）；發版後要用真瀏覽器查 404，狀態要變成「未登入・僅存本機」。
 
 ## 下一步
-1. 第 3 批（動外觀）：先在本機做好，給使用者看改前改後圖，同意才提交、上線。項目見修正清單；每項的行號、重現方式、改法在 `E:\Computer Science\Data\Monster-Strike\outputs\2026-12-22-全面審查\<工具>\report.md`（含弱點細節，不要提交進公開 repo）。
-   - 羈絆 1.8.0 已上線。進行中：抽卡 1.23.0、果實 2.12.0 由 Opus 子代理在本機改（未提交），之後派資料庫（D19、D21、S15、S14）；主對話自己做 S4、S10、S13、S19。對照圖在 `E:\Computer Science\Data\Monster-Strike\outputs\2026-12-22-第三批外觀\`。改前版本工作樹在上層 `_head`，第 3 批做完要 `git worktree remove`。
+1. 第 3 批剩 S4（併入第 4 批）、S19（不急）。
 2. 第 4 批（對接性、省用量）。使用者 12-22：「審查完修好就上線，一直做到清單完成」；一個工具一批，免問。
 3. 12-23 看 gacha-data 的 Actions：一天三次（約 12:17、18:17、23:17，GitHub 常晚幾小時）有沒有跑、測試關卡有沒有過。改成 1.25.0 後還沒有實際跑過。
 4. 週報 `docs/reports/feedback_2026-12-20.md`（未追蹤、不是主對話建的）還沒處理；週報處理到：無紀錄，從這份開始。
@@ -48,4 +49,4 @@
 - Codex：`codex exec -m gpt-6.3-astra -c model_reasoning_effort=<low|medium> -s read-only|workspace-write - < 提示檔`；在上層資料夾跑要加 `--skip-git-repo-check`；用背景執行，不用 nohup。
 
 ## 背景工作
-- 無。
+- 無（8022 測試伺服器已關、`_head` 工作樹已移除）。

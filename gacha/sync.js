@@ -35,6 +35,29 @@
         return b.every((r) => byId.has(r.id) && sameRecord(byId.get(r.id), r));
     }
 
+    // ---- 送出但還沒確認的寫入 ----
+    // 回應遺失或還沒到時，不知道有沒有寫成功。先記下送出的版本，之後讀到的雲端如果正好就是那一版，
+    // 同步基準就是它：之後刪掉、改回去的才不會被當成別台的修改又合併回來。
+    // 版本號、時間、內容三樣都一樣才算；別台接著改過就對不上，照原本的三方合併，不會誤刪別台的紀錄。
+    // 只存內容的指紋：真的對上時，內容就是雲端那份
+    const fingerprint = (records) => records.length + '-' + hashText(records.map((r) => r.id + recordKey(r)).sort().join('\n'));
+    function hashText(text) {
+        let a = 0xdeadbeef, b = 0x41c6ce57;
+        for (let i = 0; i < text.length; i++) {
+            const c = text.charCodeAt(i);
+            a = Math.imul(a ^ c, 2654435761);
+            b = Math.imul(b ^ c, 1597334677);
+        }
+        return (a >>> 0) + '-' + (b >>> 0);
+    }
+    // 送出的內容和這台的不同 (合併了別台的修改) 就不留指紋：這台還沒看過那些紀錄，拿來當基準會變成「這台刪掉的」
+    const sentEntry = ({ version, updatedAt }, written, snapshot) =>
+        ({ version, updatedAt, print: sameRecordSet(written, snapshot) ? fingerprint(written) : null });
+    function isOwnWrite(sent, stamp, cloudRecords) {
+        const same = sent.filter((entry) => entry.print !== null && sameStamp(entry, stamp));
+        return same.length > 0 && same.some(({ print }) => print === fingerprint(cloudRecords));
+    }
+
     // 本機相對於同步基準，改了幾筆 (新增 / 修改 / 刪除)
     function countChanges(base, local) {
         const baseById = new Map(base.map((r) => [r.id, r]));
@@ -128,6 +151,7 @@
             conflictRecords: result.conflictRecords,
             replaced: result.replaced,
             changes: merged ? countChanges(base, local) : 0,
+            merged,
             emptied: merged && local.length === 0,
             unsyncedLocal: pending && !merged ? local : null
         };
@@ -168,13 +192,15 @@
     }
 
     // 存檔交易內決定「要寫進雲端的紀錄」(script.js 與測試共用)：
-    // 雲端版本和上次看到的一樣就直接寫快照；不一樣就三方合併 (base 為同步基準)
-    function resolveCloudWrite({ data, knownStamp, base, snapshot, sanitize, rollbacks = [] }) {
+    // 雲端版本和上次看到的一樣、或就是這台自己送出的那一版 (sent)，就直接寫快照；不一樣就三方合併 (base 為同步基準)
+    function resolveCloudWrite({ data, knownStamp, base, snapshot, sanitize, rollbacks = [], sent = [] }) {
         const current = cloudStampOf(data);
         let written = snapshot;
         let merge = null;
-        const changed = !sameStamp(current, knownStamp);
-        const remote = changed || rollbacks.length ? sanitize(data && Array.isArray(data.records) ? data.records : []) : [];
+        const moved = !sameStamp(current, knownStamp);
+        const remote = moved || rollbacks.length ? sanitize(data && Array.isArray(data.records) ? data.records : []) : [];
+        const own = moved && isOwnWrite(sent, current, remote);
+        const changed = moved && !own;
         const restored = new Map();
         const rollbackConflicts = [];
         for (const { before, edited, cloudBefore } of rollbacks) {
@@ -183,7 +209,8 @@
             const latest = remote.find(match);
             const stillAtCloudBase = sameRecord(latest, cloudBefore) && sameRecord(base.find(match), cloudBefore);
             // 只在雲端仍是原同步基準，或已寫入這次編輯時，才覆寫成還原內容。
-            const safe = sameRecord(latest, before) || sameRecord(latest, edited) || stillAtCloudBase;
+            // 雲端就是這台自己送出的那一版，也沒有別台的修改會被蓋掉。
+            const safe = own || sameRecord(latest, before) || sameRecord(latest, edited) || stillAtCloudBase;
             restored.set(before.id, safe ? before : latest);
             if (!safe) rollbackConflicts.push(before.id);
         }
@@ -208,7 +235,7 @@
     function createTabState({ store, sanitize, keys }) {
         const k = Object.assign({
             records: 'gachaRecords', lastUid: 'last_uid', unsynced: 'unsynced', emptied: 'emptied',
-            syncBase: 'sync_base.', syncStamp: 'sync_stamp.'
+            syncBase: 'sync_base.', syncStamp: 'sync_stamp.', sent: 'sent.'
         }, keys);
         const clone = (v) => JSON.parse(JSON.stringify(v));
         const parseArray = (raw) => {
@@ -239,6 +266,37 @@
         const syncRaw = (uid) => ({ base: store.get(k.syncBase + uid), stamp: store.get(k.syncStamp + uid) });
         const combine = (r) => (r.base === null ? '' : r.base) + '\n' + (r.stamp === null ? '' : r.stamp);
         const attached = () => lsOwner() === owner;
+
+        // 送出但還沒確認的版本 (見 sentEntry)。只放 localStorage：和紀錄一起由各分頁共用，重新整理後也在。
+        // 版本號不比同步基準大的已經有結果 (之後確認寫入過更新的版本，晚到的也寫不進去)
+        // tip：記下時 localStorage 那份紀錄的指紋，每次寫紀錄都跟著換。對不上 (寫不進去、被舊版或別的程式換掉、壞掉)
+        // 就不知道現在的紀錄是不是接著送出的那份改的，拿來當基準會把沒存到的當成「這台刪掉的」：
+        // 指紋作廢，只當作還沒確認，照原本的三方合併 (寧可多留一筆，不可少一筆)
+        const localTip = () => hashText(store.get(k.records) || '');
+        function sentList() {
+            if (!owner || !attached()) return [];
+            let saved = null;
+            try { saved = JSON.parse(store.get(k.sent + owner)); } catch (e) { /* 壞掉的當作沒有 */ }
+            const list = (saved && Array.isArray(saved.list) ? saved.list : [])
+                .filter((s) => parseStamp(JSON.stringify(s)) && s.version > (stamp ? stamp.version : -1));
+            return list.length && saved.tip !== localTip() ? list.map((s) => ({ ...s, print: null })) : list;
+        }
+        function saveSent(list) {
+            if (list.length) store.set(k.sent + owner, JSON.stringify({ tip: localTip(), list: list.slice(-20) }), { silent: true });
+            else if (store.get(k.sent + owner) !== null) store.remove(k.sent + owner);
+        }
+        // 紀錄一律從這裡寫，記號的 tip 才會跟著換。寫完紀錄、記號沒寫成：tip 對不上，指紋作廢
+        function writeRecords(str) {
+            const sent = sentList();
+            if (!store.set(k.records, str)) return false;
+            saveSent(sent);
+            return true;
+        }
+        // 這份紀錄是否已經存在 localStorage
+        const isSaved = (records) => sameRecordSet(parseArray(store.get(k.records)) || [], records);
+        // saved：送出的那份在取快照時已經存在這台電腦；沒存到的不留指紋
+        const noteSent = (entry, saved) => { if (owner && attached()) saveSent([...sentList(), saved ? entry : { ...entry, print: null }]); };
+        const cloudMayHaveRecords = () => (!!base && base.length > 0) || sentList().length > 0;
 
         function open() {
             owner = lsOwner();
@@ -315,14 +373,14 @@
 
         // 使用者把紀錄刪光、還沒上傳到這個帳號的雲端
         function isPendingEmpty(records) {
-            if (records.length > 0 || !owner || !base || base.length === 0) return false;
+            if (records.length > 0 || !owner || !base || !cloudMayHaveRecords()) return false;
             return emptied || (attached() && store.get(k.emptied) === emptiedMark());
         }
 
         // 寫入順序：records → base → stamp → unsynced → emptied；records 寫失敗就不寫後面的
         function persist(records, unsynced) {
             const str = JSON.stringify(records);
-            if (!store.set(k.records, str)) return false;
+            if (!writeRecords(str)) return false;
             lastRaw = str;
             persistSync();
             if (unsynced !== null) setUnsynced(unsynced);   // null：不動標記
@@ -335,7 +393,7 @@
             // deleteAll：這次修改讓紀錄變成空的時，是否就是使用者要刪光
             const o = Object.assign({ unsynced: true, edited: true, deleteAll: true }, options);
             if (o.edited) edited = true;
-            const markEmptied = () => { emptied = o.edited && o.deleteAll && records.length === 0 && !!base && base.length > 0; };
+            const markEmptied = () => { emptied = o.edited && o.deleteAll && records.length === 0 && !!base && cloudMayHaveRecords(); };
             if (!attached()) { markEmptied(); detachedDirty = true; return records; }
             records = pull(records).records;
             markEmptied();
@@ -344,7 +402,8 @@
         }
 
         // 載入雲端後整組換成這個帳號 (呼叫端已合併過，不先 pull)
-        function replaceForCloud(uid, records, newBase, newStamp, unsynced) {
+        // keepSent：records 保留了本機的修改。改用雲端的就要忘掉送出過的版本，不然晚到的那一版會被當成「這台刪掉的」
+        function replaceForCloud(uid, records, newBase, newStamp, unsynced, { keepSent = false } = {}) {
             const prevOwner = store.get(k.lastUid);
             owner = uid;
             base = clone(newBase);
@@ -354,11 +413,15 @@
             // 合併後是空的、雲端還有紀錄：刪光還沒上傳
             emptied = !!unsynced && records.length === 0 && base.length > 0;
             store.set(k.lastUid, uid);
+            if (!keepSent || prevOwner !== uid) saveSent([]);   // 要在寫紀錄之前：寫不進去時也得忘掉
             const str = JSON.stringify(records);
-            if (!store.set(k.records, str)) {
+            if (!writeRecords(str)) {
                 // 寫不進去：還原擁有者，避免 localStorage 裡「別人的紀錄掛這個帳號」
                 if (prevOwner === null) store.remove(k.lastUid); else store.set(k.lastUid, prevOwner);
                 detachedDirty = !!unsynced;
+                // 這個分頁的內容不是接著 localStorage 那份改的，兩份共同的起點是 localStorage 的同步基準：
+                // 用它併入，本機多的那筆會留著，這個分頁或別台刪掉的也不會跑回來
+                lastRaw = store.get(k.syncBase + uid) || store.get(k.records);
                 return;
             }
             lastRaw = str;
@@ -386,20 +449,20 @@
             edited = dirty;
             // 上傳期間才刪光的留著 (記號跟著換成新版本)；已同步或還有紀錄就取消
             emptied = dirty && records.length === 0 && wasEmptied;
-            if (attached()) persist(records, dirty);
+            if (attached()) { persist(records, dirty); saveSent(sentList()); }
             else detachedDirty = dirty;
             return { records, dirty };
         }
 
         function isDirty(records) {
-            if (base) return !sameRecordSet(records, base);
+            if (base) return !sameRecordSet(records, base) || sentList().length > 0;   // 送出的還沒確認：雲端可能不是這樣
             return edited || detachedDirty || (attached() && store.get(k.unsynced) === '1');
         }
 
         // 載入雲端時，本機紀錄要不要合併：要有「未上傳」標記或這個分頁改過。
         // 不能只看內容和 base 不同：舊版兩分頁可能留下「已同步、但紀錄比 base 舊」的狀態，拿來合併會誤刪雲端
         function hasLocalEdits(records) {
-            if (base && sameRecordSet(records, base)) return false;
+            if (base && sameRecordSet(records, base) && !sentList().length) return false;
             return edited || detachedDirty || (attached() && store.get(k.unsynced) === '1');
         }
 
@@ -415,6 +478,7 @@
 
         return {
             open, attached, pull, write, replaceForCloud, commitCloudSave, isDirty, hasLocalEdits, isPendingEmpty, baseFor, clear,
+            sentList, noteSent, isSaved,
             getStamp: () => stamp,
             getOwner: () => owner,
             markExported: (records) => { exportedRaw = JSON.stringify(records); },
@@ -422,7 +486,7 @@
         };
     }
 
-    const api = { cloudStampOf, sameStamp, stableStringify, recordKey, sameRecord, sameRecordSet, countChanges, mergeRecords, resolveCloudLoad, newDuplicateSlots, duplicateSlotsText, resolveCloudWrite, adoptLocalRecords, conflictText, createTabState };
+    const api = { cloudStampOf, sameStamp, stableStringify, recordKey, sameRecord, sameRecordSet, sentEntry, isOwnWrite, countChanges, mergeRecords, resolveCloudLoad, newDuplicateSlots, duplicateSlotsText, resolveCloudWrite, adoptLocalRecords, conflictText, createTabState };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.GachaSync = api;
 })(this);

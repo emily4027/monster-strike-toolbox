@@ -437,9 +437,9 @@ function pageFixture(initial, held, { file, fixes, signedIn = false, failLocal =
     context.window = context;
     vm.runInContext(fs.readFileSync(require.resolve('../../shared/sync-doc.js'), 'utf8'), context);
     // 真的存檔流程；只有登入時的第一次載入略過 (初始狀態由下面直接放好)
-    const { create } = context.MSSync;
+    const { create, withTimeout } = context.MSSync;
     let loaded = false;
-    context.MSSync = { create: (tool) => create({ ...tool, load(ctx) {
+    context.MSSync = { withTimeout, create: (tool) => create({ ...tool, load(ctx) {
         if (loaded) return tool.load(ctx);
         loaded = true;
         ctx.ready();

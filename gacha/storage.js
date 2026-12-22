@@ -4,6 +4,7 @@
     const migrationKey = prefix + 'migrated';
     const syncBasePrefix = 'sync_base.';
     const syncStampPrefix = 'sync_stamp.';
+    const sentPrefix = 'sent.';   // 送出但還沒確認的版本 (見 sync.js)
     const legacySyncBasePrefix = 'gacha_sync_base_v1_';
     const legacyKeys = new Map([
         ['last_uid', 'gacha_last_uid_v1'],
@@ -54,6 +55,7 @@
                 remove('gachaRecords');
                 remove(syncBasePrefix + uid);
                 remove(syncStampPrefix + uid);
+                remove(sentPrefix + uid);
                 remove('unsynced');
                 remove('emptied');
             },
@@ -63,6 +65,7 @@
                 remove('last_uid');
                 remove(syncBasePrefix + uid);
                 remove(syncStampPrefix + uid);
+                remove(sentPrefix + uid);
                 remove('unsynced');
                 remove('emptied');
             },
@@ -122,7 +125,7 @@
         }
     }
 
-    const api = { createStore, storagePrefix: prefix, syncBasePrefix, syncStampPrefix, eventsCacheKey, readEventsCache, writeEventsCache };
+    const api = { createStore, storagePrefix: prefix, syncBasePrefix, syncStampPrefix, sentPrefix, eventsCacheKey, readEventsCache, writeEventsCache };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.GachaStorage = api;
 })(this);

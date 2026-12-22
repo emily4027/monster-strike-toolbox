@@ -21,14 +21,15 @@ document.addEventListener('DOMContentLoaded', () => {
     // =====================================================
 
 
-    if (!window.MSSync) {
+    // 瀏覽器快取到不同版本的檔案也不啟動，避免用錯的邏輯存檔
+    if (!window.MSSync?.withTimeout || !window.GachaSync?.sentEntry || !window.GachaStorage?.sentPrefix) {
         document.getElementById('cloudStatus').style.display = 'flex';
         document.getElementById('cloudStatusText').textContent = '網頁沒有載入完整，請重新整理';
         return;
     }
 
     // 純函式放在 sync.js、notes.js (有自動化測試，見 tests/)
-    const { cloudStampOf, sameStamp, sameRecord, sameRecordSet, resolveCloudLoad, newDuplicateSlots, duplicateSlotsText, resolveCloudWrite, adoptLocalRecords, conflictText, createTabState } = window.GachaSync;
+    const { cloudStampOf, sameStamp, sameRecord, sameRecordSet, sentEntry, isOwnWrite, resolveCloudLoad, newDuplicateSlots, duplicateSlotsText, resolveCloudWrite, adoptLocalRecords, conflictText, createTabState } = window.GachaSync;
     const { getCleanNotes, formatCharacterString, joinSpacedNames, countCharacters, rankCharacters, renameCharacters,
         recordedCharactersOf, characterCounts, adjustCharacterCount } = window.GachaNotes;
     const { createStore, storagePrefix, syncStampPrefix } = window.GachaStorage;
@@ -60,7 +61,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const HISTORY_FIRST_ROWS = 30;                       // 手機的歷史紀錄先列幾筆，按「顯示更多」加倍
 
     const CLOUD_SAVE_DELAY_MS = 300;
-    const CLOUD_TIMEOUT_MS = 30000;   // 雲端請求這麼久沒回應就當作失敗，之後再試
     const LOGOUT_WAIT_MS = 15000;     // 登出前最多等這麼久讓修改傳完
     const CLOUD_RECHECK_MS = 30000;   // 回到分頁時，隔這麼久才再看一次雲端
     const TOAST_DURATION_MS = 3000;
@@ -556,15 +556,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     const cloudReady = () => !!currentUser && sync.state() === 'ready';
 
-    // 請求一直不回應時當作失敗，不卡住後面的存檔。canGiveUp 回傳 false＝還不能放棄，再等一輪
-    function withTimeout(request, canGiveUp = () => true) {
-        return new Promise((resolve, reject) => {
-            let timer;
-            const wait = () => { timer = setTimeout(() => (canGiveUp() ? reject(new Error('雲端太久沒有回應')) : wait()), CLOUD_TIMEOUT_MS); };
-            wait();
-            request.then(resolve, reject).finally(() => clearTimeout(timer));
-        });
-    }
+    const { withTimeout } = window.MSSync;   // 雲端請求 30 秒沒回應就當作失敗，之後再試
 
     // 流程層呼叫：把還沒上傳的修改寫上雲端。失敗時 throw，流程層會自動重試
     // 雲端的 version / lastUpdated 和上次看到的一樣就直接寫入；
@@ -574,6 +566,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const localSnapshot = cloneRecords(records);
         const base = tabState.baseFor(uid) || [];
         const knownStamp = tabState.getStamp();
+        const sent = tabState.sentList();   // 之前送出、還沒確認的：要和 localSnapshot 同時取，才不會用到別的分頁之後送出的
+        const snapshotSaved = tabState.isSaved(localSnapshot);
         const rollbacks = [...cancelledEdits.values()].filter((edit) => edit.uid === uid);
         if (!tabState.isDirty(records) && !rollbacks.length) return displaySaveStatus('synced');   // 排在前面的上傳已經送過了
         try {
@@ -581,21 +575,24 @@ document.addEventListener('DOMContentLoaded', () => {
             const ref = getCloudDocRef(uid);
             const stamp = Date.now();
             // 還沒送出就能放棄 (之後就算通了也不能再寫)；已經送出的可能寫成功了，一定要等到結果，
-            // 不然同步基準是舊的，接下來刪掉或改回去的會被當成別台的修改又合併回來
-            let expired = false, sent = false;
+            // 不然同步基準是舊的，接下來刪掉或改回去的會被當成別台的修改又合併回來。
+            // 交易重跑也算已經送出：回應遺失時 Firestore 會自己重跑，上一次可能已經寫進去了
+            let expired = false, submitted = false;
             const result = await withTimeout(window.runTransaction(window.db, async (tx) => {
-                sent = false;   // 交易重跑：上一次沒寫成功
                 const snap = await tx.get(ref);
                 if (stale() || expired) throw new Error('登入狀態已變更或等太久');
                 const data = snap.exists() ? snap.data() : null;
                 const resolved = resolveCloudWrite({
-                    data, knownStamp, base, snapshot: localSnapshot, rollbacks,
+                    data, knownStamp, base, snapshot: localSnapshot, rollbacks, sent,
                     sanitize: (list) => sanitizeRecords(list).records
                 });
-                sent = true;
+                const entry = sentEntry({ version: resolved.version, updatedAt: stamp }, resolved.written, localSnapshot);
+                sent.push(entry);   // 回應遺失時交易會自己重跑，要認得這一次寫的
+                tabState.noteSent(entry, snapshotSaved);
+                submitted = true;
                 tx.set(ref, { records: resolved.written, version: resolved.version, lastUpdated: new Date(stamp) }, { merge: true });
                 return resolved;
-            }), () => (expired = !sent));
+            }), () => (expired = !submitted));
             if (stale()) return;   // 存檔期間已登出或換帳號
             for (const edit of rollbacks) {
                 if (cancelledEdits.get(edit.before.id) === edit) cancelledEdits.delete(edit.before.id);
@@ -778,7 +775,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const pendingEmpty = tabState.isPendingEmpty(records);
             const dropped = setRecords(cloudRecords);
             const cloudClean = cloneRecords(records);
-            const loaded = resolveCloudLoad({ local, base: oldBase, cloud: cloudClean, hasEdits, pendingEmpty });
+            // 雲端正好是這台之前送出、沒收到回應的那一版：以它當基準，之後刪掉、改回去的才算數
+            const ownWrite = !!oldBase && isOwnWrite(tabState.sentList(), cloudStamp, cloudClean);
+            const loaded = resolveCloudLoad({ local, base: ownWrite ? cloudClean : oldBase, cloud: cloudClean, hasEdits, pendingEmpty });
             const { changes: offlineChanges, unsyncedLocal } = loaded;
             records = cloneRecords(loaded.records);
             const adopted = adopt && unsyncedLocal ? adoptLocalRecords(unsyncedLocal, cloudClean) : null;
@@ -789,14 +788,14 @@ document.addEventListener('DOMContentLoaded', () => {
             if (adopted || localDropped) downloadJson(unsyncedLocal, `gacha_local_backup_${todayStamp()}.json`);
             // 刪光會清掉雲端的紀錄：先留一份雲端備份
             if (loaded.emptied && cloudClean.length > 0) downloadJson(cloudClean, `gacha_cloud_backup_${todayStamp()}.json`);
-            tabState.replaceForCloud(uid, records, cloudClean, cloudStamp, !sameRecordSet(records, cloudClean));
+            tabState.replaceForCloud(uid, records, cloudClean, cloudStamp, !sameRecordSet(records, cloudClean), { keepSent: loaded.merged });
             ctx.ready();
             normalizeAllRecords();
             // 這台以前同步過才比對；重新登入的裝置不必每次登入都提示
             if (oldBase) duplicates = duplicateSlotsText(newDuplicateSlots(local, records));
             renderAll({ preserveDraft: background && hasDraft() });
             if (resetFormOnLoad) resetFormState();
-            if (!sameRecordSet(records, cloudClean)) saveData();
+            if (tabState.isDirty(records)) saveData();
 
             if (dropped > 0) {
                 downloadJson(cloudRecords, `gacha_cloud_raw_${todayStamp()}.json`);
@@ -823,7 +822,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // 等待回答期間別的分頁已完成登入載入：不要用這邊的舊內容蓋掉，重新載入一次
             if (!tabState.attached()) return loadFromCloud(ctx);
             if (upload) {
-                tabState.replaceForCloud(uid, records, [], cloudStamp, true);
+                tabState.replaceForCloud(uid, records, [], cloudStamp, true, { keepSent: true });
                 ctx.ready();
                 saveData();
                 showToast(saveResult.textContent, 'info');
@@ -841,10 +840,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 showToast('已略過上傳，本機紀錄已清空', 'info');
             }
         } else {
-            tabState.replaceForCloud(uid, records, [], cloudStamp, false);
+            tabState.replaceForCloud(uid, records, [], cloudStamp, false, { keepSent: tabState.isPendingEmpty(records) });
             ctx.ready();
             saveResult.hidden = true;
             updateCloudStatus('online', '已同步雲端（尚無紀錄）');
+            if (tabState.isDirty(records)) saveData();   // 剛記就刪掉、上傳還沒有結果：再送一次，晚到的才不會留在雲端
         }
         resetFormOnLoad = false;
         const notices = (dropNote && duplicates ? dropNote + '。' : '') + (detachedBackup ? '這個分頁有還沒上傳的修改，已下載備份。' : '') + duplicates;
@@ -985,21 +985,27 @@ document.addEventListener('DOMContentLoaded', () => {
                 try {
                     // 登出前先併入其他分頁的修改，再送出尚未儲存的變更 (含其他分頁還沒上傳的)
                     pullFromOtherTabs();
-                    // 還在載入就等載入完再存；等待期間登入狀態變了就不再登出。等太久就往下走，沒存到的會先問要不要下載備份
+                    // 還在載入就等載入完再存；等待期間登入狀態變了就不再登出。
+                    // 等太久就不知道雲端會變成怎樣 (送出的可能晚點才寫進去)，不管看起來有沒有修改都先問
+                    let timedOut = false;
                     if (currentUser && sync.state() !== 'failed' && (sync.pending() || tabState.isDirty(records))) {
                         const { uid } = currentUser;
-                        await Promise.race([sync.flush(), new Promise((resolve) => setTimeout(resolve, LOGOUT_WAIT_MS))]);
+                        timedOut = await Promise.race([sync.flush().then(() => false), new Promise((resolve) => setTimeout(() => resolve(true), LOGOUT_WAIT_MS))]);
                         if (currentUser?.uid !== uid) return;
                     }
                     // 仍有修改沒存到雲端 (例如雲端連線失敗)：登出會清除本機紀錄，先讓使用者備份
-                    if (needsBackup()) {
+                    if (timedOut || needsBackup()) {
+                        const deletedAll = tabState.isPendingEmpty(records) && tabState.baseFor(tabState.getOwner())?.length > 0;
+                        const backup = records.length > 0 || deletedAll;   // 剛記就刪掉、沒有別的紀錄：沒東西可備份
                         if (!confirm(
                             (records.length > 0
                                 ? '有修改還沒存到雲端，登出後會從這台電腦清除。\n\n'
-                                : '「刪除全部紀錄」還沒存到雲端，登出後再登入，雲端的紀錄會再出現（登入後載入這份空的備份會再刪一次）。\n\n') +
-                            '按「確定」：先下載備份再登出。\n按「取消」：不登出。'
+                                : deletedAll
+                                    ? '「刪除全部紀錄」還沒存到雲端，登出後再登入，雲端的紀錄會再出現（登入後載入這份空的備份會再刪一次）。\n\n'
+                                    : '剛才的修改還沒確認有沒有存到雲端，登出後再登入，刪掉的紀錄可能會再出現，請再刪一次。\n\n') +
+                            (backup ? '按「確定」：先下載備份再登出。\n' : '按「確定」：登出。\n') + '按「取消」：不登出。'
                         )) return;
-                        downloadJson(records, `gacha_records_${todayStamp()}.json`);
+                        if (backup) downloadJson(records, `gacha_records_${todayStamp()}.json`);
                         tabState.markExported(records);
                     }
                     userInitiatedLogout = true;

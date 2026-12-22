@@ -47,17 +47,26 @@ function createDevice(clock, { rnd = () => 0.5, delay = () => 100, flaky = 0, lo
     const notify = (from, key, newValue) => tabs.forEach((tab) => {
         if (tab !== from) clock.setTimeout(() => tab.fire('storage', { key, newValue }), 5 + Math.floor(rnd() * 40));
     });
-    return {
+    const device = {
+        full: () => false,   // 哪些鍵寫不進去 (空間滿)
         raw, tabs, rnd, line: { offline: false, delay, flaky, loseReply },
-        locks: { request(name, _, task) { const run = tail.then(task); tail = run.catch(() => {}); return run; } },
+        // 和瀏覽器一樣：等太久 (signal) 就不等了，由呼叫端自己決定怎麼做
+        locks: { request(name, { signal }, task) {
+            let gaveUp = false, timer;
+            const tooLong = new Promise((_, reject) => { timer = clock.setTimeout(() => { gaveUp = true; reject(new Error('等鎖太久')); }, signal.ms); });
+            const run = tail.then(() => { clock.clearTimeout(timer); return gaveUp ? undefined : task(); });
+            tail = run.catch(() => {});
+            return Promise.race([run, tooLong]);
+        } },
         storageFor: (tab) => ({
             get length() { return raw.size; },
             key: (i) => [...raw.keys()][i] ?? null,
             getItem: (k) => raw.get(k) ?? null,
-            setItem(k, v) { const old = raw.get(k); raw.set(k, String(v)); if (old !== String(v)) notify(tab, k, String(v)); },
+            setItem(k, v) { if (device.full(k)) throw new Error('空間滿'); const old = raw.get(k); raw.set(k, String(v)); if (old !== String(v)) notify(tab, k, String(v)); },
             removeItem(k) { if (raw.delete(k)) notify(tab, k, null); },
         }),
     };
+    return device;
 }
 
 function cloudFor(world, clock, { line, rnd }) {
@@ -85,7 +94,10 @@ function cloudFor(world, clock, { line, rnd }) {
                 if ([...seen].some(([ref, rev]) => (world.docs.get(ref)?.rev || 0) !== rev)) continue;
                 for (const [ref, doc, at] of writes) { world.docs.set(ref, { doc, at, rev: ++world.rev }); world.writes++; }
                 if (line.lateReply) await clock.sleep(line.lateReply);   // 已經寫進去，回應很慢
-                if (rnd() < line.loseReply) throw unavailable('回應遺失');
+                if (rnd() < line.loseReply) {
+                    if (line.sdkRetry) continue;   // Firestore 會自己重跑交易
+                    throw unavailable('回應遺失');
+                }
                 return result;
             }
             throw Object.assign(new Error('aborted'), { code: 'aborted' });
@@ -126,7 +138,7 @@ const scriptOf = (file, make = (f) => new vm.Script(read(f), { filename: f })) =
 };
 
 // ask：登入時詢問的答案 'add'／'cloud'，或回傳 Promise 的函式；登入狀態變了會像頁面一樣收掉 (null)
-function openTab({ clock, world, device, ask = () => 'add', noLocks = false,
+function openTab({ clock, world, device, ask = () => 'add', noLocks = false, modules = {},
     scriptFile = path.join(__dirname, '../script.js'), syncFile = path.join(__dirname, '../../shared/sync-doc.js') }) {
     const events = new Map(), elements = new Map();
     const log = { renders: 0, resets: 0, asks: 0, downloads: [], errors: [], warnings: [], merged: [] };
@@ -151,13 +163,14 @@ function openTab({ clock, world, device, ask = () => 'add', noLocks = false,
     const context = vm.createContext({
         document, console: { log() {}, warn: (...args) => log.warnings.push(args.map(String).join(' ')), error: (...args) => log.errors.push(args.map(String).join(' ')) },
         localStorage: device.storageFor(tab), sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-        navigator: noLocks ? {} : { locks: device.locks }, AbortSignal, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout,
+        navigator: noLocks ? {} : { locks: device.locks }, AbortSignal: { timeout: (ms) => ({ ms }) }, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout,
         matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener: listen, removeEventListener() {},
         URL: { createObjectURL: () => 'blob:', revokeObjectURL() {} }, Blob: class { constructor(parts) { tab.lastBlob = JSON.parse(parts.join('')); } },
         confirm: (text) => tab.confirm(text), __now: clock.now, __log: log,
         GachaSync: require('../sync.js'), GachaNotes: require('../notes.js'), GachaStorage: require('../storage.js'),
         GachaUndoDelete: require('../undo-delete.js'), GachaDisplay: require('../display.js'),
         GachaOwnedPage: { createOwnedPage(api) { draws = api; return { open() {}, commit: (save) => save(), mergeSources(list) { if (list?.length) log.merged.push(...list); } }; } },
+        ...modules,   // 換成別的版本的檔案
         MSShared: {
             askLocalData() {
                 log.asks++;

@@ -4,7 +4,7 @@
 
 | 約定 | 提供者 | 使用者 | 說明 |
 |---|---|---|---|
-| Firebase 專案與 Google 登入 | toolbox | 全部 | 同一個 Firebase 專案，各工具共用登入狀態；登入、登出與錯誤說明一律用 `MSShared.signInWithGoogle(sdk)`／`signOutOfGoogle(sdk)`（1.16.0，成功或使用者自己關掉視窗回傳 null，失敗回傳說明文字） |
+| Firebase 專案與 Google 登入 | toolbox | 全部 | 同一個 Firebase 專案，各工具共用登入狀態；抽卡、羈絆、果實的登入按鈕用 `MSShared.bindLogin(…)`（1.19.0，逾時後也能登入）；登入、登出與錯誤說明一律用 `MSShared.signInWithGoogle(sdk)`／`signOutOfGoogle(sdk)`（1.16.0，成功或使用者自己關掉視窗回傳 null，失敗回傳說明文字） |
 | 工具清單 `tools.js` | toolbox | 5 個工具的工具箱選單、toolbox 首頁入口 | 新增工具只加一筆資料。（toolbox 1.14.0）`name` 用短名，和各工具頁面大標題一致；`color` 是該工具的淺色主色；選填 `pages: [{ name, description, url, icon }]`＝這個工具裡可以直接打開的頁面，首頁會把有 `pages` 的工具排成獨立區塊，選單不讀這個欄位 |
 | toolbox 首頁與說明頁的版本鎖定（1.14.0） | toolbox | toolbox 首頁、說明頁 | `index.html`、`help.html` 的 `application-version`、本地資源的 `?v=`、首頁頁尾版本要等於 `CHANGELOG.md` 最新版，`tests/home.test.js` 會比對；改 `theme.css`、`shared/` 發版時也要同步 |
 | 角色名冊 `characters.json`（2026-11-28 起只放 ★6 限定、期間限定與合作（非禮包）；2026-12-18 起合作收 ★5、★6（非禮包），★4 不收；`lastId` 之後才發新編號，移出的編號不再使用）／屬性表 `elements.json`（`{名稱: 屬性}`，常駐、本家 ★5、★4、合作禮包）／`pools.json`、Firestore `shared/roster`、`shared/characters`；名稱解析 `pools.js`（`splitCharacterName`／`baseCharacterName`／`fixCharacterName`）；共用角色查詢（1.5.0）`buildCharacterIndex(roster, { fixes })`＋`lookupCharacter(index, name)` → `{ id, name, element, kind }` 或 null（先拆同名編號與註記、套名稱修正，再比對名稱／別名／形態；名冊外一律 null，呼叫端不連結；各工具存名稱、讀取時才查）；`characterKey(index, name, fallback?)` → `cid:<id>`，查不到就沿用原名稱鍵（預設去掉同名編號與註記）；`characterNames(index, name)` → 本名、形態名、別名，查不到則回傳 `[name]` | gacha-data | gacha 角色按鈕、fruit-assign 匯入 | 名稱修正一處改、各工具跟著用；取消修正不會改回紀錄，出錯靠每日備份還原 |

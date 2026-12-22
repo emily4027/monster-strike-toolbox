@@ -344,3 +344,93 @@ test('登出：成功回傳 null，失敗回傳說明', async () => {
     assert.match(await signOutOfGoogle({ auth: {}, signOut: async () => { throw { code: 'auth/x' }; } }), /登出失敗.*auth\/x/);
     console.error = original;
 });
+
+// ---- bindLogin ----
+function loginPage({ user = null, late = false, loadAfter = 0, popup, saved = true, active = true } = {}) {
+    const page = { waits: [], errors: [], reloads: 0, popups: 0 };
+    const auth = { currentUser: user, authStateReady: async () => {} };
+    const sdk = { auth, GoogleAuthProvider: class {}, signInWithPopup: popup || (async () => { page.popups += 1; auth.currentUser = { uid: 'u' }; }) };
+    let loaded = loadAfter === 0;
+    if (loadAfter > 0) setTimeout(() => { loaded = true; }, loadAfter);
+    page.login = MSShared.bindLogin({
+        button: { addEventListener(type, fn) { page.click = fn; } }, sdk: () => (loaded ? sdk : { auth: undefined }),
+        onWaiting: (t) => page.waits.push(t), onError: (t) => page.errors.push(t),
+        timeout: 300, silence: 20, saved: () => saved, canPopup: () => active, late: () => late, reload: () => { page.reloads += 1; },
+    });
+    page.auth = auth;
+    return page;
+}
+
+test('bindLogin：載入中按登入會先說明、好了接著登入，連點只開一次', async () => {
+    const page = loginPage({ loadAfter: 50 });
+    await Promise.all([page.login(), page.login()]);
+    assert.deepEqual([page.waits.length, page.popups, page.errors.length, page.reloads], [1, 1, 0, 0]);
+    const ready = loginPage();
+    await ready.login();
+    assert.deepEqual([ready.waits.length, ready.popups], [0, 1]);
+});
+
+test('bindLogin：一直沒載入就說明；之後還能再按', async () => {
+    const page = loginPage({ loadAfter: 450 });
+    await page.login();
+    assert.match(page.errors[0], /沒有回應/);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await page.login();
+    assert.equal(page.popups, 1);
+});
+
+test('bindLogin：等到後本來就登入，不再開視窗；服務不回報也不會卡住', async () => {
+    const page = loginPage({ loadAfter: 30, user: { uid: 'u' } });
+    await page.login();
+    assert.deepEqual([page.popups, page.reloads], [0, 0]);
+    const silent = loginPage({ loadAfter: 30 });
+    silent.auth.authStateReady = () => new Promise(() => {});
+    await silent.login();
+    assert.equal(silent.popups, 1);
+});
+
+test('bindLogin：頁面已改用本機資料時，登入成功才重新整理；自己關掉視窗不動', async () => {
+    const page = loginPage({ late: true });
+    await page.login();
+    assert.equal(page.reloads, 1);
+    const already = loginPage({ late: true, loadAfter: 30, user: { uid: 'u' } });
+    await already.login();
+    assert.deepEqual([already.popups, already.reloads], [0, 1]);
+    const original = console.error;
+    console.error = () => {};
+    const closed = loginPage({ late: true, popup: async () => { throw { code: 'auth/popup-closed-by-user' }; } });
+    await closed.login();
+    console.error = original;
+    assert.deepEqual([closed.reloads, closed.errors.length], [0, 0]);
+});
+
+test('bindLogin：等太久瀏覽器會擋視窗，改請使用者再按一次；視窗開著時可以再按', async () => {
+    const page = loginPage({ loadAfter: 30, active: false });
+    await page.login();
+    assert.deepEqual([page.popups, page.waits.length], [0, 2]);
+    assert.match(page.waits[1], /再按一次/);
+    await page.login();
+    assert.equal(page.popups, 1);
+    let opened = 0;
+    const open = loginPage({ popup: () => { opened += 1; return new Promise(() => {}); } });
+    open.login(); open.login();
+    assert.equal(opened, 2);
+});
+
+test('bindLogin：這台裝置存不下修改時不自動重新整理；選同一個帳號也算登入成功', async () => {
+    const page = loginPage({ late: true, saved: false });
+    await page.login();
+    assert.equal(page.reloads, 0);
+    assert.match(page.errors[0], /下載備份/);
+    const same = loginPage({ late: true, user: { uid: 'u' }, popup: async () => {} });
+    await same.login();
+    assert.equal(same.reloads, 1);
+});
+
+test('抽卡、羈絆、果實的登入按鈕都用 bindLogin，不等登入服務載入才綁', () => {
+    for (const dir of ['gacha', 'bond', 'fruit-assign']) {
+        const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', dir, 'script.js'), 'utf8');
+        assert.equal(source.match(/bindLogin\?\.\(/g)?.length, 1, dir);
+        assert.doesNotMatch(source, /signInWithGoogle/, dir);
+    }
+});

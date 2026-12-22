@@ -311,7 +311,9 @@
     const LATE_TEXT = '登入服務已連上，重新整理頁面就會載入雲端資料';
     let pageTouched = false;
 
+    let lateMode = false;   // 這一頁已放棄等登入服務、改用本機資料：之後登入成功畫面也不會自己換
     async function recoverLateLogin(check, onBlocked, { timeout = 120000, win = root, touched = () => pageTouched } = {}) {
+        lateMode = true;
         if (!(await waitFor(check, { interval: 500, timeout }))) return 'timeout';
         let recent = true;   // 儲存被停用時記不住有沒有重新整理過：不自動重新整理，避免一直重來
         try {
@@ -321,6 +323,51 @@
         if (recent || touched()) { onBlocked(LATE_TEXT); return 'blocked'; }
         win.location.reload();
         return 'reload';
+    }
+
+    // =====================================================
+    // 登入按鈕：登入服務還沒載入也能按，先說明在等，好了接著登入；一直沒載入就說明怎麼辦。
+    // sdk()：回傳 { auth, GoogleAuthProvider, signInWithPopup }，還沒載入時 auth 是空的。
+    // 登入成功後由各頁自己的 onAuthStateChanged 換畫面；已改用本機資料的頁面沒有在聽，重新整理走平常流程。
+    // saved()：這台裝置存得下修改嗎？存不下就不自動重新整理，否則還沒存的會不見。
+    // =====================================================
+    const LOGIN_TEXT = {
+        waiting: '登入服務載入中，請稍候…',
+        again: '登入服務好了，請再按一次登入。',
+        unavailable: '登入服務沒有回應，請確認網路後重新整理頁面再登入。',
+        unsaved: '已登入，但這台裝置存不下修改。請先下載備份，再重新整理頁面載入雲端資料。',
+    };
+    function bindLogin({ button, sdk, onWaiting, onError, saved = () => true, timeout = 35000, silence = 10000,
+        reload = () => root.location.reload(), late = () => lateMode, canPopup = () => !!root.navigator.userActivation?.isActive }) {
+        let waiting = false;
+        const ready = () => { const s = sdk(); return !!(s && s.auth && s.GoogleAuthProvider && s.signInWithPopup); };
+        const showCloud = () => { if (late()) { if (saved()) reload(); else onError(LOGIN_TEXT.unsaved); } };
+        // 等到可以開登入視窗回傳 true；離按下太久瀏覽器會擋視窗，改請使用者再按一次
+        async function waitUntilReady() {
+            onWaiting(LOGIN_TEXT.waiting);
+            if (!(await waitFor(ready, { interval: 100, timeout }))) { onError(LOGIN_TEXT.unavailable); return false; }
+            // 等第一次回報，才知道是不是本來就登入；服務載入了卻不回報時不一直等
+            const { auth } = sdk();
+            await Promise.race([auth.authStateReady?.(), new Promise((resolve) => setTimeout(resolve, silence))]);
+            if (auth.currentUser) { showCloud(); return false; }
+            if (!canPopup()) { onWaiting(LOGIN_TEXT.again); return false; }
+            return true;
+        }
+        async function login() {
+            if (waiting) return;
+            if (!ready()) {
+                waiting = true;
+                try { if (!(await waitUntilReady())) return; } finally { waiting = false; }
+            }
+            const { auth, GoogleAuthProvider, signInWithPopup } = sdk();
+            let done = false;   // 使用者自己關掉視窗也不算錯誤，所以另外記有沒有真的登入
+            const failed = await signInWithGoogle({ auth, GoogleAuthProvider,
+                signInWithPopup: async (...args) => { const result = await signInWithPopup(...args); done = true; return result; } });
+            if (failed) onError(failed);
+            else if (done) showCloud();
+        }
+        button.addEventListener('click', login);
+        return login;
     }
 
     if (root && root.document) {
@@ -336,7 +383,7 @@
     }
 
     const api = {
-        PATHS, waitFor, recoverLateLogin, loginErrorMessage, signInWithGoogle, signOutOfGoogle, TOOLS_URL, escapeHtml,
+        PATHS, waitFor, recoverLateLogin, loginErrorMessage, signInWithGoogle, signOutOfGoogle, bindLogin, TOOLS_URL, escapeHtml,
         filterValidTools, buildToolboxMenuHtml, renderToolboxMenu, loadToolboxMenu,
         initToolboxFloat,
         THEME_KEY, normalizeTheme, getThemePref, applyTheme, setThemePref, buildThemeSwitchHtml, initThemeSwitch,

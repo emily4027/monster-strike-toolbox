@@ -679,6 +679,19 @@ document.addEventListener('DOMContentLoaded', () => {
     // 台灣日期 (UTC+8)，不看裝置的時區
     const todayStamp = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
 
+    // 這台有登入前記的紀錄、雲端也有：問要補進雲端還是只用雲端的
+    async function askAdoptLocal(cloud) {
+        const latest = (list) => list.map((r) => r.date).filter(Boolean).sort().pop();
+        const side = (list) => ({ count: `${list.length} 筆紀錄`, note: latest(list) ? `最近 ${latest(list)}` : '' });
+        if (!window.MSShared?.askLocalData) return 'cloud';   // 瀏覽器還留著舊的共用檔：照原本的規則，先備份再用雲端的
+        return window.MSShared.askLocalData({
+            local: side(records), cloud: side(cloud),
+            first: { value: 'add', label: '把這台的補進雲端', note: '兩邊的紀錄都留下' },
+            second: { value: 'cloud', label: '只用雲端的', note: '這台的紀錄會從畫面移除' },
+            footnote: '「我的角色」會照常合併兩邊，不受這個選擇影響。',
+        });
+    }
+
     // 從 localStorage 的原字串取出紀錄 (讀不到或壞掉當作空)
     function recordsFromRaw(raw) {
         try {
@@ -735,7 +748,11 @@ document.addEventListener('DOMContentLoaded', () => {
             let adopt = false;
             if (cloudRecords.length > 0 && !oldBase && !tabState.getOwner() && records.length > 0 && tabState.hasLocalEdits(records)
                 && !sameRecordSet(records, sanitizeRecords(cloudRecords).records)) {
-                adopt = confirm(`這台裝置有 ${records.length} 筆登入前記的紀錄，要併進目前登入的帳號嗎？\n\n按「取消」不併入，會下載一份備份。`);
+                isCloudLoading = true;   // 等待回答期間不存檔、不背景更新
+                const answer = await askAdoptLocal(sanitizeRecords(cloudRecords).records);
+                if (!answer || !currentUser || currentUser.uid !== uid) return;
+                adopt = answer === 'add';
+                isCloudLoading = false;
                 // 等待回答期間別的分頁可能又記了一筆，或已完成登入載入
                 if (!tabState.attached()) {
                     isCloudLoading = true;
@@ -757,7 +774,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 const adopted = adopt && unsyncedLocal ? adoptLocalRecords(unsyncedLocal, cloudClean) : null;
                 if (adopted) records = cloneRecords(adopted.records);
                 ownedPage?.mergeSources((adopted || loaded).replaced, records);
-                if (adopted?.conflictRecords.length) downloadJson(unsyncedLocal, `gacha_local_backup_${todayStamp()}.json`);
+                // 沒併入的也一定先備份，不管後面顯示哪一句提示
+                const localDropped = !adopted && unsyncedLocal && !sameRecordSet(unsyncedLocal, cloudClean);
+                if (adopted || localDropped) downloadJson(unsyncedLocal, `gacha_local_backup_${todayStamp()}.json`);
                 // 刪光會清掉雲端的紀錄：先留一份雲端備份
                 if (loaded.emptied && cloudClean.length > 0) downloadJson(cloudClean, `gacha_cloud_backup_${todayStamp()}.json`);
                 tabState.replaceForCloud(uid, records, cloudClean, cloudStamp, !sameRecordSet(records, cloudClean));
@@ -778,8 +797,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     showToast(`已載入雲端紀錄，並合併 ${offlineChanges} 筆離線時的修改${conflictText(loaded.conflictRecords)}`, 'success', loaded.conflictRecords.length ? TOAST_LONG_MS : undefined);
                 } else if (adopted) {
                     showToast(`已載入雲端紀錄，並併入 ${unsyncedLocal.length} 筆登入前的紀錄${conflictText(adopted.conflictRecords, '雲端')}`, 'success', adopted.conflictRecords.length ? TOAST_LONG_MS : undefined);
-                } else if (unsyncedLocal && !sameRecordSet(unsyncedLocal, cloudClean)) {
-                    downloadJson(unsyncedLocal, `gacha_local_backup_${todayStamp()}.json`);
+                } else if (localDropped) {
                     showToast('本機有還沒上傳的紀錄，已下載備份，並改用雲端紀錄。', 'info');
                 } else {
                     showToast('已載入雲端紀錄', 'success');
@@ -916,6 +934,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 lockEditing(false);
                 if (previousUser?.uid !== user?.uid) saveResult.hidden = true;
                 currentUser = user;
+                window.MSShared?.cancelLocalDataAsk?.();
                 if (user) {
                     // 沒經過未登入就直接換帳號：先清掉前一個帳號留在這台電腦上的紀錄
                     const leftover = leftoverOwner(previousUser);

@@ -25,7 +25,7 @@ function page({ signedOut = [], cloud, answer = () => true, onGet } = {}) {
         cloneRecords: (l) => JSON.parse(JSON.stringify(l)), sanitizeRecords: (l) => ({ records: l }), getCloudDocRef: () => ({}),
         setRecords(l) { ctx.records = JSON.parse(JSON.stringify(l)); return 0; }, normalizeAllRecords() {}, renderAll() {}, resetFormState() {},
         saveData() { log.uploads++; }, saveToCloud() { log.uploads++; }, withCloudLock: (f) => f(), confirmUploadLocalRecords: () => answer(ctx),
-        confirm: () => answer(ctx), downloadJson: (d) => log.downloads.push(d), todayStamp: () => 't', showToast: (m) => log.toasts.push(m),
+        askAdoptLocal: async () => { ctx.log.loadingWhileAsked = ctx.isCloudLoading; const a = answer(ctx); return a === null ? null : a ? 'add' : 'cloud'; }, downloadJson: (d) => log.downloads.push(d), todayStamp: () => 't', showToast: (m) => log.toasts.push(m),
         updateCloudStatus() {}, displaySaveStatus() {}, saveResult: {}, reattachLocalRecords: () => false,
         hasUnsavedInput: () => false, readFormValues: () => ({}), ownedPage: { mergeSources: (list) => { if (list?.length) log.replaced = list; } },
         clearLocalCopyOfCloudRecords(uid) { log.cleared = uid; }, cloud
@@ -43,6 +43,8 @@ test('問要不要併入時別的分頁又記了一筆：三筆都在', async ()
     await p.load();
     assert.deepEqual(p.records.map((r) => r.id).sort(), [1, 2, 3]);
     assert.equal(p.log.uploads, 1);
+    assert.equal(p.log.loadingWhileAsked, true);   // 等待回答期間不存檔
+    assert.equal(p.log.downloads.length, 1);       // 補進去也先留一份備份
 });
 
 test('不併入：改用雲端並下載備份', async () => {
@@ -50,6 +52,13 @@ test('不併入：改用雲端並下載備份', async () => {
     await p.load();
     assert.deepEqual(p.records.map((r) => r.id), [2]);
     assert.equal(p.log.downloads.length, 1);
+});
+
+test('回答之前登入帳號變了：什麼都不動', async () => {
+    const p = page({ signedOut: [rec(1)], cloud: doc([rec(2)]), answer: (c) => { c.currentUser = { uid: 'other' }; return true; } });
+    await p.load();
+    assert.deepEqual(p.records.map((r) => r.id), [1]);
+    assert.deepEqual([p.log.uploads, p.log.downloads.length], [0, 0]);
 });
 
 test('回到分頁：雲端有新版就換上，沒變不動，雲端文件不見也不重新上傳', async () => {
@@ -90,4 +99,19 @@ test('換帳號後讀不到雲端：本機還是前一個帳號的紀錄就先�
         assert.equal(p.log.cleared, owner === 'a' ? 'a' : undefined);
         assert.equal(p.isCloudMode, false);
     }
+});
+
+test('只用雲端的：雲端有格式不對的紀錄時，這台的紀錄一樣先下載備份', async () => {
+    const p = page({ signedOut: [rec(1)], cloud: doc([rec(2)]), answer: () => false });
+    const keep = p.setRecords;
+    p.setRecords = (l) => { keep(l); return 1; };   // 有 1 筆格式不對被略過
+    await p.load();
+    assert.ok(p.log.downloads.some((d) => d.length === 1 && d[0].id === 1), '這台的那筆');
+    assert.equal(p.log.downloads.length, 2);
+});
+
+test('詢問視窗因為登入狀態變了被收掉：什麼都不動', async () => {
+    const p = page({ signedOut: [rec(1)], cloud: doc([rec(2)]), answer: () => null });
+    await p.load();
+    assert.deepEqual([p.records.map((r) => r.id), p.log.uploads, p.log.downloads.length], [[1], 0, 0]);
 });

@@ -71,7 +71,7 @@ input[type="text"], input[type="search"], select {
     background-color: var(--ms-surface); color: var(--ms-text); font: 400 var(--ms-fs-md) / 1.3 var(--ms-font);
 }
 select, .row-menu { appearance: none; padding-right: 30px; background-repeat: no-repeat; background-position: right 10px center; background-size: 12px;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%23788599' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+    background-image: var(--ms-select-arrow); }
 select.is-empty { color: var(--ms-text-muted); }
 select.is-empty option { color: var(--ms-text); }
 input::placeholder { color: var(--ms-text-muted); opacity: 1; }
@@ -416,14 +416,13 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
 
 /* 16. 手機 */
 @media (max-width: 768px) {
-    .ms-page { padding: 8px 12px 24px; }
+    .ms-page { padding: 4px 12px 24px; }
     .ms-page > header { margin-bottom: 8px; }
     .ms-compact .ms-toolhead .ms-header-links { column-gap: 10px; font-size: var(--ms-fs-sm); }
     .ms-compact .ms-toolhead .ms-header-links a { position: relative; padding-block: 1px; }
     .ms-compact .ms-toolhead .ms-header-links a::before { content: ""; position: absolute; inset: -11px 0; }   /* 點擊範圍補到 44px，版面不變 */
     .ms-toolhead .ms-header-links i { display: none; }
     .ms-compact .ms-toolhead-side { margin-top: 8px; padding-block: 2px; }
-    .ms-page .ms-toolhead .ms-auth-status { font-size: var(--ms-fs-sm); }
     .summary-more > summary, .gi-tab, .gi-list .btn-small { min-height: 44px; }
     input[type="text"], input[type="search"], select { min-height: 44px; font-size: var(--ms-fs-h3); }
     .btn, .tab-btn, .history-btn, .checkbox-label, .close-btn-action:not(.btn) { min-height: 44px; }

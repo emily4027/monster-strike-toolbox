@@ -7,13 +7,22 @@
 //   load(ctx),                   讀雲端並套用；套用完成時呼叫 ctx.ready()。沒呼叫就結束＝這次先不套用；失敗就 throw
 //   save(ctx),                   把還沒上傳的修改寫上雲端；沒東西要寫就直接結束；失敗就 throw (流程會自動重試)
 //   loadFailed(error),           看得見的載入失敗時呼叫一次 (背景重試失敗不會再呼叫)
-// }) → { attach(uid), detach(), touch(), flush(), reload(), recheck(), state(), pending(), saving() }
+// }) → { attach(uid), detach(), touch(), flush(), reload(), recheck(), refresh(), run(task), state(), pending(), saving() }
 //
-// ctx：{ uid, stale(), background, check, ready() }
+// ctx：{ uid, stale(), background, check, refresh, ready() }
 //   stale()     登出或換帳號了：等待 (await) 之後都要先問，true 就什麼都不要動
 //   background  不是使用者正在等的那一次 (自動重試、回到分頁的檢查)：不要打斷正在編輯的人
 //   check       已經載入過，只是回來看雲端有沒有變：沒變就直接結束
+//   refresh     已經載入過，工具要求一定要重讀並套用 (見 refresh())；這時 background、check 都是 false
 // state()：off 未登入 / loading 第一次載入中 / failed 讀不到雲端 / ready 已載入。只有 ready 才會存檔。
+//
+// refresh()   已載入時強制重讀雲端 (知道別的工具剛改過雲端)：等進行中的那件做完再讀，等存檔的修改之後照樣存。
+//             回傳 true＝讀到並套用了。讀不到就回到 failed (呼叫 loadFailed、自動重試，連上前不存檔)，回傳 false；
+//             還沒載入完成、登出或換帳號也回傳 false
+// run(task)   在同一把鎖、同一個「一次只做一件」的佇列裡跑別的雲端工作，未登入也能用。task 拿到 { uid, stale() }。
+//             回傳 task 的結果，task 失敗就照樣 throw (不自動重試、不改 state)；
+//             登出或換帳號就作廢，回傳 undefined (還沒輪到就不執行)，所以 task 自己不要回傳 undefined
+//             load、save、task 裡面不可以等 flush()、refresh()、run()：會等到自己
 (function (root) {
     'use strict';
 
@@ -45,6 +54,12 @@
             }
         }
 
+        // 再試也不會好的先不排，只記成「有失敗在等」，recheck 會馬上試
+        const retryUnlessHopeless = (error) => {
+            if (HOPELESS.has(error?.code)) step = Math.max(step, 1);
+            else retryLater();
+        };
+
         // 已載入就存檔，還沒載入就載入。回傳 true＝這次做完了
         async function work(ctx, check) {
             if (state === 'ready' && !check) {
@@ -53,7 +68,7 @@
                 return true;
             }
             try {
-                await load({ ...ctx, check, background: state !== 'loading', ready() { if (!ctx.stale()) state = 'ready'; } });
+                await load({ ...ctx, check, refresh: false, background: state !== 'loading', ready() { if (!ctx.stale()) state = 'ready'; } });
             } catch (error) {
                 if (!ctx.stale() && state === 'loading') {
                     state = 'failed';
@@ -87,19 +102,62 @@
                 } catch (error) {
                     if (ctx.stale()) return;
                     if (check) console.warn('[sync] 檢查雲端更新失敗，之後再試', error);
-                    else if (HOPELESS.has(error?.code)) step = Math.max(step, 1);   // 記成「有失敗在等」，recheck 會馬上試
-                    else retryLater();
+                    else retryUnlessHopeless(error);
                 }
-            })().finally(() => {
-                if (running !== job) return;   // 已登出或換帳號：新的那一輪自己管
-                running = null;
-                if (again) {
-                    again = false;
-                    if (timer === null) later(delayMs);   // 剛失敗、已排好重試就照那個時間
-                }
-            });
+            })().finally(() => finish(job));
             running = job;
             return job;
+        }
+
+        function finish(job) {
+            if (running !== job) return;   // 已登出或換帳號：新的那一輪自己管
+            running = null;
+            if (again) {
+                again = false;
+                if (timer === null) later(delayMs);   // 剛失敗、已排好重試就照那個時間
+            }
+        }
+
+        // 排在進行中的工作後面，單獨跑一件事 (refresh、run 共用)。作廢就回傳 undefined
+        async function exclusive(task) {
+            const my = epoch;
+            while (running && my === epoch) await running;
+            if (my !== epoch) return undefined;
+            if (timer !== null) {   // 排好的存檔或重試先讓開，這件做完再排
+                env.clearTimeout(timer);
+                timer = null;
+                again = true;
+            }
+            const ctx = { uid, stale: () => my !== epoch };
+            let value, failure = null;
+            const job = (async () => {
+                try {
+                    value = await withLock(() => (ctx.stale() ? undefined : task(ctx)));
+                } catch (error) { failure = { error }; }
+            })().finally(() => finish(job));
+            running = job;
+            await job;
+            if (ctx.stale()) return undefined;
+            if (failure) throw failure.error;
+            return value;
+        }
+
+        async function reread(ctx) {
+            if (state !== 'ready') return false;
+            let applied = false;
+            try {
+                await load({ ...ctx, check: false, refresh: true, background: false, ready() { applied = true; } });
+            } catch (error) {
+                if (!ctx.stale()) {
+                    state = 'failed';
+                    pending = false;   // 還沒存的修改改由下次載入時合併
+                    retryUnlessHopeless(error);
+                    loadFailed(error);
+                }
+                return false;
+            }
+            if (!ctx.stale()) checkedAt = env.Date.now();
+            return applied;
         }
 
         function reset(nextUid, nextState) {
@@ -149,6 +207,8 @@
                 if (state === 'ready' && timer === null && env.Date.now() - checkedAt >= recheckMs) return syncNow(true);
                 return Promise.resolve();
             },
+            refresh: async () => (await exclusive(reread)) === true,
+            run: exclusive,
             state: () => state,
             pending: () => pending,
             saving: () => !!saving,

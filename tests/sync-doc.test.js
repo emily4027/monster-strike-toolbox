@@ -478,3 +478,163 @@ test('存檔失敗時剛好又有修改：照排好的重試時間，不會每�
     await clock.advance(60000);
     assert.equal(tool.dirty(), false);
 });
+
+// ---- refresh()、run() ----
+test('強制重讀：剛讀過也會再讀，雲端沒變照樣套用；看得出是強制的，不影響排好的存檔', async () => {
+    const { clock, cloud, tool } = await ready();
+    cloud.docs.set('u', { ids: ['other-tool'], version: 9 });
+    const reads = cloud.reads, loads = tool.loads;
+    tool.add('mine');   // 還在等 1 秒
+    const result = tool.doc.refresh();
+    assert.equal(tool.doc.state(), 'ready', '重讀期間仍是已載入');
+    await clock.advance(500);
+    assert.equal(await result, true);
+    assert.equal(cloud.reads, reads + 1);
+    assert.deepEqual([...tool.ids].sort(), ['mine', 'other-tool']);
+    assert.equal(tool.doc.pending(), true);
+    await clock.advance(3000);
+    assert.deepEqual(cloud.docs.get('u').ids.sort(), ['mine', 'other-tool']);
+    const again = tool.doc.refresh();
+    await clock.advance(500);
+    assert.equal(await again, true);
+    assert.equal(tool.loads, loads + 2, '雲端沒變也套用');
+    assert.equal(clock.timers(), 0);
+});
+
+test('強制重讀和存檔撞在一起：輪流做、不重疊，兩邊的資料都在', async () => {
+    const { clock, cloud, tool } = await ready();
+    cloud.delay = 3000;
+    tool.add('a');
+    await clock.advance(1500);
+    assert.equal(tool.doc.saving(), true);
+    cloud.docs.set('u', { ids: ['other-tool'], version: 9 });   // 存到一半，別的工具改了雲端
+    const refreshed = tool.doc.refresh();
+    tool.add('b');
+    await clock.advance(60000);
+    assert.equal(await refreshed, true);
+    assert.equal(cloud.maxReading, 1);
+    assert.deepEqual(cloud.docs.get('u').ids.sort(), ['a', 'b', 'other-tool']);
+    assert.equal(tool.dirty(), false);
+    assert.equal(tool.doc.pending(), false);
+});
+
+test('強制重讀失敗：停止存檔、通知一次、自動重試，連上後重讀的內容與期間的修改都在', async () => {
+    const { clock, cloud, tool } = await ready();
+    cloud.docs.set('u', { ids: ['other-tool'], version: 9 });
+    cloud.offline = true;
+    const refreshed = tool.doc.refresh();
+    tool.add('a');
+    await clock.advance(1000);
+    assert.equal(await refreshed, false);
+    assert.equal(tool.doc.state(), 'failed');
+    assert.equal(tool.doc.pending(), false);
+    assert.deepEqual(tool.failures, ['離線']);
+    assert.equal(await tool.doc.refresh(), false, '讀不到雲端時交給自動重試');
+    cloud.offline = false;
+    await clock.advance(30000);
+    assert.equal(tool.doc.state(), 'ready');
+    assert.deepEqual(cloud.docs.get('u').ids.sort(), ['a', 'other-tool']);
+    assert.equal(clock.timers(), 0);
+});
+
+test('強制重讀途中換帳號或還沒登入：回傳 false，舊結果不採用', async () => {
+    const { clock, cloud, tool } = await ready();
+    cloud.docs.set('u', { ids: ['old-user'], version: 9 });
+    cloud.delay = 3000;
+    const refreshed = tool.doc.refresh();
+    await clock.advance(1000);
+    cloud.docs.set('other', { ids: ['x'], version: 1 });
+    tool.doc.attach('other');
+    await clock.advance(10000);
+    assert.equal(await refreshed, false);
+    assert.deepEqual([...tool.ids], ['x']);
+    assert.equal(tool.doc.state(), 'ready');
+    tool.doc.detach();
+    assert.equal(await tool.doc.refresh(), false);
+});
+
+test('跑別的雲端工作：等存檔做完才跑，跑的時候不存檔；期間的修改之後照樣存', async () => {
+    const { clock, cloud, tool } = await ready();
+    cloud.delay = 3000;
+    tool.add('a');
+    await clock.advance(1500);
+    const log = [];
+    const work = tool.doc.run(async ({ uid, stale }) => {
+        log.push(cloud.active, uid, stale());
+        await cloud.transact('u', (seen) => ({ ids: [...seen.ids, 'task'], version: seen.version + 1 }));
+        return 'done';
+    });
+    assert.deepEqual(log, [], '存檔還沒做完');
+    await clock.advance(9000);
+    tool.add('b');
+    await clock.advance(60000);
+    assert.equal(await work, 'done');
+    assert.deepEqual(log, [0, 'u', false]);
+    assert.equal(cloud.maxActive, 1);
+    assert.deepEqual(cloud.docs.get('u').ids.sort(), ['a', 'b', 'task']);
+    assert.equal(clock.timers(), 0);
+});
+
+test('跑別的雲端工作：排好的存檔不會不見，失敗重試中也一樣；工作失敗照樣丟出、不重試、不改狀態', async () => {
+    const { clock, cloud, tool } = await ready();
+    tool.add('a');
+    const slow = tool.doc.run(() => clock.sleep(5000));   // 比存檔的 1 秒久
+    await clock.advance(4000);
+    assert.equal(cloud.writes, 0);
+    await clock.advance(3000);
+    assert.equal(await slow, undefined);
+    assert.deepEqual(cloud.docs.get('u').ids, ['a']);
+
+    cloud.offline = true;
+    tool.add('b');
+    await clock.advance(1500);   // 存檔失敗，等 5 秒後重試
+    let runs = 0;
+    const failing = assert.rejects(tool.doc.run(async () => { runs++; await clock.sleep(100); throw new Error('壞了'); }), /壞了/);
+    cloud.offline = false;
+    await clock.advance(5000);
+    await failing;
+    assert.equal(runs, 1);
+    assert.equal(tool.doc.state(), 'ready');
+    assert.deepEqual(cloud.docs.get('u').ids, ['a', 'b']);
+    assert.equal(clock.timers(), 0);
+});
+
+test('跑別的雲端工作時登出或換帳號：還沒輪到就不執行，跑到一半的結果作廢，失敗也不丟出', async () => {
+    const { clock, cloud, tool } = await ready();
+    cloud.docs.set('other', { ids: ['x'], version: 1 });
+    let runs = 0;
+    const early = tool.doc.run(async ({ stale }) => { await clock.sleep(3000); return stale() ? '知道作廢了' : 'ok'; });
+    const waiting = tool.doc.run(() => { runs++; return 'late'; });
+    await clock.advance(1000);
+    tool.ids = new Set();
+    tool.base = null;
+    tool.doc.attach('other');
+    await clock.advance(10000);
+    assert.equal(await early, undefined);
+    assert.equal(await waiting, undefined);
+    assert.equal(runs, 0);
+    assert.equal(tool.doc.state(), 'ready');
+    assert.deepEqual([...tool.ids], ['x']);
+
+    const failing = tool.doc.run(async () => { await clock.sleep(1000); throw new Error('離線'); });
+    tool.doc.detach();
+    await clock.advance(2000);
+    assert.equal(await failing, undefined);
+    assert.equal(clock.timers(), 0);
+    assert.equal(await tool.doc.run(({ uid }) => [uid]).then(([uid]) => uid), null, '未登入也能用');
+});
+
+test('強制重讀、別的工作同時排很多件：一次一件，照順序，用同一把鎖', async () => {
+    const names = [];
+    const navigator = { locks: { request(name, _, task) { names.push(name); return Promise.resolve().then(task); } } };
+    const { clock, tool } = await ready({ navigator });
+    const log = [];
+    let active = 0, most = 0;
+    const job = (id) => tool.doc.run(async () => { most = Math.max(most, ++active); await clock.sleep(100); active--; log.push(id); return id; });
+    const all = Promise.all([job(1), tool.doc.refresh(), job(2), job(3), tool.doc.flush()]);
+    await clock.advance(5000);
+    assert.deepEqual(await all, [1, true, 2, 3, true]);
+    assert.deepEqual(log, [1, 2, 3]);
+    assert.equal(most, 1);
+    assert.ok(names.length >= 5 && names.every((name) => name === 'test.lock'));
+});

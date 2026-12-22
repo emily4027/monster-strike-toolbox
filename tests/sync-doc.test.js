@@ -2,7 +2,7 @@
 // 共用存檔流程 (shared/sync-doc.js)：用假時鐘、假雲端和一個最小的工具 (資料是一組 id) 驗證排程與作廢
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { create } = require('../shared/sync-doc.js');
+const { create, withTimeout } = require('../shared/sync-doc.js');
 
 // 假時鐘：advance 會依時間順序跑到期的計時器，中間讓 Promise 都跑完
 function createClock() {
@@ -637,4 +637,31 @@ test('強制重讀、別的工作同時排很多件：一次一件，照順序�
     assert.deepEqual(log, [1, 2, 3]);
     assert.equal(most, 1);
     assert.ok(names.length >= 5 && names.every((name) => name === 'test.lock'));
+});
+
+test('withTimeout：太久沒回應就放棄；有回應照傳並清掉計時器；還不能放棄時繼續等', async () => {
+    const clock = createClock(), never = new Promise(() => {}), done = [];
+    const track = (promise, name) => promise.then((v) => done.push(`${name}:${v}`), (e) => done.push(`${name}!${e.message}`));
+    track(withTimeout(clock.sleep(100).then(() => '好'), undefined, { env: clock }), '快');
+    track(withTimeout(clock.sleep(100).then(() => { throw new Error('壞'); }), undefined, { env: clock }), '錯');
+    await clock.advance(200);
+    assert.deepEqual(done, ['快:好', '錯!壞']);
+    assert.equal(clock.timers(), 0);
+
+    track(withTimeout(never, undefined, { env: clock }), '卡');
+    await clock.advance(29000);
+    assert.equal(done.length, 2);
+    await clock.advance(2000);
+    assert.deepEqual(done.slice(2), ['卡!雲端太久沒有回應']);
+
+    let sent = true;   // 已經送出：要等到結果，不能放棄
+    track(withTimeout(clock.sleep(50000).then(() => '晚到'), () => !sent, { env: clock }), '送出');
+    await clock.advance(60000);
+    assert.deepEqual(done.slice(3), ['送出:晚到']);
+    track(withTimeout(never, () => !sent, { ms: 1000, env: clock }), '之後可放棄');
+    await clock.advance(1500);
+    sent = false;
+    await clock.advance(1000);
+    assert.deepEqual(done.slice(4), ['之後可放棄!雲端太久沒有回應']);
+    assert.equal(clock.timers(), 0);
 });

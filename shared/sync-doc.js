@@ -23,6 +23,9 @@
 //             回傳 task 的結果，task 失敗就照樣 throw (不自動重試、不改 state)；
 //             登出或換帳號就作廢，回傳 undefined (還沒輪到就不執行)，所以 task 自己不要回傳 undefined
 //             load、save、task 裡面不可以等 flush()、refresh()、run()：會等到自己
+//
+// MSSync.withTimeout(request, canGiveUp, { ms })  雲端請求一直不回應時當作失敗 (預設 30 秒)，不卡住後面的存檔。
+//             canGiveUp 回傳 false＝還不能放棄，再等一輪：已經送出的寫入可能寫成功了，一定要等到結果
 (function (root) {
     'use strict';
 
@@ -215,7 +218,16 @@
         };
     }
 
-    const api = { create };
+    function withTimeout(request, canGiveUp = () => true, { ms = 30000, env = globalThis } = {}) {
+        return new Promise((resolve, reject) => {
+            let timer;
+            const wait = () => { timer = env.setTimeout(() => (canGiveUp() ? reject(new Error('雲端太久沒有回應')) : wait()), ms); };
+            wait();
+            request.then(resolve, reject).finally(() => env.clearTimeout(timer));
+        });
+    }
+
+    const api = { create, withTimeout };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.MSSync = api;
 })(this);

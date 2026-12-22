@@ -31,6 +31,11 @@ test('原本的寫法結果不變', () => {
     assert.deepEqual(parse('甲*0'), []);
 });
 
+test('開頭的抽數不算角色，小數點開頭的名稱不拆開 (和抽卡統計、轉蛋資料庫一致)', () => {
+    for (const s of ['30抽亞森', '30抽 亞森', '30抽：亞森', '??抽中 亞森']) assert.deepEqual(parse(s), [{ name: '亞森', count: 1 }], s);
+    assert.deepEqual(parse('0.2秒的領域展開五條悟'), [{ name: '0.2秒的領域展開五條悟', count: 1 }]);
+});
+
 test('誇張的數量不會變成無限大', () => {
     const [{ count }] = parse(`甲*${'9'.repeat(400)}`);
     assert.equal(count, Number.MAX_SAFE_INTEGER);

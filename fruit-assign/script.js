@@ -2709,7 +2709,8 @@ document.addEventListener('DOMContentLoaded', () => {
     function parseGachaCharacters(notes) {
         const counts = new Map();
         let last = '';
-        String(notes || '').split(/[,，、\s+]+/).forEach((part) => {
+        // 開頭的「30抽」不是角色 (和抽卡統計 notes.js 的規則一致)，「30抽亞森」只留亞森
+        String(notes || '').replace(/^(?:\d+|[?？]+)\s*抽(?:[^:：\s]*[:：]|[中到得出]{0,2}\s+|(?=[^\s,，、;；+]))/, '').split(/[,，、\s+]+/).forEach((part) => {
             const p = part.trim();
             if (!p) return;
             if (GACHA_NOT_CHARACTER.test(p)) {

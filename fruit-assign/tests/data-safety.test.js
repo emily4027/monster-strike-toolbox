@@ -90,7 +90,7 @@ test('快速組合：已有分配先問，寫出會清掉的果實 4；取消就
 
 function tagger(tags, results) {
     const calls = [];
-    const ctx = { calls, pendingTagJobs: 0, tagNotice: '', tagFailed: new Set(), TAG_WAIT_MS: 3000, PRESETS: [{ tag: '同族' }, { tag: '戰型' }],
+    const ctx = { calls, pendingTagJobs: 0, tagNotice: '', tagFailed: new Map(), currentSlot: 's1', TAG_WAIT_MS: 3000, PRESETS: [{ tag: '同族' }, { tag: '戰型' }],
         ownedUnits: new Map([['u_1', { tags }]]), renderOwnedControls() {}, console: { warn() {} },
         updateOwned: async (edit, done, draw, options) => { calls.push(options); const ok = await results.shift(); if (ok) done(); else options.onError(new Error('x')); return ok; } };
     vm.runInNewContext(part('    // 目前的分配註記和應有的不同才需要寫', '    function renameDrawRecord('), ctx);
@@ -122,13 +122,33 @@ test('前一筆註記還在背景更新時，改回原本的註記也要排隊�
 test('復原或全部重置後，只校正果實有變的角色註記；判斷不出來的不動', () => {
     const sent = [];
     const tags = { a: ['同族'], b: ['戰型'], c: ['同族'], d: [] };
-    const ctx = { pendingTagJobs: 0, tagFailed: new Set(), ownedSlot: { isOwned: () => true }, editOwnedTags: (changes) => sent.push(...changes),
+    const ctx = { pendingTagJobs: 0, ownedSlot: { isOwned: () => true }, editOwnedTags: (changes) => sent.push(...changes),
         state: { units: ['a', 'b', 'c', 'd', 'gone'], fruitAssignments: { b: ['戰型加擊', '戰型加擊速'], c: ['同族加擊', '弱點加擊'], d: ['x'] }, fruitCategories: { 同族: ['同族加擊', '弱點加擊'] } },
         ownedUnits: new Map(Object.entries(tags).map(([id, value]) => [id, { tags: value }])), PRESETS: [{ tag: '同族' }, { tag: '戰型' }] };
     const code = part('    function expectedCharacterTag(', '    // 依分配更新所有主力角色的註記') + part('    // 目前的分配註記和應有的不同才需要寫', '    async function editOwnedTags(')
         + part('    function retagChanged(', '    // 斷線時沒寫成的註記');
     vm.runInNewContext(code + "\nretagChanged({ a: ['同族加擊', '同族加擊速'], b: ['戰型加擊', '戰型加擊速'], c: ['同族加擊', '同族加擊速'], d: ['y'], gone: ['z'] });", ctx);
     assert.deepEqual(JSON.parse(JSON.stringify(sent)), [{ name: 'a', tag: '' }, { name: 'c', tag: '' }], 'c：弱點加擊放在同族分類裡，也不算同族');
+});
+
+test('復原「移出主力」：剛回來的角色，手動加的註記不動', () => {
+    const sent = [];
+    const ctx = { pendingTagJobs: 0, ownedSlot: { isOwned: () => true }, editOwnedTags: (changes) => sent.push(...changes), expectedCharacterTag: () => '', ownedTagDiffers: () => true,
+        state: { units: ['a', 'b'], fruitAssignments: { a: ['速必'], b: ['速必'] } }, ownedUnits: new Map([['a', {}], ['b', {}]]) };
+    vm.runInNewContext(part('    function retagChanged(', '    // 斷線時沒寫成的註記') + "\nretagChanged({ b: ['將消'] }, ['b']);", ctx);
+    assert.deepEqual(sent.map(({ name }) => name), ['b']);
+});
+
+test('補寫註記：只補同一個存檔、還在主力的；切到別的存檔時留著不動', async () => {
+    const run = async (currentSlot, units) => {
+        const sent = [];
+        const ctx = { pendingTagJobs: 0, tagFailed: new Map([['u', 'A']]), currentSlot, state: { units }, ownedUnits: new Map([['u', {}]]),
+            refreshOwnedStore: async () => {}, editDisabled: () => false, expectedCharacterTag: () => '同族', editOwnedTags: async (changes) => sent.push(...changes) };
+        await vm.runInNewContext(part('    async function retryFailedTags(', '    function renameDrawRecord(') + '\nretryFailedTags();', ctx);
+        assert.equal(ctx.tagFailed.size, 1);
+        return sent.length;
+    };
+    assert.deepEqual([await run('A', ['u']), await run('B', ['u']), await run('A', [])], [1, 0, 0]);
 });
 
 test('切回視窗：雲端較新、這裡沒有未存修改才換；其他情況都不動', () => {

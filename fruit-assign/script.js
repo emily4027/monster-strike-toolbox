@@ -384,7 +384,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let ownedStorageError = '';
     let lateLocalRev = null;        // 登入服務太久沒回報、改用本機存檔時的 editRev
     let pendingTagJobs = 0;         // 已放開畫面、還在背景更新的註記
-    const tagFailed = new Set();     // 註記沒更新成功的角色
+    const tagFailed = new Map();     // 註記沒更新成功的角色 → 當時的存檔 (補寫要用那個存檔的分配算)
     let tagNotice = '';
     let localSlotChanged = false;
     let characterRoster = null;
@@ -1095,12 +1095,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (from.length === 0) return;
         to.push(snapshotState());
         const before = { ...state.fruitAssignments };
+        const units = state.units;
         applyData(JSON.parse(from.pop()), { keepHistory: true });
         saveData();
         renderAll();
         historyBase = snapshotState();
         updateHistoryButtons();
-        retagChanged(before);
+        retagChanged(before, units);
     }
     const undo = () => stepHistory(undoStack, redoStack);
     const redo = () => stepHistory(redoStack, undoStack);
@@ -4392,7 +4393,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function autoTagAllCharacters() {
         if (editDisabled()) return;
         if (ownedSlot.isOwned(state)) {
-            const changes = state.units.filter((id) => ((state.unitFruits[id] || []).some(Boolean) || tagFailed.has(id)) && ownedUnits.has(id))
+            const changes = state.units.filter((id) => ((state.unitFruits[id] || []).some(Boolean) || tagFailed.get(id) === currentSlot) && ownedUnits.has(id))
                 .map((name) => ({ name, tag: expectedCharacterTag(name) }))
                 .filter(({ name, tag }) => tag !== null && ownedTagDiffers(name, tag));
             if (!changes.length) return customAlert('所有角色的註記都已經和分配相符。');
@@ -5075,8 +5076,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function editOwnedTags(changes, { background = true } = {}) {
         // 還有註記在背景更新時，畫面上的註記是舊的，不能拿來判斷「沒變」；照順序排隊，最後一次的為準
+        const slot = currentSlot;
         const settle = (ok) => {
-            changes.forEach(({ name }) => (ok ? tagFailed.delete(name) : tagFailed.add(name)));
+            changes.forEach(({ name }) => (ok ? tagFailed.delete(name) : tagFailed.set(name, slot)));
             tagNotice = tagFailed.size
                 ? `有 ${tagFailed.size} 隻角色的註記沒有更新（果實已保留）。連線後可按「依分配自動加註記」補上。` : '';
         };
@@ -5109,11 +5111,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // 註記存在共用的持有清單，不在存檔裡：復原、重做、全部重置、刪果實種類後，把果實有變的角色註記一起校正
-    function retagChanged(before) {
+    // units：改之前的主力名單。復原「移出主力」時角色剛回來，移出時沒動過註記，不能當成果實有變
+    function retagChanged(before, units = state.units) {
         if (!ownedSlot.isOwned(state)) return;
         const fruitsOf = (assigned) => (assigned || []).filter(Boolean).join();
         const changes = state.units
-            .filter((id) => ownedUnits.has(id) && fruitsOf(before[id]) !== fruitsOf(state.fruitAssignments[id]))
+            .filter((id) => units.includes(id) && ownedUnits.has(id) && fruitsOf(before[id]) !== fruitsOf(state.fruitAssignments[id]))
             .map((name) => ({ name, tag: expectedCharacterTag(name) }))
             .filter(({ name, tag }) => tag !== null && (pendingTagJobs || ownedTagDiffers(name, tag)));
         if (changes.length) editOwnedTags(changes);
@@ -5123,7 +5126,9 @@ document.addEventListener('DOMContentLoaded', () => {
     async function retryFailedTags() {
         await refreshOwnedStore();
         if (!tagFailed.size || pendingTagJobs || editDisabled()) return;
-        const changes = [...tagFailed].filter((id) => ownedUnits.has(id))
+        // 只補這個存檔的主力：別的存檔、已移出主力的，用這裡的分配算會刪掉註記；切回那個存檔再補
+        const changes = [...tagFailed].filter(([id, slot]) => slot === currentSlot && state.units.includes(id) && ownedUnits.has(id))
+            .map(([id]) => id)
             .map((name) => ({ name, tag: expectedCharacterTag(name) })).filter(({ tag }) => tag !== null);
         if (changes.length) await editOwnedTags(changes);
     }

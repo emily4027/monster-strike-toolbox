@@ -12,7 +12,8 @@
 
     function getCleanNotes(notes) {
         if (typeof notes !== 'string' || !notes) return '';
-        return notes.replace(/^(\d+)\s*抽\s*/, '').replace(/^(\?\?|？？)\s*抽\s*/, '').trim();
+        // 開頭的抽數，連同「3抽中 」「3抽：」「3抽抽到：」一起拿掉 (和下面表單整理、果實分配、轉蛋資料庫同一條規則)
+        return notes.replace(/^(?:\d+|[?？]+)\s*抽(?:[^:：\s]*[:：]|[中到得出]{0,2}\s+|)\s*/, '').trim();
     }
 
     // ---- 獲得角色的輸入格式 ----
@@ -100,18 +101,19 @@
     // 存檔前先把整個名稱對得上的去掉空白 (和按鈕加入的寫法一樣)；拆開的每一段本身都是角色時不合併。
     function joinSpacedNames(input, names) {
         if (typeof input !== 'string' || !/\s/.test(input.trim())) return input;
+        const half = (s) => s.replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xFEE0));   // 名冊用全形數字、手打半形也要認得
         const all = new Set(names);
         const compact = (s) => s.normalize('NFKC').toLowerCase();
         const known = new Set([...all].map(compact));
         return [...all].filter((name) => /\s/.test(name) && !name.split(/\s+/).every((part) => known.has(compact(part))))
             .sort((a, b) => b.length - a.length)
             .reduce((text, name) => {
-                const words = name.split(/\s+/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+                const words = half(name).split(/\s+/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
                 // 前面是開頭、分隔符號或「2*」「2隻」，後面是結尾、分隔符號或「*2」「x2」「2隻」
                 const pattern = new RegExp('(^|' + SEP + '|\\d[*×xX隻體個])' + words.join('\\s+')
                     + '(?=$|' + SEP + '|[*×＊xX]\\s*\\d|\\d+[隻體個])', 'gi');
                 return text.replace(pattern, (match, before) => before + name.replace(/\s+/g, ''));
-            }, input);
+            }, half(input));
     }
 
     // 自動格式化與排序角色字串 (tag 為 orb 時，純數字會自動補上「顆」)

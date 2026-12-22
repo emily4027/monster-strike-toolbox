@@ -220,3 +220,13 @@ test('小數點開頭的名稱不當成數量，存檔不會消失', () => {
     assert.equal(formatCharacterString('0.2秒的領域展開五條悟'), '0.2秒的領域展開五條悟');
     assert.equal(formatCharacterString('2亞森'), '亞森*2');
 });
+
+test('開頭的抽數寫法：讀舊紀錄和表單整理用同一條規則', () => {
+    for (const s of ['3抽亞森、尼奧', '3抽 亞森、尼奧', '3抽中 亞森、尼奧', '3抽：亞森、尼奧', '3抽抽到：亞森、尼奧', '？？抽 亞森、尼奧']) assert.equal(getCleanNotes(s), '亞森、尼奧', s);
+    assert.equal(getCleanNotes('30抽'), '');
+});
+
+test('名冊名稱含全形數字，手打半形一樣合成一隻', () => {
+    const joined = require('../notes.js').joinSpacedNames('大怪獸 怪獸8號 亞森', ['大怪獸 怪獸８號', '亞森']);
+    assert.equal(formatCharacterString(joined), '大怪獸怪獸8號、亞森');
+});

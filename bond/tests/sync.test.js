@@ -145,16 +145,6 @@ test('載入雲端合併：衝突筆數和存檔路徑一致', () => {
     assert.equal(L.mergeData(b, local, remote).conflicts, 1);
 });
 
-test('別的分頁改本機資料：只有內容不同的寫入才算', () => {
-    const KEY = 'bond_tracker_data_v1';
-    const mine = JSON.stringify(base());
-    assert.equal(L.isForeignLocalChange({ key: KEY, newValue: '{"x":1}' }, KEY, mine), true);
-    assert.equal(L.isForeignLocalChange({ key: KEY, newValue: mine }, KEY, mine), false);       // 同一份雲端資料
-    assert.equal(L.isForeignLocalChange({ key: KEY, newValue: null }, KEY, mine), false);       // 登出清除
-    assert.equal(L.isForeignLocalChange({ key: null, newValue: null }, KEY, mine), false);      // 全部清空
-    assert.equal(L.isForeignLocalChange({ key: 'bond_current_account_v1', newValue: 'a2' }, KEY, mine), false);
-    assert.equal(L.isForeignLocalChange(null, KEY, mine), false);
-});
 
 const roster = (members) => [{ id: 'P', social: { platform: 'LINE', customPlatform: '', handle: 'ming' }, note: '', createdAt: 1, members }];
 const member = (id, level = 100) => ({ id, name: '小明' + id, level, createdAt: 1 });

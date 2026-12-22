@@ -20,6 +20,20 @@
         return raw.accounts.length > 0 && data.accounts.length === 0 ? null : data;
     }
 
+    // 載入備份前給使用者看的內容：幾個帳號、幾位隊友，以及壞掉被略過或被改成預設值的有幾筆
+    function importSummary(raw, next) {
+        const list = (value) => (Array.isArray(value) ? value : []);
+        const members = (roster) => list(roster).reduce((n, p) => n + (Array.isArray(p?.members) ? p.members.length : 1), 0);
+        const badLevel = (row) => !!row && typeof row === 'object' && L.parseLevel(row.level) === null;
+        return {
+            accounts: next.accounts.length,
+            members: members(next.roster),
+            skipped: Math.max(0, list(raw.accounts).length - next.accounts.length) + Math.max(0, members(raw.roster) - members(next.roster)),
+            badLevels: list(raw.accounts).filter(badLevel).length
+                + list(raw.roster).flatMap((p) => list(p?.members)).filter(badLevel).length,
+        };
+    }
+
     function parse(raw) {
         try { return JSON.parse(raw); } catch (e) { return null; }
     }
@@ -274,7 +288,7 @@
         };
     }
 
-    const api = { keys, createTabState, resolveCloudLoad, resolveCloudWrite, isWiped, hasAnyData, sanitizeLocalData };
+    const api = { keys, createTabState, resolveCloudLoad, resolveCloudWrite, isWiped, hasAnyData, sanitizeLocalData, importSummary };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.BondTabSync = api;
 })(this);

@@ -44,7 +44,7 @@ test('場數：第 3.5 節範例', () => {
 test('寶珠券還差幾天', () => {
     let t = L.ticketInfo(0, false);
     assert.equal(t.days, 10); assert.equal(t.includesToday, true); assert.equal(t.ticketNo, 10);
-    assert.equal(L.rewardFor(L.nextCompletionNumber(0)).name, '紅億經驗龜 x3體');
+    assert.equal(L.rewardFor(1).name, '紅億經驗龜 x3體');
 
     t = L.ticketInfo(8, false);
     assert.equal(t.days, 2); assert.equal(t.includesToday, true);
@@ -471,6 +471,37 @@ test('今天一起打：規劃考慮隊伍位子；記錄一場時全部組合�
     assert.deepEqual(last.completions.map((c) => [c.accountId, c.memberId]), [['A', 'X'], ['B', 'X']]);
     const plan2 = L.planPlayTogether(L.normalizeData(d, TODAY).data, ['A', 'B', 'C'], ['Z', 'X'], TODAY);
     assert.equal(plan2.total, 1, 'Z 還差 1 場');
+});
+
+test('預計場數：照建議逐場打，實際不會多於預計；3 位同行時先送走快羈完的隊友，總場數變少', () => {
+    let seed = 11; const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+    const saved = [0, 0, 0, 0];
+    for (let i = 0; i < 150; i++) {
+        const n = 1 + rnd(3), ids = ['X', 'Y', 'Z'].slice(0, n);
+        const accIds = ['A', 'B', 'C', 'D'].slice(0, 1 + rnd(4));
+        const start = L.normalizeData({
+            settings,
+            roster: [{ id: 'P', social: { platform: 'LINE', customPlatform: '', handle: 'x' }, note: '', createdAt: 1, members: ids.map((id) => ({ id, name: id, level: 1 + rnd(1500), createdAt: 1 })) }],
+            accounts: accIds.map((id) => ({ ...L.makeAccount({ name: id, level: 1 + rnd(1500) }), id })),
+        }, TODAY).data;
+        const sim = L.planToFinish(start, accIds, ids, TODAY);
+        const old = L.planPlayTogether(start, accIds, ids, TODAY);
+        assert.ok(sim.total <= old.total);
+        // 像頁面那樣一場一場記錄，實際場數要和預計相同
+        let d = start, members = ids, games = 0, last = [];
+        for (;;) {
+            members = members.filter((id) => !d.accounts.every((a) => a.history.some((e) => e.partnerPlayerId === id && e.lastCompletedDate === TODAY)));
+            if (!members.length) break;
+            last = L.planToFinish(d, accIds, members, TODAY, last).steps[0].accountIds;
+            d = L.normalizeData(L.recordPlayTogether(d, last, members, TODAY).data, TODAY).data;
+            games++;
+        }
+        assert.ok(games <= sim.total);
+        assert.equal(sim.steps.reduce((s, x) => s + x.games, 0), sim.total);
+        saved[n] += old.total - games;
+    }
+    assert.equal(saved[1], 0);
+    assert.ok(saved[3] > 20, `同行 3 位要真的變少 (${saved})`);
 });
 
 // ---- 2026-12-22 全面審查的回歸測試 ----

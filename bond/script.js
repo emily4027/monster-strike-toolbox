@@ -456,7 +456,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 reattachLocal();
                 fixCurrentAccount();
                 render();
-            }
+            } else renderPlay();   // 沒有資料時改說「讀不到雲端」，不要像資料不見了
             console.error('[CLOUD] 載入失敗', error);
             updateCloudStatus('offline', '雲端載入失敗 (修改先存在本機)');
             showToast('無法載入雲端資料，修改會先存在本機。網路恢復時會自動重試，也可以重新整理重新連線。', 'error',
@@ -483,14 +483,18 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // 網路恢復後重試載入，或補送未上傳的修改。
+    function retryCloudLoad(text) {
+        if (!currentUser || !cloudLoadFailed || isCloudLoading) return;
+        isCloudMode = true;
+        isCloudLoading = true;
+        updateCloudStatus('saving', text);
+        renderPlay();
+        loadFromCloud();
+    }
     window.addEventListener('online', () => {
         if (!currentUser) return;
-        if (cloudLoadFailed && !isCloudLoading) {
-            isCloudMode = true;
-            isCloudLoading = true;
-            updateCloudStatus('saving', '網路已恢復，重新從雲端載入...');
-            loadFromCloud();
-        } else {
+        if (cloudLoadFailed && !isCloudLoading) retryCloudLoad('網路已恢復，重新從雲端載入...');
+        else {
             pullFromOtherTabs();
             lastDirtyRetrySig = null;
             schedulePulledChanges();
@@ -592,14 +596,19 @@ document.addEventListener('DOMContentLoaded', () => {
                     pullFromOtherTabs();
                     backedUp = backupLocalIfNeeded('登出時還有修改沒上傳到雲端，已下載備份。');
                 }
-                await window.signOut(window.firebaseAuth);
+                const { firebaseAuth: auth, signOut } = window;
+                // 共用檔沒載入時也要能登出
+                const failed = window.MSShared?.signOutOfGoogle ? await window.MSShared.signOutOfGoogle({ auth, signOut }) : await signOut(auth);
+                if (failed) { showToast(failed, 'error'); return; }
                 if (!backedUp) showToast('已登出，本機上的雲端資料已清除', 'info');
-            } catch (e) { console.error(e); }
+            } catch (e) { console.error(e); showToast('登出失敗，請重新整理後再試一次。', 'error'); }
         });
 
         $('google-login-btn').addEventListener('click', async () => {
-            try { await window.signInWithPopup(window.firebaseAuth, new window.GoogleAuthProvider()); }
-            catch (e) { console.error('登入失敗', e); showToast('登入失敗', 'error'); }
+            const { firebaseAuth: auth, GoogleAuthProvider, signInWithPopup } = window;
+            const failed = window.MSShared?.signInWithGoogle
+                ? await window.MSShared.signInWithGoogle({ auth, GoogleAuthProvider, signInWithPopup }) : '頁面沒有載入完整，請重新整理後再試一次。';
+            if (failed) showToast(failed, 'error');
         });
     }
 
@@ -815,10 +824,11 @@ document.addEventListener('DOMContentLoaded', () => {
         return duplicate ? `${member.name}（${L.playerName(player)}）` : member.name;
     }
 
-    function getTodayOverview() {
+    // joining：這次要一起打、還沒加入隊伍的段數。先算進未完成，記錄第一場時數字才不會突然變多
+    function getTodayOverview(joining = 0) {
         // 自己帳號間的同一段只算一次。
         const once = (acc, e) => !e.partnerAccountId || !data.accounts.some((a) => a.id === e.partnerAccountId) || acc.id < e.partnerAccountId;
-        const pending = data.accounts.reduce((n, acc) => n + acc.bonds.filter((e) => once(acc, e)).length, 0);
+        const pending = joining + data.accounts.reduce((n, acc) => n + acc.bonds.filter((e) => once(acc, e)).length, 0);
         const done = data.accounts.reduce((n, acc) => n + acc.history.filter((e) => e.lastCompletedDate === today() && once(acc, e)).length, 0);
         return h('div', { class: 'today-overview' }, '今日進度・全部帳號',
             pending ? h('div', { class: 'totals' },
@@ -855,6 +865,9 @@ document.addEventListener('DOMContentLoaded', () => {
             announcePreview('');
             box.replaceChildren(isCloudLoading || awaitingAuth
                 ? h('p', { role: 'status', text: '正在載入羈絆資料' })
+                : currentUser && cloudLoadFailed ? h('div', { class: 'welcome', role: 'status' }, h('h2', {}, '暫時讀不到雲端資料'),
+                    '你的羈絆資料還在雲端，沒有不見。網路恢復後會自動重新載入，也可以自己按重試。',
+                    action('重試', () => retryCloudLoad('正在從雲端載入...'), { class: 'btn btn-accent', id: 'retryCloud' }))
                 : h('div', { class: 'welcome' }, h('h2', {}, '開始記錄羈絆'),
                     h('ol', {}, ['新增自己的遊戲帳號和等級', '新增一起打的隊友', '選擇出場帳號，打完就能記錄'].map((text) => h('li', { text }))),
                     action('＋ 新增帳號', () => openAccountModal(null), { class: 'btn btn-accent', id: 'firstAccount' }),
@@ -892,6 +905,9 @@ document.addEventListener('DOMContentLoaded', () => {
         // 缺少選擇時首次自動展開，之後允許使用者手動收合。
         const showSetup = setupOpen ?? (!ready && !finished);
         const plan = L.planPlayTogether(data, chosenAccounts, playMembers, t, lastPlayed);
+        // 場數與順序用逐場模擬的 (隊友羈完離開也算進去)
+        if (ready) Object.assign(plan, L.planToFinish(data, chosenAccounts, playMembers, t, lastPlayed));
+        const joining = ready ? plan.rows.filter((r) => !r.full).reduce((n, r) => n + r.toAdd, 0) : 0;
         const suggested = plan.steps.length ? plan.steps[0].accountIds : [];
         const next = (playNext || suggested).filter((id) => chosenAccounts.includes(id)
             && !plan.rows.some((r) => r.accountId === id && r.full)).slice(0, plan.slots);
@@ -925,13 +941,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (acc) viewAccount(acc.id, true);
                 })))
                 : h('div', { class: 'play-next', role: 'status', text: !chosenAccounts.length ? '至少選 1 個自己的帳號'
-                    : !ready ? '選擇今天一起打的隊友，就能算出最少場次。' : '目前沒有可排程的帳號' });
+                    : !ready ? '選擇今天一起打的隊友，就能算出預計要打幾場。' : '目前沒有可排程的帳號' });
         const summary = h('div', { class: 'roster-head' },
             h('span', {}, '同行隊友'), h('span', {}, playMembers.map(memberLabel).join('、') || '尚未選擇'),
             h('span', {}, '參與排程'), h('span', {}, `${chosenAccounts.length} / ${accIds.length} 個帳號`),
             toggle('playSetupToggle', 'playSetup', showSetup, showSetup ? '收合組隊' : [icon('bi-pencil'), ' 調整組隊'], (v) => { setupOpen = v; }));
         const planBlock = h('div', { class: 'play-plan' },
-            h('div', { class: 'result-box' }, getTodayOverview(), suggestion), summary);
+            h('div', { class: 'result-box' }, getTodayOverview(joining), suggestion), summary);
 
         const record = h('div', { class: 'play-record' },
             ready && h('div', { class: 'split' }, h('h3', {}, `實際出場  ${next.length} / ${plan.slots}`),
@@ -1037,11 +1053,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 h('div', { class: 'warning text-danger', role: 'alert' }, accountName(id) + ' 的隊伍位子不足，未排入這次組合。',
                     action('查看' + accountName(id), () => viewAccount(id)))),
             toggle('scheduleToggle', 'schedulePanel', scheduleOpen,
-                [h('strong', {}, '完整排程'), plan.total ? `預計 ${plan.total} 場・${plan.steps.length} 種組合` : '目前沒有可排程的帳號'],
+                [h('strong', {}, '完整排程'), plan.total ? `預計 ${plan.total} 場・${new Set(plan.steps.map((s) => s.accountIds.join())).size} 種組合` : '目前沒有可排程的帳號'],
                 (v) => { scheduleOpen = v; }),
             h('div', { id: 'schedulePanel', hidden: !scheduleOpen },
                 plan.total > 0 && [h('h3', { class: 'play-label' }, '每場帶哪幾個帳號'),
-                    h('div', { class: 'sched-note' }, `一場 ${L.PARTY_SIZE} 人，同行隊友 ${playMembers.length} 位，所以每場最多帶 ${plan.slots} 個自己的帳號。接下來照這個順序帶，預計再 ${plan.total} 場打完（隊友中途羈完會少打，每記錄一場重算）。`),
+                    h('div', { class: 'sched-note' }, `一場 ${L.PARTY_SIZE} 人，同行隊友 ${playMembers.length} 位，所以每場最多帶 ${plan.slots} 個自己的帳號。接下來照這個順序帶，預計再 ${plan.total} 場打完（隊友羈完離開後，空出的位子會多帶自己的帳號；每記錄一場重算）。`),
                     h('ol', { class: 'play-steps' }, plan.steps.map((step, i) => {
                         const first = from;
                         from += step.games;
@@ -1789,10 +1805,15 @@ document.addEventListener('DOMContentLoaded', () => {
         ev.target.value = '';
         if (!file) return;
         try {
-            const parsed = JSON.parse(await file.text());
+            let parsed;
+            try { parsed = JSON.parse(await file.text()); } catch (e) { showToast('這個檔案打不開：不是備份檔，或內容不完整。', 'error'); return; }
             const next = S.sanitizeLocalData(parsed);
-            if (!next) throw new Error('格式不符');
-            if (!confirm(`載入備份會取代目前的資料（${next.accounts.length} 個帳號）；登入時雲端的資料也會一併被取代。
+            if (!next) { showToast('這不是羈絆場次的備份檔（可能是別的工具的備份），目前的資料沒有更動。', 'error'); return; }
+            const { accounts, members, skipped, badLevels } = S.importSummary(parsed, next);
+            const warnings = [skipped && `有 ${skipped} 筆內容不完整，會略過`, badLevels && `有 ${badLevels} 個等級看不懂，會變成 ${L.LEVEL_MIN}`].filter(Boolean);
+            if (!confirm(`載入備份會取代目前的資料；登入時雲端的資料也會一併被取代。
+
+備份內容：${accounts} 個帳號、${members} 位隊友${warnings.length ? '\n注意：' + warnings.join('；') : ''}
 
 按「確定」會先自動下載目前資料的備份，再載入。`)) return;
             if (hasAnyData(data)) downloadJson(data, `bond_載入前_${today()}.json`);
@@ -1800,7 +1821,7 @@ document.addEventListener('DOMContentLoaded', () => {
             showToast('已載入備份');
         } catch (e) {
             console.error(e);
-            showToast('備份檔格式不正確', 'error');
+            showToast('載入備份時發生錯誤，請重新整理後再試一次。', 'error');
         }
     });
 

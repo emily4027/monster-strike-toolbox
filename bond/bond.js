@@ -140,7 +140,6 @@
 
     // 第 n 次 (1–20) 的獎勵
     const rewardFor = (n) => REWARDS[n - 1];
-    const nextCompletionNumber = (cycleCount) => cycleCount + 1;
 
     // 寶珠交換券還差幾次 / 幾天
     function ticketInfo(cycleCount, completedToday) {
@@ -839,6 +838,66 @@
         return { data: d, completions, skipped, added };
     }
 
+    // 今天要打幾場、每一段帶誰。隊友和選到的帳號都羈完就會離開，空出的位子能多帶自己的帳號，所以兩種排法都模擬到打完：
+    //   少換人 (scheduleGames)、先送走快羈完的隊友 (pickToFree，同行 3 位時平均少約 1～2 場)
+    // 取場數少的，一樣就取換人少的
+    function planToFinish(data, accountIds, memberIds, today, last = []) {
+        const keep = simulatePlay(data, accountIds, memberIds, today, last, false);
+        const free = simulatePlay(data, accountIds, memberIds, today, last, true);
+        const { total, steps } = free.total < keep.total || (free.total === keep.total && free.swaps < keep.swaps) ? free : keep;
+        return { total, steps };
+    }
+
+    // 挑最快能和大家羈完的那位隊友，先帶還欠他場數的帳號
+    function pickToFree(plan, prev) {
+        const rows = plan.rows.filter((r) => r.need > 0);
+        const target = plan.rows[0].cells.map((_, i) => {
+            const needs = rows.map((r) => r.cells[i].need);
+            return { i, games: Math.max(...needs, Math.ceil(needs.reduce((n, x) => n + x, 0) / plan.slots)) };
+        }).filter((x) => x.games > 0).sort((x, y) => x.games - y.games)[0];
+        const score = (r) => {
+            const need = r.cells[target.i].need;
+            return (need > 0 ? 4 : 0) + (need === target.games ? 2 : 0) + (prev.includes(r.accountId) ? 1 : 0);
+        };
+        return rows.sort((x, y) => score(y) - score(x) || y.need - x.need || x.order - y.order).slice(0, plan.slots)
+            .sort((x, y) => x.order - y.order).map((r) => r.accountId);
+    }
+
+    function simulatePlay(data, accountIds, memberIds, today, last, freeFirst) {
+        const wanted = new Set(memberIds);
+        // 只留算場數用得到的，每場都要複製一次資料
+        let d = {
+            settings: data.settings,
+            roster: data.roster.filter((p) => p.members.some((m) => wanted.has(m.id))),
+            accounts: data.accounts.filter((a) => accountIds.includes(a.id))
+                .map((a) => ({ ...a, history: a.history.filter((e) => wanted.has(e.partnerPlayerId)) })),
+        };
+        const doneToday = (id) => d.accounts.every((a) => findPair(a, { type: 'player', id })?.entry.lastCompletedDate === today);
+        const steps = [];
+        let members = memberIds;
+        let total = 0;
+        let swaps = 0;
+        let prev = last;
+        for (; total < 200; total++) {
+            members = members.filter((id) => !doneToday(id));
+            const plan = members.length ? planPlayTogether(d, accountIds, members, today, prev) : { total: 0 };
+            if (!plan.total) break;
+            const next = freeFirst ? pickToFree(plan, prev) : plan.steps[0].accountIds;
+            const r = recordPlayTogether(d, next, members, today);
+            if (!r.added) break;
+            d = { ...r.data, accounts: r.data.accounts.map((a) => ({
+                ...a, bonds: a.bonds.filter((b) => b.lastCompletedDate !== today),
+                history: [...a.bonds.filter((b) => b.lastCompletedDate === today), ...a.history],
+            })) };
+            const same = steps.length && steps[steps.length - 1].accountIds.join() === next.join();
+            if (same) steps[steps.length - 1].games++;
+            else steps.push({ accountIds: next, games: 1 });
+            swaps += next.filter((id) => !prev.includes(id)).length;
+            prev = next;
+        }
+        return { total, steps, swaps };
+    }
+
     // ---------------- 雲端同步：版本比對與三方合併 ----------------
 
     const cloudStampOf = (data) => ({
@@ -997,25 +1056,18 @@
     // 合併訊息的衝突說明：兩邊都改過同一筆時，告訴使用者採用了這台的版本
     const conflictNote = (conflicts) => (conflicts > 0 ? `（${conflicts} 筆兩邊都改過，採用這台的版本）` : '');
 
-    // 只給瀏覽器快取裡 1.1.0 的 script.js 用 (新版改在 tab-sync.js 合併)，下一版可刪
-    function isForeignLocalChange(event, watchedKey, currentSerialized) {
-        if (!event || event.key !== watchedKey) return false;
-        if (event.newValue === null || event.newValue === undefined) return false;
-        return event.newValue !== currentSerialized;
-    }
-
     const api = {
         STAMINA_TABLE, REWARDS, CYCLE_LENGTH, TIMEZONE_OFFSET_HOURS, DAY_RESET_HOUR,
         DEFAULT_STAMINA_PER_GAME, MAX_BONDS_PER_ACCOUNT, LEVEL_MIN, LEVEL_MAX, STAMINA_PER_GAME_MAX, SOCIAL_PLATFORMS,
         getGameDate, addDays, parseLevel, parseStaminaPerGame, parseIntInRange,
         levelDiff, bracketIndexFor, staminaForDiff, staminaPerGameFor, estimateGames,
         isOverrideValid, gameLimit, isCompletedToday, todayStatus,
-        rewardFor, nextCompletionNumber, ticketInfo,
+        rewardFor, ticketInfo,
         addGame, removeGame, markFull, notFullYet, canUndoCompletion, reconcileOverride, setCounts,
         makeAccount, makeBond, makePlayer, makeMember, playerName, rosterMembers, findMember, socialKey, endBond, restoreBond, legacyPlayerId, partnerRefOf, sameRef, selectPartner, undoDoneToday, findPair, setPairProgress,
         emptyData, sanitizeData, normalizeData, mirrorOwnPairs, ownPairHasRoom,
-        PARTY_SIZE, scheduleGames, planPlayTogether, recordPlayTogether,
-        cloudStampOf, sameStamp, stableStringify, mergeData, mergeAfterCloudSave, sameData, countChanges, conflictNote, isForeignLocalChange,
+        PARTY_SIZE, scheduleGames, planPlayTogether, planToFinish, recordPlayTogether,
+        cloudStampOf, sameStamp, stableStringify, mergeData, mergeAfterCloudSave, sameData, countChanges, conflictNote,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.BondLogic = api;

@@ -124,7 +124,7 @@ test('出場選滿後再點別的帳號直接換下最早選的，提示和朗�
 test('完整排程列出第幾場帶誰，表格有還要上場和未加入隊伍的說明', () => {
     const ui = screen(third(), members);
     const panel = ui.get('schedulePanel').label;
-    assert.match(panel, /一場 4 人，同行隊友 2 位，所以每場最多帶 2 個自己的帳號。接下來照這個順序帶，預計再 3 場打完（隊友中途羈完會少打，每記錄一場重算）。/);
+    assert.match(panel, /一場 4 人，同行隊友 2 位，所以每場最多帶 2 個自己的帳號。接下來照這個順序帶，預計再 3 場打完（隊友羈完離開後，空出的位子會多帶自己的帳號；每記錄一場重算）。/);
     assert.match(panel, /自己的帳號甲的大號乙的小號還要上場帳號A還差 2 場約 1 場未加入隊伍2 場帳號B還差 1 場還差 2 場2 場帳號C約 1 場未加入隊伍約 1 場未加入隊伍1 場/);
     assert.match(panel, /帳號C還要上場 1 場甲的大號約 1 場未加入隊伍/);
     assert.match(panel, /未加入隊伍：/);
@@ -132,7 +132,7 @@ test('完整排程列出第幾場帶誰，表格有還要上場和未加入隊�
     assert.match(ui.get('schedulePanel').label, /第 1 場帳號A\+帳號B下一場第 2 場帳號C/);
     assert.match(ui.get('schedulePanel').label, /✓ 今天已羈完/);
     ui.click('recordPlayBtn');
-    assert.match(ui.get('schedulePanel').label, /預計再 1 場打完（隊友中途羈完會少打，每記錄一場重算）。第 1 場帳號C下一場/);
+    assert.match(ui.get('schedulePanel').label, /預計再 1 場打完（隊友羈完離開後，空出的位子會多帶自己的帳號；每記錄一場重算）。第 1 場帳號C下一場/);
     assert.match(ui.get('schedulePanel').label, /帳號A不用上場甲的大號✓ 今天已羈完/);
 });
 
@@ -163,7 +163,7 @@ test('清空、收合、恢復與改組，空陣列不等於預設值', () => {
 test('匿名範例連打兩場，正確加入、略過、完成並從完成清單撤銷', () => {
     const ui = screen(fixture(), members);
     const { click, get, context } = ui;
-    assert.match(byClass(ui, 'today-overview'), /3 段未完成0 段已羈完/);
+    assert.match(byClass(ui, 'today-overview'), /4 段未完成0 段已羈完/, '要一起打、還沒加入的 1 段也算，記錄後總數不變');
     assert.match(get('joinList').label, /帳號A × 乙的小號/);
     assert.match(get('scheduleToggle').label, /預計 2 場/);
     assert.match(get('playPreview').label, /4 段/);
@@ -185,6 +185,20 @@ test('匿名範例連打兩場，正確加入、略過、完成並從完成清�
     assert.ok(get('doneToday').open);
     ui.find((e) => e.tag === 'button' && e.label === '還沒滿？放回隊伍').click();
     assert.equal(context.data.accounts[0].bonds.length, 1);
+});
+
+test('登入後讀不到雲端：說資料還在並給重試，不顯示新手引導；登出後恢復新手引導', () => {
+    const data = fixture();
+    data.accounts = [];
+    const ui = screen(data, []);
+    ui.run('currentUser = { uid: "u" }; cloudLoadFailed = true; renderPlay()');
+    assert.match(ui.get('playSection').label, /暫時讀不到雲端資料.*沒有不見/);
+    assert.equal(ui.get('firstAccount'), undefined);
+    ui.context.retryCloudLoad = () => { ui.context.retried = true; };
+    ui.click('retryCloud');
+    assert.ok(ui.context.retried);
+    ui.run('currentUser = null; renderPlay()');
+    assert.ok(ui.get('firstAccount'));
 });
 
 test('一個同行可選三帳號，同名與同一玩家多帳號按 ID 選，第四個停用', () => {

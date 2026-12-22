@@ -148,7 +148,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const canSaveToCloud = () => currentUser && isCloudMode && !isCloudLoading && !cloudLoadFailed;
     function scheduleCloudSave() {
         if (!canSaveToCloud()) return;
-        updateCloudStatus('saving', '儲存中...');
+        updateCloudStatus('saving', '儲存中…');
         hasPendingCloudSave = true;
         clearTimeout(saveTimer);
         saveTimer = setTimeout(saveToCloud, CLOUD_SAVE_DELAY_MS);
@@ -188,7 +188,7 @@ document.addEventListener('DOMContentLoaded', () => {
         scheduleCloudSave();
         // 別的分頁已換帳號、登出或登入，這分頁又沒連上雲端：修改只在記憶體，要講明白
         if (!tabState.attached() && !canSaveToCloud() && !isCloudLoading) {
-            updateCloudStatus('offline', '修改沒有存到這台電腦，請下載備份後重新整理');
+            updateCloudStatus('error', '修改沒有存到這台電腦，請下載備份後重新整理');
             syncNotice('這個工具的登入狀態在別的分頁變了，這個分頁的修改沒有存到這台電腦，請先下載備份，再重新整理。', 'error');
         }
         fixCurrentAccount();
@@ -299,7 +299,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const uid = currentUser.uid;
         pullFromOtherTabs();
         if (!canUploadLocalEdits(uid)) {
-            if (!tabState.isDirty(data)) updateCloudStatus('online', '雲端就緒 (已同步)');
+            if (!tabState.isDirty(data)) updateCloudStatus('online', '已同步雲端');
             else updateCloudStatus('offline', '未上傳 (修改先存在本機)');
             return;
         }
@@ -347,15 +347,15 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 lastDirtyRetrySig = null;
                 wipeBackup = null;
-                updateCloudStatus('online', '雲端就緒 (已同步)');
+                updateCloudStatus('online', '已同步雲端');
             }
         } catch (error) {
             if (revision !== authRevision) return;
             console.error('[CLOUD] 存檔失敗', error);
-            if (tabState.attached()) updateCloudStatus('offline', '儲存失敗 (修改先存在本機)');
+            if (tabState.attached()) updateCloudStatus('error', '儲存失敗，修改先存在本機');
             else {
                 // 別的分頁已換帳號或登出：這分頁的修改只在記憶體，關掉就會不見
-                updateCloudStatus('offline', '儲存失敗 (這台電腦也沒存到)');
+                updateCloudStatus('error', '儲存失敗，這台電腦也沒存到');
                 backupLocalIfNeeded('這個分頁的修改沒有存到雲端，也沒有存到這台電腦，已下載備份，請重新整理。');
             }
         }
@@ -448,7 +448,7 @@ document.addEventListener('DOMContentLoaded', () => {
             isCloudLoading = false;
             cloudLoadFailed = false;
             if (dirty) scheduleCloudSave();
-            else updateCloudStatus('online', raw ? '雲端就緒 (已載入)' : '雲端就緒 (尚無資料)');
+            else updateCloudStatus('online', raw ? '已同步雲端' : '已同步雲端（尚無資料）');
         } catch (error) {
             if (revision !== authRevision) return;
             if (background) { console.warn('[CLOUD] 背景更新失敗，下次回到分頁再試', error); return; }
@@ -462,7 +462,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 render();
             } else renderPlay();   // 沒有資料時改說「讀不到雲端」，不要像資料不見了
             console.error('[CLOUD] 載入失敗', error);
-            updateCloudStatus('offline', '雲端載入失敗 (修改先存在本機)');
+            updateCloudStatus('error', '讀不到雲端，修改先存在本機');
             showToast('無法載入雲端資料，修改會先存在本機。網路恢復時會自動重試，也可以重新整理重新連線。', 'error',
                 { label: '重新整理', run: () => location.reload() });
         }
@@ -537,7 +537,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const ready = await waitForFirebase(() => window.firebaseAuth && window.onAuthStateChanged);
         if (!ready) {
             awaitingAuth = false;
-            updateCloudStatus('offline', 'SDK 載入失敗 (離線模式)');
+            updateCloudStatus('error', '登入服務沒有回應・僅存本機');
             renderAuthUI(null);
             window.MSShared?.recoverLateLogin?.(() => window.firebaseAuth, (text) => {
                 // 修改沒存到這台電腦時，「先下載備份」的警告要留著
@@ -573,7 +573,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 renderAuthUI(u);
                 isCloudMode = true;
                 isCloudLoading = true;
-                updateCloudStatus('saving', '正在從雲端載入...');
+                updateCloudStatus('saving', '正在讀取雲端…');
                 await loadFromCloud();
             } else {
                 store.del(USER_CACHE_KEY, true);
@@ -873,7 +873,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? h('p', { role: 'status', text: '正在載入羈絆資料' })
                 : currentUser && cloudLoadFailed ? h('div', { class: 'welcome', role: 'status' }, h('h2', {}, '暫時讀不到雲端資料'),
                     '你的羈絆資料還在雲端，沒有不見。網路恢復後會自動重新載入，也可以自己按重試。',
-                    action('重試', () => retryCloudLoad('正在從雲端載入...'), { class: 'btn btn-accent', id: 'retryCloud' }))
+                    action('重試', () => retryCloudLoad('正在讀取雲端…'), { class: 'btn btn-accent', id: 'retryCloud' }))
                 : h('div', { class: 'welcome' }, h('h2', {}, '開始記錄羈絆'),
                     h('ol', {}, ['新增自己的遊戲帳號和等級', '新增一起打的隊友', '選擇出場帳號，打完就能記錄'].map((text) => h('li', { text }))),
                     action('＋ 新增帳號', () => openAccountModal(null), { class: 'btn btn-accent', id: 'firstAccount' }),
@@ -1870,7 +1870,7 @@ document.addEventListener('DOMContentLoaded', () => {
     checkAuthCache();
     loadLocal();
     render();
-    updateCloudStatus('offline', '離線模式 (資料存在本機)');
+    updateCloudStatus('offline', '確認登入中…');
     initFirebaseAuth();
     loadToolboxMenu();
 

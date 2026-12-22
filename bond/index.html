@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>怪物彈珠羈絆場次工具</title>
+    <title>羈絆場次－怪物彈珠工具箱</title>
     <!-- 先連線外部資源，縮短開頁時間 -->
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,8 +15,8 @@
     <!-- 外觀（深色／淺色／跟隨系統）：載入樣式前先套用，開頁不閃。由工具箱選單切換，5 個工具共用 ms.shared.theme -->
     <script>(function () { try { var t = localStorage.getItem('ms.shared.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();</script>
     <!-- 工具組共用風格（由工具箱提供，改一處五個工具一起變） -->
-    <link rel="stylesheet" href="/monster-strike-toolbox/theme.css?v=1.16.0">
-    <link rel="stylesheet" href="style.css?v=1.8.0">
+    <link rel="stylesheet" href="/monster-strike-toolbox/theme.css?v=1.17.0">
+    <link rel="stylesheet" href="style.css?v=1.8.1">
 </head>
 <body class="ms-page ms-compact">
     <main class="container main-container ms-shell">
@@ -142,7 +142,8 @@
             </div>
             <p class="text-danger mt-2">載入備份會取代目前資料。登入時，雲端資料也會一併被取代。</p>
         </details>
-        <footer class="text-end">
+        <footer class="page-foot">
+            <p>非官方粉絲製作工具，與遊戲官方無關。</p>
             <a href="https://github.com/emily4027/monster-strike-toolbox/tree/main/bond" target="_blank" rel="noopener" class="github-project-link" title="前往 GitHub 專案頁面">
                 <i class="bi bi-github" aria-hidden="true"></i> GitHub
             </a>
@@ -310,9 +311,9 @@
     </script>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
-    <script src="/monster-strike-toolbox/shared/shared.js?v=1.16.0"></script>
-    <script src="bond.js?v=1.8.0" defer></script>
-    <script src="tab-sync.js?v=1.8.0" defer></script>
-    <script src="script.js?v=1.8.0" defer></script>
+    <script src="/monster-strike-toolbox/shared/shared.js?v=1.17.0"></script>
+    <script src="bond.js?v=1.8.1" defer></script>
+    <script src="tab-sync.js?v=1.8.1" defer></script>
+    <script src="script.js?v=1.8.1" defer></script>
 </body>
 </html>

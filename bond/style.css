@@ -114,7 +114,6 @@
 #accountsSection, #rosterSection, #rosterSection + details { margin-top: 20px; }
 #rosterSection .roster-head, .ms-page .accounts-heading, .account-tabs { margin-bottom: 12px; }
 #accountPanel details { border-top: 1px solid var(--ms-border); }
-.disclosure:last-of-type { border-bottom: 1px solid var(--ms-border); }
 .disclosure > summary, #accountPanel summary { min-height: 52px; padding: 14px 0; font-size: var(--ms-fs-h3); font-weight: 600; }
 #staminaSummary { float: right; }
 .welcome { max-width: 460px; margin: auto; display: grid; gap: 14px; }

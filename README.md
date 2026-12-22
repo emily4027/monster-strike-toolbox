@@ -130,12 +130,14 @@ python -m http.server 8001     # 開 http://127.0.0.1:8001/monster-strike-toolbo
 |------|------|
 | `shared/firebase.js` | ES module。唯一一份 Firebase 設定，SDK 11.6.1；匯出 `app`、`auth`、`firebaseConfig`。不含 Firestore，各工具自己 `getFirestore(app)`。 |
 | `shared/shared.js` | 一般 script，掛 `window.MSShared`（Node 下為 `module.exports`）。 |
+| `shared/owned.js` | 一般 script，掛 `window.MSOwned`。持有角色清單的操作、合併與存取，簽名見檔頭。 |
 
 `MSShared` API：
 - `PATHS`：Firestore 路徑，回傳陣列，用法 `doc(db, ...PATHS.sharedEvents)`。常數：`sharedEvents`、`sharedRoster`、`sharedCharacters`；函式：`admin(uid)`、`userDoc(appId, uid, collection, docId)`、`gachaRecords(appId, uid)`、`fruitSave(appId, uid, slot)`、`fruitSlotList(appId, uid)`、`bondTracker(appId, uid)`。
 - `waitFor(check, { interval = 100, timeout = 5000 })`：輪詢到 `check()` 為真回傳 `true`，逾時回傳 `false`。
 - `recoverLateLogin(check, onBlocked)`：頁面因登入服務逾時進離線模式後呼叫；`check()` 在 2 分鐘內成立時，沒操作過就自動重新整理一次，否則呼叫 `onBlocked(提示文字)`。
-- `loadToolboxMenu(toolId, options)`：載入 `/monster-strike-toolbox/tools.js` 後重建 `.toolbox-items-list`（或 `.toolbox-list`）的連結，保留 `.toolbox-home`，現行工具加 `active` 與「(現行)」；讀不到就保留 HTML 內的連結。`options`：`fallbackTool`、`toolsUrl`、`listSelector`、`itemClass`、`activeAsDiv`、`currentLabel`。
+- `signInWithGoogle({ auth, GoogleAuthProvider, signInWithPopup })`、`signOutOfGoogle({ auth, signOut })`：登入（一律出現選帳號）與登出；成功或使用者自己關掉視窗回傳 `null`，失敗回傳給使用者看的說明。
+- `loadToolboxMenu(toolId, options)`：載入 `/monster-strike-toolbox/tools.js` 後重建 `.toolbox-items-list`的連結，保留 `.toolbox-home`，現行工具加 `active` 與「(現行)」；讀不到就保留 HTML 內的連結。`options`：`fallbackTool`、`toolsUrl`、`listSelector`、`itemClass`、`currentLabel`。
 - `buildToolboxMenuHtml(tools, options)`、`renderToolboxMenu(list, tools, options)`、`filterValidTools`、`escapeHtml`：選單重建的底層函式。
 
 測試：`node --test tests/`。
@@ -152,7 +154,7 @@ python -m http.server 8001     # 開 http://127.0.0.1:8001/monster-strike-toolbo
 ├── tools.js        # 工具清單（名稱、說明、網址、圖示、代表色、直達頁面）
 ├── script.js       # 產生入口、顯示登入狀態（不碰畫面的函式可在 Node 測試）
 ├── favicon.svg     # 網站小圖示（四顆彈珠）
-├── shared/         # 五個工具共用：firebase.js、shared.js
+├── shared/         # 五個工具共用：firebase.js、shared.js、owned.js
 ├── tests/          # node --test 測試
 ├── CHANGELOG.md    # 更新日誌
 └── README.md       # 專案說明
@@ -171,7 +173,7 @@ python -m http.server 8001     # 開 http://127.0.0.1:8001/monster-strike-toolbo
   - Google Fonts：Noto Sans TC
 
 ### 關於 Firebase 設定
-`index.html` 內的 Firebase 設定（`apiKey` 等）是網頁端用的識別資訊，本來就會出現在前端程式碼中，**不屬於機密**。實際的資料安全由 Firebase 的授權網域設定與 Firestore 安全規則把關。
+`shared/firebase.js` 內的 Firebase 設定（`apiKey` 等）是網頁端用的識別資訊，本來就會出現在前端程式碼中，**不屬於機密**。實際的資料安全由 Firebase 的授權網域設定與 Firestore 安全規則把關。
 
 ---
 

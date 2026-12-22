@@ -220,8 +220,6 @@
     background: var(--ms-text-faint);
     flex: none;
 }
-.ms-dot.is-online { background: var(--ms-success); }
-.ms-dot.is-saving { background: var(--ms-warning); }
 .ms-dot.is-error { background: var(--ms-danger); }
 
 .ms-login-btn,
@@ -256,18 +254,6 @@
 }
 .ms-avatar-fallback { font-size: 30px; line-height: 1; color: var(--ms-text-faint); }
 .ms-avatar[hidden], .ms-avatar-fallback[hidden] { display: none; }
-.ms-note {
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    gap: var(--ms-sp-2);
-    margin: 0;
-    max-width: 36em;
-    font-size: var(--ms-fs-sm);
-    color: var(--ms-text-faint);
-    text-align: left;
-}
-.ms-note.is-error { color: var(--ms-danger-text); }
 
 /* ---------- 按鈕 ---------- */
 .ms-btn {
@@ -306,45 +292,12 @@
 .ms-btn-ghost { border-color: transparent; background: transparent; color: var(--ms-text-muted); }
 .ms-btn-ghost:hover:not(:disabled) { background: var(--ms-surface-2); color: var(--ms-text); }
 .ms-btn-sm { padding: 0 var(--ms-sp-3); font-size: var(--ms-fs-sm); border-radius: var(--ms-r-sm); }
-.ms-btn-block { width: 100%; }
 .ms-btn-row { display: flex; flex-wrap: wrap; gap: var(--ms-sp-2); align-items: center; }
 
 /* 共用焦點樣式 */
-.ms-btn:focus-visible,
-.ms-login-btn:focus-visible,
-.ms-user-chip:focus-visible,
-.ms-input:focus-visible,
-.ms-select:focus-visible,
-.ms-float a:focus-visible,
-.ms-float button:focus-visible {
+.ms-btn:focus-visible, .ms-login-btn:focus-visible, .ms-user-chip:focus-visible, .ms-float a:focus-visible, .ms-float button:focus-visible {
     outline: none;
     box-shadow: var(--ms-focus);
-}
-
-/* ---------- 表單 ---------- */
-.ms-field { display: flex; flex-direction: column; gap: var(--ms-sp-1); min-width: 0; }
-.ms-label { font-size: var(--ms-fs-sm); font-weight: 700; color: var(--ms-text-muted); }
-.ms-input,
-.ms-select {
-    width: 100%;
-    box-sizing: border-box;
-    min-height: var(--ms-control-h);
-    padding: var(--ms-sp-2) var(--ms-sp-3);
-    border-radius: var(--ms-r-md);
-    border: 1px solid var(--ms-border-strong);
-    background: var(--ms-surface);
-    color: var(--ms-text);
-    font: 400 var(--ms-fs-md) / 1.4 var(--ms-font);
-    transition: border-color 0.15s, box-shadow 0.15s;
-}
-.ms-input::placeholder { color: var(--ms-text-faint); }
-.ms-input:focus, .ms-select:focus { border-color: var(--ms-accent); outline: none; box-shadow: var(--ms-focus); }
-.ms-input:disabled, .ms-select:disabled { background: var(--ms-surface-2); color: var(--ms-text-faint); }
-.ms-help { font-size: var(--ms-fs-xs); color: var(--ms-text-faint); }
-.ms-form-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: var(--ms-sp-3) var(--ms-sp-4);
 }
 
 /* ---------- 卡片 ---------- */
@@ -375,8 +328,7 @@
     font-weight: 700;
     color: var(--ms-text);
 }
-.ms-card-title > i,
-.ms-card-title > .ms-emoji { color: var(--ms-accent); }
+.ms-card-title > i { color: var(--ms-accent); }
 .ms-empty {
     padding: var(--ms-sp-5) var(--ms-sp-4);
     text-align: center;
@@ -386,38 +338,6 @@
 @media (min-width: 768px) {
     .ms-card { padding: var(--ms-sp-5); }
 }
-
-/* ---------- 表格 ---------- */
-.ms-table-wrap {
-    overflow-x: auto;
-    border: 1px solid var(--ms-border);
-    border-radius: var(--ms-r-md);
-}
-.ms-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: var(--ms-fs-sm);
-    color: var(--ms-text);
-}
-.ms-table th,
-.ms-table td {
-    padding: var(--ms-sp-2) var(--ms-sp-3);
-    text-align: left;
-    border-bottom: 1px solid var(--ms-border);
-    white-space: nowrap;
-}
-.ms-table thead th {
-    position: sticky;
-    top: 0;
-    background: var(--ms-surface-2);
-    color: var(--ms-text-muted);
-    font-weight: 700;
-    font-size: var(--ms-fs-xs);
-    letter-spacing: 0.03em;
-}
-.ms-table tbody tr:last-child td { border-bottom: none; }
-.ms-table tbody tr:hover td { background: var(--ms-accent-soft); }
-.ms-table .ms-num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---------- 標籤 ---------- */
 .ms-tag {
@@ -458,7 +378,6 @@
     box-shadow: var(--ms-shadow-md);
     cursor: pointer;
 }
-.ms-float .is-main { background: var(--ms-text); color: var(--ms-surface); border-color: var(--ms-text); }
 @media (max-width: 767.98px) {
     .ms-has-dock { --ms-dock-h: 64px; }
     .ms-float {
@@ -572,15 +491,11 @@
     overflow: visible;
     margin: 0;
 }
-.ms-float .toolbox-menu-wrapper.is-open .toolbox-items-list,
-.ms-float .toolbox-container.is-open .toolbox-list { display: flex; max-height: none; margin: 0; }
+.ms-float .toolbox-menu-wrapper.is-open .toolbox-items-list { display: flex; max-height: none; margin: 0; }
 /* 開關狀態：關著時按鈕後面有向上箭頭，開著時按鈕變強調色、箭頭換成 ✕ */
-.ms-float .toolbox-main-btn::after,
-.ms-float .toolbox-header::after { content: "▴"; margin-left: 2px; font-size: 0.9em; opacity: 0.8; }
-.ms-float .is-open > .toolbox-main-btn,
-.ms-float .is-open > .toolbox-header { background: var(--ms-accent); border-color: var(--ms-accent); color: var(--ms-accent-contrast); }
-.ms-float .is-open > .toolbox-main-btn::after,
-.ms-float .is-open > .toolbox-header::after { content: "✕"; opacity: 1; }
+.ms-float .toolbox-main-btn::after { content: "▴"; margin-left: 2px; font-size: 0.9em; opacity: 0.8; }
+.ms-float .is-open > .toolbox-main-btn { background: var(--ms-accent); border-color: var(--ms-accent); color: var(--ms-accent-contrast); }
+.ms-float .is-open > .toolbox-main-btn::after { content: "✕"; opacity: 1; }
 /* 外觀切換（深色／淺色／跟隨系統）：shared.js 放在懸浮工具箱選單最下面 */
 .ms-float .ms-theme-switch {
     display: flex;
@@ -609,8 +524,7 @@
    桌機由下往上、手機由右往左排；HTML 順序不影響。 */
 .ms-float > * { order: 3; }
 .ms-float > a[href^="https://github.com/"] { order: 2; }
-.ms-float > .toolbox-menu-wrapper,
-.ms-float > .toolbox-container { order: 1; position: relative; z-index: 2; }   /* 展開的選單蓋在其他按鈕上（半透明的停用按鈕也一樣） */
+.ms-float > .toolbox-menu-wrapper { order: 1; position: relative; z-index: 2; }   /* 展開的選單蓋在其他按鈕上（半透明的停用按鈕也一樣） */
 .ms-float .toolbox-item {
     display: flex;
     align-items: center;
@@ -628,7 +542,6 @@
     white-space: nowrap;
 }
 .ms-float .toolbox-item.toolbox-sub { min-height: 34px; padding-left: var(--ms-sp-6, 28px); font-size: calc(var(--ms-fs-sm) * 0.92); color: var(--ms-text-muted); }
-.ms-float .toolbox-link.toolbox-sub, .toolbox-link.toolbox-sub { padding-left: var(--ms-sp-6, 28px); font-size: calc(var(--ms-fs-sm, 13px) * 0.92); color: var(--ms-text-muted); }
 .ms-float .toolbox-item:hover { background: var(--ms-surface-2); color: var(--ms-text); }
 .ms-float .toolbox-item.active { background: var(--ms-accent-soft); color: var(--ms-accent); font-weight: 700; }
 @media (max-width: 767.98px) {
@@ -651,13 +564,13 @@
 /* Bootstrap 按鈕：主要＝強調色、一般＝白底外框、危險＝紅色外框
    （篩選用的 .btn-check 標籤保留各自的分類顏色） */
 .ms-page .btn { --bs-btn-border-radius: var(--ms-r-md); --bs-btn-font-weight: 500; }
-.ms-page .btn-primary:not(.btn-check + .btn), .ms-page .btn-success:not(.btn-check + .btn), .ms-page .btn-info:not(.btn-check + .btn) {
+.ms-page .btn-primary:not(.btn-check + .btn) {
     --bs-btn-bg: var(--ms-accent); --bs-btn-border-color: var(--ms-accent); --bs-btn-color: var(--ms-accent-contrast);
     --bs-btn-hover-bg: var(--ms-accent); --bs-btn-hover-border-color: var(--ms-accent); --bs-btn-hover-color: var(--ms-accent-contrast);
     --bs-btn-active-bg: var(--ms-accent); --bs-btn-active-border-color: var(--ms-accent); --bs-btn-active-color: var(--ms-accent-contrast);
     --bs-btn-disabled-bg: var(--ms-accent); --bs-btn-disabled-border-color: var(--ms-accent); --bs-btn-disabled-color: var(--ms-accent-contrast);
 }
-.ms-page .btn-primary:not(.btn-check + .btn):hover, .ms-page .btn-success:not(.btn-check + .btn):hover, .ms-page .btn-info:not(.btn-check + .btn):hover { filter: brightness(1.08); }
+.ms-page .btn-primary:not(.btn-check + .btn):hover { filter: brightness(1.08); }
 .ms-page .btn-secondary:not(.btn-check + .btn), .ms-page .btn-outline-secondary:not(.btn-check + .btn) {
     --bs-btn-bg: var(--ms-surface); --bs-btn-border-color: var(--ms-border-strong); --bs-btn-color: var(--ms-text);
     --bs-btn-hover-bg: var(--ms-surface-2); --bs-btn-hover-border-color: var(--ms-border-strong); --bs-btn-hover-color: var(--ms-text);
@@ -738,22 +651,17 @@
         border-bottom: 1px solid var(--ms-border);
         backdrop-filter: none;
     }
-    .ms-compact .ms-float > a, .ms-compact .ms-float :is(.toolbox-main-btn, .toolbox-header, .history-btn) {
+    .ms-compact .ms-float > a, .ms-compact .ms-float :is(.toolbox-main-btn, .history-btn) {
         padding-inline: 6px;
         background: transparent;
         color: var(--ms-text-muted);
         border: 0;
         box-shadow: none;
     }
-    .ms-compact .ms-float :is(.toolbox-main-btn, .toolbox-header) { color: var(--ms-accent); }
-    .ms-compact .page-tools .toolbox-header::after { content: "▾"; }
-    .ms-compact .ms-float .is-open :is(.toolbox-items-list, .toolbox-list) {
+    .ms-compact .ms-float .toolbox-main-btn { color: var(--ms-accent); }
+    .ms-compact .ms-float .is-open .toolbox-items-list {
         max-height: 70dvh;
         overflow-y: auto;
-    }
-    .ms-compact .page-tools .toolbox-list {
-        top: calc(100% + 4px);
-        bottom: auto;
     }
 }
 

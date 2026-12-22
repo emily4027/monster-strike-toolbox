@@ -9,7 +9,7 @@ const MSHome = require('../script.js');
 
 const {
     validTools, validPages, planHome, buildCardHtml, buildBlockHtml, renderHome,
-    AUTH_TEXT, authView, loginErrorMessage, readCache, writeCache, waitFor,
+    AUTH_TEXT, authView, readCache, writeCache, waitFor,
 } = MSHome;
 
 const root = path.join(__dirname, '..');
@@ -222,13 +222,6 @@ test('authView：登入服務載入失敗時一律顯示錯誤並停用登入鈕
     }
 });
 
-test('loginErrorMessage：自己關掉視窗不提示，其他給看得懂的話', () => {
-    assert.equal(loginErrorMessage({ code: 'auth/popup-closed-by-user' }), null);
-    assert.equal(loginErrorMessage({ code: 'auth/cancelled-popup-request' }), null);
-    assert.match(loginErrorMessage({ code: 'auth/popup-blocked' }), /彈出視窗/);
-    assert.match(loginErrorMessage({ code: 'auth/network-request-failed' }), /auth\/network-request-failed/);
-    assert.match(loginErrorMessage(null), /unknown/);
-});
 
 function makeStorage(initial = {}) {
     const data = Object.assign({}, initial);
@@ -379,8 +372,31 @@ test('開頁：登入服務載入了但一直沒回報，也會顯示錯誤', as
     assert.equal(home.text(), AUTH_TEXT.failed);
 });
 
+const SHARED = require('../shared/shared.js');
+
+test('登入服務還沒好就按登入：先說明在等，好了自動繼續；等到後發現已登入就不再登入', async (t) => {
+    for (const user of [null, { displayName: '範例玩家', photoURL: '' }]) {
+        const home = openHome(t, { shared: SHARED });
+        let popups = 0;
+        home.win.GoogleAuthProvider = class { setCustomParameters() {} };
+        home.win.signInWithPopup = async () => { popups += 1; };
+        home.nodes['google-login-btn'].fire('click');
+        home.nodes['google-login-btn'].fire('click');
+        assert.equal(home.text(), AUTH_TEXT.waiting);
+        await home.pass(1000);
+        assert.equal(popups, 0);
+        home.loadSdk();
+        await home.pass(200);
+        home.win.report(user);
+        await home.pass(300);
+        assert.equal(popups, user ? 0 : 1);
+        assert.equal(home.text(), user ? AUTH_TEXT.in : AUTH_TEXT.out);
+        t.mock.timers.reset();
+    }
+});
+
 test('登出：按取消不動作，確定後登出並改成未登入', async (t) => {
-    const home = openHome(t);
+    const home = openHome(t, { shared: SHARED });
     home.loadSdk();
     await home.pass(200);
     home.win.report({ displayName: '範例玩家', photoURL: '' });
@@ -388,7 +404,8 @@ test('登出：按取消不動作，確定後登出並改成未登入', async (t
     await home.nodes['logout-btn'].fire('click');
     assert.equal(home.win.signOuts, 0);
     home.win.confirm = () => true;
-    await home.nodes['logout-btn'].fire('click');
+    home.nodes['logout-btn'].fire('click');
+    await home.pass(100);
     assert.equal(home.win.signOuts, 1);
     assert.equal(home.text(), AUTH_TEXT.out);
 });

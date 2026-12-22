@@ -27,7 +27,7 @@
         userDoc: (appId, uid, collection, docId) =>
             ['artifacts', appId || DEFAULT_APP_ID, 'users', uid, collection, docId],
 
-        // data/gacha_records：抽卡紀錄 — gacha（讀寫）、fruit（匯入）、gacha-data（只讀）
+        // data/gacha_records：抽卡紀錄 — gacha（讀寫）、fruit 與 gacha-data「我的角色」（改角色名時一起改，其他只讀）
         gachaRecords: (appId, uid) => PATHS.userDoc(appId, uid, 'data', 'gacha_records'),
 
         // fruit_data/fruit_assign[_{slot}]：果實分配存檔，slot 為 'default' 時沒有後綴 — fruit
@@ -92,16 +92,14 @@
 
     // 純函式：依工具清單產生連結 HTML（不含 .toolbox-home）。
     // options.toolId       現行工具 id
-    // options.itemClass    連結 class，預設 'toolbox-item'（fruit 用 'toolbox-link'）
-    // options.activeAsDiv  現行工具是否畫成 <div>（fruit 為 true；其他為加 active 的 <a>）
-    // options.currentLabel 現行工具名稱後綴，預設 ' (現行)'；activeAsDiv 時預設不加（維持 fruit 現況）
+    // options.itemClass    連結 class，預設 'toolbox-item'
+    // options.currentLabel 現行工具名稱後綴，預設 ' (現行)'
     // options.fallbackTool 清單裡沒有現行工具時補在最後的 { id, name, url, emoji }
     // 回傳 { html, hasCurrent }：hasCurrent 表示 html 裡已含現行工具
     function buildToolboxMenuHtml(tools, options = {}) {
         const itemClass = options.itemClass || 'toolbox-item';
-        const activeAsDiv = !!options.activeAsDiv;
         const currentLabel = options.currentLabel !== undefined
-            ? options.currentLabel : (activeAsDiv ? '' : ' (現行)');
+            ? options.currentLabel : ' (現行)';
         const valid = orderSubTools(filterValidTools(tools));
         let hasCurrent = valid.some((t) => t.id === options.toolId);
         if (valid.length && !hasCurrent && options.fallbackTool) {
@@ -115,7 +113,6 @@
             const emoji = typeof t.emoji === 'string' && t.emoji ? t.emoji + ' ' : '';
             const icon = options.useIcons && /^bi-[a-z0-9-]+$/.test(t.icon) ? `<i class="bi ${t.icon}" aria-hidden="true"></i> ` : '';
             const label = (icon || escapeHtml(emoji)) + escapeHtml(t.name + (active ? currentLabel : ''));
-            if (active && activeAsDiv) return `<div class="${itemClass}${subClass} active">${label}</div>`;
             return `<a href="${escapeHtml(t.url)}" class="${itemClass}${subClass}${active ? ' active' : ''}">${label}</a>`;
         }).join('');
         return { html, hasCurrent };
@@ -127,8 +124,6 @@
         if (!list) return false;
         const opts = Object.assign({}, options);
         opts.useIcons = !!list.closest?.('.ms-compact');
-        if (!opts.itemClass) opts.itemClass = list.classList.contains('toolbox-list') ? 'toolbox-link' : 'toolbox-item';
-        if (opts.activeAsDiv === undefined) opts.activeAsDiv = opts.itemClass === 'toolbox-link';
         const { html, hasCurrent } = buildToolboxMenuHtml(tools, opts);
         if (!html) return false;
         const home = list.querySelector('.toolbox-home');
@@ -142,7 +137,7 @@
 
     // 動態載入工具箱的 tools.js（window.MS_TOOLS）後重建選單，不擋住頁面啟動。
     // 讀不到或格式不對就保留 HTML 裡寫死的連結並 console.warn。
-    // options 另有：toolsUrl（預設 TOOLS_URL）、listSelector（預設兩種 class 都找）
+    // options 另有：toolsUrl（預設 TOOLS_URL）、listSelector
     function loadToolboxMenu(toolId, options = {}) {
         const doc = root && root.document;
         if (!doc) return;
@@ -150,7 +145,7 @@
         script.src = options.toolsUrl || TOOLS_URL;
         script.async = true;
         script.onload = () => {
-            const list = doc.querySelector(options.listSelector || '.toolbox-items-list, .toolbox-list');
+            const list = doc.querySelector(options.listSelector || '.toolbox-items-list');
             if (!renderToolboxMenu(list, root.MS_TOOLS, Object.assign({}, options, { toolId }))) {
                 console.warn('[TOOLBOX] 工具清單格式不對或找不到選單，使用內建連結');
             }
@@ -161,13 +156,12 @@
 
     // =====================================================
     // 懸浮工具箱開關：點按鈕開／關、點選單外或按 Esc 關閉，按鈕帶 aria-expanded。
-    // 兩種結構都支援：.toolbox-menu-wrapper（gacha、bond、gacha-data）、.toolbox-container（fruit）。
     // 綁過的外框會標 data-toolbox-bound，各工具 HTML 的備援看到就不再重綁。
     // 載入時自動執行一次；回傳是否有綁定。
     // =====================================================
-    const FLOAT_WRAPPER = '.ms-float .toolbox-menu-wrapper, .ms-float .toolbox-container';
-    const FLOAT_BUTTON = '.toolbox-main-btn, .toolbox-header';
-    const FLOAT_LIST = '.toolbox-items-list, .toolbox-list';
+    const FLOAT_WRAPPER = '.ms-float .toolbox-menu-wrapper';
+    const FLOAT_BUTTON = '.toolbox-main-btn';
+    const FLOAT_LIST = '.toolbox-items-list';
 
     function initToolboxFloat(doc) {
         doc = doc || (root && root.document);
@@ -251,7 +245,7 @@
     function initThemeSwitch(doc) {
         doc = doc || (root && root.document);
         if (!doc || !doc.querySelector) return false;
-        const list = doc.querySelector('.ms-float .toolbox-items-list, .ms-float .toolbox-list');
+        const list = doc.querySelector('.ms-float .toolbox-items-list');
         if (!list) return false;
         if (!list.querySelector('.ms-theme-switch')) list.insertAdjacentHTML('beforeend', buildThemeSwitchHtml());
         if (!list.getAttribute('data-theme-bound')) {
@@ -263,6 +257,47 @@
         }
         applyTheme(getThemePref());
         return true;
+    }
+
+    // =====================================================
+    // 登入與登出：五個工具共用同一套做法與說法。
+    // sdk：{ auth, GoogleAuthProvider, signInWithPopup, signOut }（Firebase 的函式，呼叫端傳入）
+    // 成功或使用者自己關掉視窗回傳 null；失敗回傳給使用者看的說明，由呼叫端決定怎麼顯示。
+    // =====================================================
+    function loginErrorMessage(error) {
+        switch (error && error.code) {
+            case 'auth/popup-closed-by-user':
+            case 'auth/cancelled-popup-request':
+                return null;   // 使用者自己關掉視窗
+            case 'auth/popup-blocked':
+                return '登入視窗被瀏覽器擋下了，請允許此網站開啟彈出視窗後再試一次。';
+            case 'auth/network-request-failed':
+                return '登入失敗：網路連不上，請確認網路後再試一次。';
+            default:
+                return `登入失敗，請稍後再試。（錯誤代碼：${(error && error.code) || 'unknown'}）`;
+        }
+    }
+
+    async function signInWithGoogle({ auth, GoogleAuthProvider, signInWithPopup }) {
+        try {
+            const provider = new GoogleAuthProvider();
+            provider.setCustomParameters?.({ prompt: 'select_account' });   // 有多個 Google 帳號時一定讓使用者選
+            await signInWithPopup(auth, provider);
+            return null;
+        } catch (error) {
+            console.error('登入失敗', error);
+            return loginErrorMessage(error);
+        }
+    }
+
+    async function signOutOfGoogle({ auth, signOut }) {
+        try {
+            await signOut(auth);
+            return null;
+        } catch (error) {
+            console.error('登出失敗', error);
+            return `登出失敗，請稍後再試，資料沒有更動。（錯誤代碼：${(error && error.code) || 'unknown'}）`;
+        }
     }
 
     // =====================================================
@@ -301,7 +336,7 @@
     }
 
     const api = {
-        PATHS, waitFor, recoverLateLogin, TOOLS_URL, escapeHtml,
+        PATHS, waitFor, recoverLateLogin, loginErrorMessage, signInWithGoogle, signOutOfGoogle, TOOLS_URL, escapeHtml,
         filterValidTools, buildToolboxMenuHtml, renderToolboxMenu, loadToolboxMenu,
         initToolboxFloat,
         THEME_KEY, normalizeTheme, getThemePref, applyTheme, setThemePref, buildThemeSwitchHtml, initThemeSwitch,

@@ -118,6 +118,7 @@
         out: '未登入・僅存本機',
         in: '已登入・資料存雲端',
         failed: '登入服務暫時無法使用，請重新整理頁面。',
+        waiting: '登入服務載入中，好了會自動繼續…',
     };
 
     // 登入區要顯示成什麼樣子。
@@ -134,19 +135,6 @@
             return { loggedIn: true, loginDisabled: false, dot: 'status-online', error: false, text: AUTH_TEXT.in, name: who.displayName || '使用者', photoURL: who.photoURL || '' };
         }
         return { loggedIn: false, loginDisabled: false, dot: 'status-offline', error: false, text: AUTH_TEXT.out, name: '', photoURL: '' };
-    }
-
-    // 把 Firebase 的登入錯誤轉成給使用者看的話；回傳 null 代表不用提示
-    function loginErrorMessage(error) {
-        switch (error && error.code) {
-            case 'auth/popup-closed-by-user':
-            case 'auth/cancelled-popup-request':
-                return null;   // 使用者自己關掉視窗
-            case 'auth/popup-blocked':
-                return '登入視窗被瀏覽器擋下了，請允許此網站開啟彈出視窗後再試一次。';
-            default:
-                return `登入失敗，請稍後再試。\n（錯誤代碼：${(error && error.code) || 'unknown'}）`;
-        }
     }
 
     // 登入狀態快取（sessionStorage，關掉分頁就沒了）：下次開頁先照它顯示，Firebase 回報後以回報為準
@@ -206,7 +194,7 @@
         let storage = null;
         try { storage = win.sessionStorage; } catch (e) { /* 儲存被停用 */ }
         const state = { status: 'loading', user: null, cached: readCache(storage) };
-        let sdkReady = false;
+        const wait = (win.MSShared && win.MSShared.waitFor) || waitFor;
 
         // 頭像：沒有照片網址或照片載入失敗時，改顯示預設的人像圖示
         function setAvatar(photoURL) {
@@ -230,33 +218,33 @@
         }
         render();
 
-        el.login.addEventListener('click', async () => {
-            if (!sdkReady) return;   // 登入服務還在載入：先不理；載入失敗時按鈕是停用的
-            const provider = new win.GoogleAuthProvider();
-            provider.setCustomParameters({ prompt: 'select_account' });
-            try {
-                await win.signInWithPopup(win.firebaseAuth, provider);   // 成功後畫面由下面的 onAuthStateChanged 更新
-            } catch (error) {
-                console.error('登入失敗', error);
-                const message = loginErrorMessage(error);
-                if (message) win.alert(message);
+        // 登入服務還在載入時按下去：先說明在等，收到第一次回報後自動繼續（載入失敗會改顯示錯誤）
+        let waiting = false;
+        async function whenReady(wantUser, action) {
+            if (waiting) return;
+            if (state.status !== 'ready') {
+                waiting = true;
+                el.text.textContent = AUTH_TEXT.waiting;
+                const ready = await wait(() => state.status !== 'loading', { interval: 100, timeout: 35000 });
+                waiting = false;
+                if (!ready || state.status !== 'ready') return;
             }
-        });
-
-        el.logout.addEventListener('click', async () => {
-            if (!sdkReady) return;
-            if (!win.confirm('登出後，其他工具也會一起登出。確定要登出嗎？')) return;
-            try {
-                await win.signOut(win.firebaseAuth);
-            } catch (error) {
-                console.error('登出失敗', error);
-                win.alert(`登出失敗，請稍後再試。\n（錯誤代碼：${(error && error.code) || 'unknown'}）`);
-            }
+            if (!action) { win.alert('頁面沒有載入完整，請重新整理後再試一次。'); return; }
+            if (!!state.user !== wantUser) return;   // 等到後發現本來就登入（或已登出），不用再做
+            const message = await action({
+                auth: win.firebaseAuth, GoogleAuthProvider: win.GoogleAuthProvider,
+                signInWithPopup: win.signInWithPopup, signOut: win.signOut,
+            });   // 成功後畫面由下面的 onAuthStateChanged 更新
+            if (message) win.alert(message);
+        }
+        const shared = win.MSShared;
+        el.login.addEventListener('click', () => whenReady(false, shared?.signInWithGoogle));
+        el.logout.addEventListener('click', () => {
+            if (win.confirm('登出後，其他工具也會一起登出。確定要登出嗎？')) whenReady(true, shared?.signOutOfGoogle);
         });
 
         // Firebase 的回報才是準的：快取說已登入但其實過期了，這裡會改回未登入
         function listen() {
-            sdkReady = true;
             win.onAuthStateChanged(win.firebaseAuth, (user) => {
                 state.status = 'ready';
                 state.user = user ? { displayName: user.displayName || '', photoURL: user.photoURL || '' } : null;
@@ -266,7 +254,6 @@
         }
 
         // index.html 的 module script 把 firebaseAuth 掛到 window 的時間不固定：每 100ms 看一次，最多等 35 秒
-        const wait = (win.MSShared && win.MSShared.waitFor) || waitFor;
         wait(() => win.firebaseAuth, { interval: 100, timeout: 35000 }).then((loaded) => { if (loaded) listen(); });
 
         // 5 秒內沒收到第一次回報（沒載入，或載入了但沒回應）就顯示錯誤；之後回報晚到會自動恢復
@@ -298,7 +285,7 @@
 
     const api = {
         escapeHtml, validTools, validPages, planHome, buildCardHtml, buildBlockHtml, renderHome,
-        AUTH_TEXT, authView, loginErrorMessage, readCache, writeCache, waitFor,
+        AUTH_TEXT, authView, readCache, writeCache, waitFor,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (root) {

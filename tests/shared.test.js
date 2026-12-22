@@ -74,12 +74,6 @@ test('選單：現行工具加 active 與「(現行)」，名稱會跳脫', () =
     assert.match(html, /<a href="https:\/\/x\.test\/gacha\/" class="toolbox-item active">📊 抽卡統計 \(現行\)<\/a>/);
 });
 
-test('選單：activeAsDiv 時現行工具畫成 div（fruit 樣式）', () => {
-    const { html } = buildToolboxMenuHtml(TOOLS, { toolId: 'fruit', itemClass: 'toolbox-link', activeAsDiv: true });
-    assert.match(html, /<div class="toolbox-link active">🍏 果實&lt;分配&gt;<\/div>/);
-    assert.match(html, /<a href="https:\/\/x\.test\/gacha\/" class="toolbox-link">/);
-});
-
 test('選單：清單沒有現行工具時補 fallbackTool；沒給則 hasCurrent 為 false', () => {
     const fb = { id: 'bond', name: '羈絆', url: 'https://x.test/bond/', emoji: '🔗' };
     const withFb = buildToolboxMenuHtml(TOOLS, { toolId: 'bond', fallbackTool: fb });
@@ -107,11 +101,6 @@ test('選單：附屬工具排在主工具正後方並加 toolbox-sub', () => {
     assert.doesNotMatch(html, /toolbox-sub">📊/);
 });
 
-test('選單：兩種 itemClass 都加 toolbox-sub', () => {
-    const { html } = buildToolboxMenuHtml(SUB_TOOLS, { toolId: 'fruit', itemClass: 'toolbox-link', activeAsDiv: true });
-    assert.match(html, /class="toolbox-link toolbox-sub">🗂️/);
-});
-
 test('選單：parent 不存在就當一般項目、維持原位', () => {
     const tools = [SUB_TOOLS[3], SUB_TOOLS[0]];
     const { html } = buildToolboxMenuHtml(tools, { toolId: 'fruit' });
@@ -123,8 +112,6 @@ test('選單：現行工具是附屬工具時 active 且保有縮排 class', () 
     const { html, hasCurrent } = buildToolboxMenuHtml(SUB_TOOLS, { toolId: 'gacha-data' });
     assert.equal(hasCurrent, true);
     assert.match(html, /class="toolbox-item toolbox-sub active">🗂️ 轉蛋資料庫 \(現行\)<\/a>/);
-    const div = buildToolboxMenuHtml(SUB_TOOLS, { toolId: 'gacha-data', itemClass: 'toolbox-link', activeAsDiv: true }).html;
-    assert.match(div, /<div class="toolbox-link toolbox-sub active">🗂️ 轉蛋資料庫<\/div>/);
 });
 
 // 簡易 DOM stub：只支援 renderToolboxMenu 用到的 classList / querySelector / innerHTML
@@ -146,12 +133,6 @@ test('renderToolboxMenu：保留 .toolbox-home，其餘重建', () => {
     assert.equal(renderToolboxMenu(list, TOOLS, { toolId: 'gacha' }), true);
     assert.ok(list.innerHTML.startsWith(home));
     assert.match(list.innerHTML, /抽卡統計 \(現行\)/);
-});
-
-test('renderToolboxMenu：.toolbox-list 自動套用 fruit 樣式', () => {
-    const list = makeList('toolbox-list', '', '');
-    renderToolboxMenu(list, TOOLS, { toolId: 'fruit' });
-    assert.match(list.innerHTML, /<div class="toolbox-link active">/);
 });
 
 test('renderToolboxMenu：清單沒有現行工具時保留原本 HTML 裡的 active 項目（bond 行為）', () => {
@@ -336,4 +317,30 @@ test('各工具：登入服務的 module 有 async，逾時後會呼叫 recoverL
         assert.match(read('index.html'), /<script type="module" async>/, dir);
         assert.match(read('script.js'), /recoverLateLogin\?\.\(/, dir);
     }
+});
+
+test('登入：固定出現選帳號；自己關掉視窗不提示，被擋下或斷線給看得懂的話', async () => {
+    const { signInWithGoogle, loginErrorMessage } = require('../shared/shared.js');
+    let params;
+    class GoogleAuthProvider { setCustomParameters(value) { params = value; } }
+    assert.equal(await signInWithGoogle({ auth: {}, GoogleAuthProvider, signInWithPopup: async () => {} }), null);
+    assert.deepEqual(params, { prompt: 'select_account' });
+    const original = console.error;
+    console.error = () => {};
+    const fail = (code) => signInWithGoogle({ auth: {}, GoogleAuthProvider, signInWithPopup: async () => { throw { code }; } });
+    assert.equal(await fail('auth/popup-closed-by-user'), null);
+    assert.match(await fail('auth/popup-blocked'), /彈出視窗/);
+    assert.match(await fail('auth/network-request-failed'), /網路/);
+    console.error = original;
+    assert.equal(loginErrorMessage({ code: 'auth/cancelled-popup-request' }), null);
+    assert.match(loginErrorMessage(null), /unknown/);
+});
+
+test('登出：成功回傳 null，失敗回傳說明', async () => {
+    const { signOutOfGoogle } = require('../shared/shared.js');
+    const original = console.error;
+    console.error = () => {};
+    assert.equal(await signOutOfGoogle({ auth: {}, signOut: async () => {} }), null);
+    assert.match(await signOutOfGoogle({ auth: {}, signOut: async () => { throw { code: 'auth/x' }; } }), /登出失敗.*auth\/x/);
+    console.error = original;
 });

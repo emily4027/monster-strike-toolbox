@@ -8,11 +8,11 @@
 | 元件 | 版本 | 狀態 | 負責對話 | 下一步／未驗證 | 回滾 | 更新日 |
 |---|---|---|---|---|---|---|
 | 主對話 | — | 上線 | local_34d81cce-6b38-4802-931e-f161deab1f38（12-22 接手；前任 local_a9d7da5d） | 見 [交接](docs/handoffs/主對話_handoff.md)；全站改版五頁與共用 theme.css 都上線，12-22 起依[全面審查修正清單](docs/reports/全面審查修正清單_2026-12-22.md)逐批修 | — | 2026-12-19 |
-| toolbox 工具箱 | 1.15.1 | 上線 | 無（有事才開） | 持有清單合併保留新欄位（[筆記](docs/notes/gacha/2026-12-22-同步與資料修正.md)）；改用共用樣式（[筆記](docs/notes/toolbox/2026-12-19-共用樣式整理.md)）；首頁整頁改版、工具名稱改短、版本鎖定（[筆記](docs/notes/toolbox/2026-12-19-首頁改版.md)）；真手機、真登入、兩分頁競寫未測 | `git revert` 後 push；對照 tag | 2026-12-19 |
-| gacha 抽蛋統計 | 1.21.1 | 上線 | 無（有事才開） | 兩台同一筆與換帳號（[筆記](docs/notes/gacha/2026-12-22-兩台同一筆與換帳號.md)）；同步與資料修正（[筆記](docs/notes/gacha/2026-12-22-同步與資料修正.md)）；改用共用樣式（[筆記](docs/notes/toolbox/2026-12-19-共用樣式整理.md)）；整頁改版試作＋未存／批次加入防呆（[筆記](docs/notes/gacha/2026-12-18-整頁改版試作.md)）；真登入、Firestore 交易重試、真手機未測 | 程式同上；資料：JSON 備份還原（先問） | 2026-12-22 |
-| fruit-assign 果實分配 | 2.10.3 | 上線 | 無（有事才開） | 資料正確性修正（[筆記](docs/notes/fruit-assign/2026-12-22-資料正確性修正.md)）；果實選單統一寬度（[筆記](docs/notes/fruit-assign/2026-12-19-果實選單統一寬度.md)）；改用共用樣式（[筆記](docs/notes/toolbox/2026-12-19-共用樣式整理.md)）；整頁改版：工作列、缺額摘要、按鈕改名、狀態篩選（[筆記](docs/notes/fruit-assign/2026-12-19-整頁改版.md)）；canTrashUnit 未做；真登入、真手機未測 | 程式：`git revert`；資料：升級前備份還原（先問） | 2026-12-19 |
-| gacha-data 轉蛋資料庫 | 1.24.2 | 上線 | local_a113a4a9-cd9f-442f-b38f-84eb0c670de6（Opus） | 一篇多轉蛋、讀屬性顏色、無聲失敗（[筆記](../monster-strike-gacha-data/docs/notes/gacha-data/2026-12-22-一篇多轉蛋與無聲失敗.md)）；主對話做資料正確性修正（[筆記](../monster-strike-gacha-data/docs/notes/gacha-data/2026-12-22-資料正確性修正.md)）；改用共用樣式（[筆記](docs/notes/toolbox/2026-12-19-共用樣式整理.md)）；12-19 主對話做三頁整頁改版：精簡頁首、「角色」改名「抽到的角色」、行事曆淡色色條（[筆記](../monster-strike-gacha-data/docs/notes/gacha-data/2026-12-19-三頁整頁改版.md)）；舊彈合成一組按鈕交主對話（gacha 畫面）；真帳號、真手機未測 | 程式：`git revert`；資料：Firestore 還原（先問）；新增的 8 場活動在管理員介面手動刪 | 2026-12-22 |
-| bond 羈絆場次 | 1.6.2 | 上線 | 無（有事才開） | 兩台合併與場數（[筆記](docs/notes/bond/2026-12-22-兩台合併與場數.md)）；資料正確性修正（[筆記](docs/notes/bond/2026-12-22-資料正確性修正.md)）；今天一起打電腦版重排、換人、排程改版（[筆記](docs/notes/bond/2026-12-22-今天一起打重排.md)）；同行隊友格子表（[筆記](docs/notes/bond/2026-12-21-同行隊友格子表.md)）；改用共用樣式（[筆記](docs/notes/toolbox/2026-12-19-共用樣式整理.md)）；整頁改版，今天一起打置頂（[筆記](docs/notes/bond/2026-12-18-整頁改版.md)）；真帳號、Firebase、真手機未測 | 程式：`git revert`；資料：JSON 載入還原（先問） | 2026-12-22 |
+| toolbox 工具箱 | 1.16.0 | 上線 | 無（有事才開） | 共用登入登出、清理（[筆記](docs/notes/toolbox/2026-12-22-共用登入與清理.md)）；持有清單合併保留新欄位（[筆記](docs/notes/gacha/2026-12-22-同步與資料修正.md)）；改用共用樣式（[筆記](docs/notes/toolbox/2026-12-19-共用樣式整理.md)）；首頁整頁改版、工具名稱改短、版本鎖定（[筆記](docs/notes/toolbox/2026-12-19-首頁改版.md)）；真手機、真登入、兩分頁競寫未測 | `git revert` 後 push；對照 tag | 2026-12-22 |
+| gacha 抽蛋統計 | 1.22.0 | 上線 | 無（有事才開） | 表單與改帳號（[筆記](docs/notes/gacha/2026-12-22-表單與改帳號.md)）；兩台同一筆與換帳號（[筆記](docs/notes/gacha/2026-12-22-兩台同一筆與換帳號.md)）；同步與資料修正（[筆記](docs/notes/gacha/2026-12-22-同步與資料修正.md)）；改用共用樣式（[筆記](docs/notes/toolbox/2026-12-19-共用樣式整理.md)）；整頁改版試作＋未存／批次加入防呆（[筆記](docs/notes/gacha/2026-12-18-整頁改版試作.md)）；真登入、Firestore 交易重試、真手機未測 | 程式同上；資料：JSON 備份還原（先問） | 2026-12-22 |
+| fruit-assign 果實分配 | 2.11.0 | 上線 | 無（有事才開） | 註記校正與換新（[筆記](docs/notes/fruit-assign/2026-12-22-註記校正與換新.md)）；資料正確性修正（[筆記](docs/notes/fruit-assign/2026-12-22-資料正確性修正.md)）；果實選單統一寬度（[筆記](docs/notes/fruit-assign/2026-12-19-果實選單統一寬度.md)）；改用共用樣式（[筆記](docs/notes/toolbox/2026-12-19-共用樣式整理.md)）；整頁改版：工作列、缺額摘要、按鈕改名、狀態篩選（[筆記](docs/notes/fruit-assign/2026-12-19-整頁改版.md)）；canTrashUnit 未做；真登入、真手機未測 | 程式：`git revert`；資料：升級前備份還原（先問） | 2026-12-22 |
+| gacha-data 轉蛋資料庫 | 1.25.0 | 上線 | local_a113a4a9-cd9f-442f-b38f-84eb0c670de6（Opus） | 主對話做一天三次與表單防丟失（[筆記](../monster-strike-gacha-data/docs/notes/gacha-data/2026-12-22-一天三次與表單防丟失.md)）；一篇多轉蛋、讀屬性顏色、無聲失敗（[筆記](../monster-strike-gacha-data/docs/notes/gacha-data/2026-12-22-一篇多轉蛋與無聲失敗.md)）；主對話做資料正確性修正（[筆記](../monster-strike-gacha-data/docs/notes/gacha-data/2026-12-22-資料正確性修正.md)）；改用共用樣式（[筆記](docs/notes/toolbox/2026-12-19-共用樣式整理.md)）；12-19 主對話做三頁整頁改版：精簡頁首、「角色」改名「抽到的角色」、行事曆淡色色條（[筆記](../monster-strike-gacha-data/docs/notes/gacha-data/2026-12-19-三頁整頁改版.md)）；舊彈合成一組按鈕交主對話（gacha 畫面）；真帳號、真手機未測 | 程式：`git revert`；資料：Firestore 還原（先問）；新增的 8 場活動在管理員介面手動刪 | 2026-12-22 |
+| bond 羈絆場次 | 1.7.0 | 上線 | 無（有事才開） | 排法與讀不到雲端（[筆記](docs/notes/bond/2026-12-22-排法與讀不到雲端.md)）；兩台合併與場數（[筆記](docs/notes/bond/2026-12-22-兩台合併與場數.md)）；資料正確性修正（[筆記](docs/notes/bond/2026-12-22-資料正確性修正.md)）；今天一起打電腦版重排、換人、排程改版（[筆記](docs/notes/bond/2026-12-22-今天一起打重排.md)）；同行隊友格子表（[筆記](docs/notes/bond/2026-12-21-同行隊友格子表.md)）；改用共用樣式（[筆記](docs/notes/toolbox/2026-12-19-共用樣式整理.md)）；整頁改版，今天一起打置頂（[筆記](docs/notes/bond/2026-12-18-整頁改版.md)）；真帳號、Firebase、真手機未測 | 程式：`git revert`；資料：JSON 載入還原（先問） | 2026-12-22 |
 
 ## 待決事項
 - 【待辦】階段 2 前評估 Firebase 用量：看主控台每日讀寫×預估人數（讀寫次數超量停到隔天，流量是每月額度，超量要等下個月）。不夠時先改讀 gacha-data 靜態檔，最後才考慮存使用者 Google 雲端硬碟。
@@ -26,11 +26,11 @@
 
 | 日期 | 內容 | 支柱 |
 |---|---|---|
+| 2026-12-22 | 全面審查第 2 批上線：toolbox 1.16.0、gacha 1.22.0、fruit 2.11.0、bond 1.7.0、gacha-data 1.25.0（[回報](REPORT/主對話/2026-12-22_第二批常碰到的不順.md)；104／193／168／145／320 測試過；Sonnet 審 8 則修 7；假雲端實測）；真帳號、真手機未測 | 1 |
 | 2026-12-22 | 兩台合併修正上線：gacha 1.21.1、bond 1.6.2（[抽卡](docs/notes/gacha/2026-12-22-兩台同一筆與換帳號.md)、[羈絆](docs/notes/bond/2026-12-22-兩台合併與場數.md)；182／143 測試過；Sonnet 審 4 項全修；抽卡用假雲端兩台實測）；真帳號、真手機未測 | 1 |
 | 2026-12-22 | 轉蛋資料庫 1.24.2 上線：一篇多轉蛋各自收、聖誕 2026 補屬性、不再無聲漏掉（[筆記](../monster-strike-gacha-data/docs/notes/gacha-data/2026-12-22-一篇多轉蛋與無聲失敗.md)；318 測試過、222 篇歷史公告比對；Sonnet 審 5 項全修）；GitHub Actions 未實跑 | 1 |
 | 2026-12-22 | 果實資料正確性修正上線：fruit 2.10.3（[筆記](docs/notes/fruit-assign/2026-12-22-資料正確性修正.md)；161 測試過；Sonnet 審 3 項全修；假雲端實測）；真帳號、真手機未測 | 1 |
 | 2026-12-22 | 抽卡同步與四工具資料修正上線：gacha 1.21.0、fruit 2.10.2、toolbox 1.15.1、gacha-data 1.24.1（[筆記](docs/notes/gacha/2026-12-22-同步與資料修正.md)；105／178／149／305 測試過；Codex 審兩輪 12 項全修；假雲端兩台裝置實測）；真帳號、真手機未測 | 1 |
-| 2026-12-22 | 羈絆資料正確性修正上線：bond 1.6.1（[筆記](docs/notes/bond/2026-12-22-資料正確性修正.md)；136＋105 測試過；Codex 審 7 項，修 5、拿掉有風險的去重）；真帳號、真手機未測 | 1 |
 
 ## 專案規則
 - **介面約定**：全表在 [docs/INTERFACES.md](docs/INTERFACES.md)；改共用介面先經主對話。

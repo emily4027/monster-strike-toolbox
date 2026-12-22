@@ -960,22 +960,27 @@ document.addEventListener('DOMContentLoaded', () => {
                         tabState.markExported(records);
                     }
                     userInitiatedLogout = true;
-                    await window.signOut(window.firebaseAuth);
+                    const { firebaseAuth: auth, signOut } = window;
+                    // 共用檔沒載入時也要能登出
+                    const failed = window.MSShared?.signOutOfGoogle ? await window.MSShared.signOutOfGoogle({ auth, signOut }) : await signOut(auth);
+                    if (failed) {
+                        userInitiatedLogout = false;
+                        showToast(failed, 'error', TOAST_LONG_MS);
+                        return;
+                    }
                     sessionStorage.removeItem(USER_CACHE_KEY);
                 } catch (error) {
                     userInitiatedLogout = false;
                     console.error(error);
+                    showToast('登出失敗，請重新整理後再試一次。', 'error');
                 }
             });
 
             loginBtn.onclick = async () => {
-                try {
-                    const provider = new window.GoogleAuthProvider();
-                    await window.signInWithPopup(window.firebaseAuth, provider);
-                } catch (error) {
-                    console.error('Login failed:', error);
-                    showToast('登入失敗', 'error');
-                }
+                const { firebaseAuth: auth, GoogleAuthProvider, signInWithPopup } = window;
+                const failed = window.MSShared?.signInWithGoogle
+                    ? await window.MSShared.signInWithGoogle({ auth, GoogleAuthProvider, signInWithPopup }) : '頁面沒有載入完整，請重新整理後再試一次。';
+                if (failed) showToast(failed, 'error', TOAST_LONG_MS);
             };
 
         } else if (retries < 50) {

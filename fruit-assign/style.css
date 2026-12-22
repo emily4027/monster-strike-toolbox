@@ -70,7 +70,7 @@ input[type="text"], input[type="search"], select {
     min-height: var(--ms-control-h); min-width: 0; padding: 8px 12px; border: 1px solid var(--ms-border-strong); border-radius: 10px;
     background-color: var(--ms-surface); color: var(--ms-text); font: 400 var(--ms-fs-md) / 1.3 var(--ms-font);
 }
-select { appearance: none; padding-right: 30px; background-repeat: no-repeat; background-position: right 10px center; background-size: 12px;
+select, .row-menu { appearance: none; padding-right: 30px; background-repeat: no-repeat; background-position: right 10px center; background-size: 12px;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%23788599' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
 select.is-empty { color: var(--ms-text-muted); }
 select.is-empty option { color: var(--ms-text); }
@@ -112,6 +112,7 @@ input[type="text"]:focus, input[type="search"]:focus, select:focus { border-colo
 .upgrade-text { display: none; flex: 1 1 320px; margin: 0; font-size: var(--ms-fs-base); }
 .owned-upgrade-row:has(#ownedUpgradeBtn:not([hidden])) .upgrade-text { display: block; }
 #ownedSlotNotice { flex: 1 0 100%; margin: 0; padding: 10px 14px; border-left: 3px solid var(--fruit-warn-text); border-radius: 8px; background: var(--fruit-warn-soft); color: var(--fruit-warn-text); font-size: var(--ms-fs-base); }
+#ownedSlotNotice:has(+ #retryCloudBtn:not([hidden])) { flex: 1 1 320px; }
 
 /* 7. 工作列 */
 .workbar { position: sticky; top: 0; z-index: 20; padding: 6px 0; margin-bottom: 16px; background: var(--ms-bg); }
@@ -139,7 +140,6 @@ input[type="text"]:focus, input[type="search"]:focus, select:focus { border-colo
 .ms-tag[data-tone="danger"] { background: var(--fruit-danger-soft); color: var(--ms-danger-text); }
 .ms-tag[data-tone="ok"] { background: var(--fruit-ok-soft); color: var(--fruit-ok-text); }
 .ms-tag[data-tone="muted"] { background: var(--ms-surface-2); color: var(--ms-text-muted); }
-.assign-card .ms-tag { color: var(--fruit-ok-text); }
 .tab-note, .add-hint { margin: 0 0 12px; font-size: var(--ms-fs-sm); color: var(--ms-text-muted); }
 .tab-empty { margin: 0; padding: 24px 12px; text-align: center; font-size: var(--ms-fs-base); color: var(--ms-text-muted); }
 
@@ -258,10 +258,19 @@ tbody tr:last-child td { border-bottom: 0; }
 .char-progress { font-size: var(--ms-fs-sm); color: var(--ms-text-muted); }
 .char-progress[data-state="done"] { color: var(--fruit-ok-text); font-weight: 600; }
 tr.row-completed > .char-cell { box-shadow: inset 3px 0 0 var(--ms-success); }
-select.row-menu { width: 5.5em; flex: none; min-height: 28px; padding: 0 24px 0 8px; border-color: transparent; border-radius: 8px; background-color: transparent; background-position: right 6px center; color: var(--ms-text-muted); font-size: var(--ms-fs-sm); cursor: pointer; }
-select.row-menu:is(:hover, :focus) { border-color: var(--ms-border); background-color: var(--ms-surface-2); }
+.row-menu { width: 5.5em; flex: none; min-height: 28px; padding: 0 24px 0 8px; border: 1px solid transparent; border-radius: 8px; background-color: transparent; background-position: right 6px center; color: var(--ms-text-muted); font: 400 var(--ms-fs-sm) / 1.3 var(--ms-font); text-align: left; cursor: pointer; }
+.row-menu:disabled { opacity: .5; cursor: not-allowed; }
+.row-menu:is(:hover, :focus, [aria-expanded="true"]):not(:disabled) { border-color: var(--ms-border); background-color: var(--ms-surface-2); }
+/* 「操作」展開的選單：位置由 script.js 算 */
+.row-menu-list { position: fixed; z-index: 40; box-sizing: border-box; min-width: 160px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 6px; border: 1px solid var(--ms-border); border-radius: 12px; background: var(--ms-surface); box-shadow: var(--ms-shadow-lg); }
+.row-menu-list p { margin: 0; padding: 6px 10px 2px; font-size: var(--ms-fs-xs); color: var(--ms-text-muted); }
+.row-menu-list [role="group"] + [role="group"] { margin-top: 6px; border-top: 1px solid var(--ms-border); }
+.row-menu-list button { display: block; width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--ms-text); font: 500 var(--ms-fs-base) / 1.2 var(--ms-font); text-align: left; cursor: pointer; }
+.row-menu-list button:is(:hover, :focus) { background: var(--ms-surface-2); }
+.ms-page.ms-compact .row-menu-list button:focus-visible { outline-offset: -2px; }
+.row-menu-list button.is-danger { color: var(--ms-danger-text); }
 .select-wrapper { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-.select-wrapper select:not(.row-menu) { flex: 1 1 120px; min-height: 36px; padding-top: 6px; padding-bottom: 6px; }
+.select-wrapper select { flex: 1 1 120px; min-height: 36px; padding-top: 6px; padding-bottom: 6px; }
 .slot-state { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .got-check { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--ms-border-strong); border-radius: 999px; background: var(--ms-surface); color: var(--ms-text); font-size: var(--ms-fs-sm); font-weight: 500; white-space: nowrap; cursor: pointer; }
 .got-check:has(input:checked) { background: var(--fruit-ok-soft); border-color: color-mix(in srgb, var(--ms-success) 45%, transparent); color: var(--fruit-ok-text); font-weight: 600; }
@@ -402,7 +411,7 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
 .gi-tabs .gi-tab.active { background: var(--ms-accent-soft); color: var(--ms-text); }
 
 /* 15. 頁尾 */
-.page-foot { margin-top: 8px; padding-top: 6px; justify-content: flex-end; }
+.page-foot { margin-top: 8px; padding-top: 6px; }
 .page-foot .github-project-link { min-height: var(--ms-control-h); padding: 0 4px; }
 
 /* 16. 手機 */
@@ -410,7 +419,8 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
     .ms-page { padding: 8px 12px 24px; }
     .ms-page > header { margin-bottom: 8px; }
     .ms-compact .ms-toolhead .ms-header-links { column-gap: 10px; font-size: var(--ms-fs-sm); }
-    .ms-compact .ms-toolhead .ms-header-links a { padding-block: 1px; }
+    .ms-compact .ms-toolhead .ms-header-links a { position: relative; padding-block: 1px; }
+    .ms-compact .ms-toolhead .ms-header-links a::before { content: ""; position: absolute; inset: -11px 0; }   /* 點擊範圍補到 44px，版面不變 */
     .ms-toolhead .ms-header-links i { display: none; }
     .ms-compact .ms-toolhead-side { margin-top: 8px; padding-block: 2px; }
     .ms-page .ms-toolhead .ms-auth-status { font-size: var(--ms-fs-sm); }
@@ -510,9 +520,10 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
     #fruitTable td.char-cell { row-gap: 0; }
     .char-name { font-size: var(--ms-fs-md); grid-column: 1; grid-row: 1; line-height: 1.4; }
     .char-progress { grid-column: 1; grid-row: 2; font-size: var(--ms-fs-xs); line-height: 1.4; }
-    select.row-menu { grid-column: 2; grid-row: 1 / span 2; min-height: 44px; font-size: var(--ms-fs-base); }
+    .row-menu { grid-column: 2; grid-row: 1 / span 2; min-height: 44px; font-size: var(--ms-fs-base); }
+    .row-menu-list button { min-height: 44px; }
     .select-wrapper { flex: 1 1 auto; min-width: 0; }
-    .select-wrapper select:not(.row-menu) { flex: 1 1 0; min-height: 44px; }
+    .select-wrapper select { flex: 1 1 0; min-height: 44px; }
     /* 分配格：選單一律同寬，「已獲得」固定在右，「從庫存搬入」放選單下面；空格也留著右邊的位置 */
     #fruitTable .select-wrapper { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
     #fruitTable .slot-state { display: contents; }

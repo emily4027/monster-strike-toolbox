@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="application-version" content="2.11.0">
-    <title>果實分配</title>
+    <meta name="application-version" content="2.12.0">
+    <title>果實分配－怪物彈珠工具箱</title>
     <!-- 載入 Noto Sans TC 字體 -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,8 +15,8 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <!-- 外觀（深色／淺色／跟隨系統）：載入樣式前先套用，開頁不閃。由懸浮工具箱選單切換，5 個工具共用 ms.shared.theme -->
     <script>(function () { try { var t = localStorage.getItem('ms.shared.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();</script>
-    <link rel="stylesheet" href="/monster-strike-toolbox/theme.css?v=1.16.0">
-    <link rel="stylesheet" href="style.css?v=2.11.0">
+    <link rel="stylesheet" href="/monster-strike-toolbox/theme.css?v=1.17.0">
+    <link rel="stylesheet" href="style.css?v=2.12.0">
 </head>
 <!-- hide-fruit4：預設不顯示果實 4，由「顯示果實 4」勾選切換 (script.js) -->
 <body class="ms-page ms-compact hide-fruit4" data-mtab="assign">
@@ -140,6 +140,7 @@
         <p class="upgrade-text">這個存檔還是舊格式，沒有綁定持有帳號。升級後，角色會和「我的角色」清單連動；升級前會先請你下載備份。</p>
         <button id="ownedUpgradeBtn" type="button" class="btn btn-main" hidden>升級到持有角色清單</button>
         <p id="ownedSlotNotice" role="status" hidden></p>
+        <button id="retryCloudBtn" type="button" class="btn btn-main" hidden>重試</button>
     </div>
 
     <!-- E 工作列：手機是分頁，電腦是跳轉；滑過去後黏在畫面頂端 -->
@@ -300,7 +301,7 @@
     <section class="section-card ms-card assign-card" id="panelAssign" data-mpanel="assign" aria-labelledby="assignHeading">
         <div class="card-head">
             <h2 id="assignHeading">主力分配</h2>
-            <span class="ms-tag"><span id="uncompletedCharCount">0</span> 隻尚未完成</span>
+            <span class="ms-tag" data-tone="muted"><span id="uncompletedCharCount">0</span> 隻尚未完成</span>
         </div>
         <div class="search-row">
             <input type="search" id="searchCharacter" aria-label="搜尋角色名稱或果實" placeholder="搜尋角色名稱或果實" class="input-wide" autocomplete="off">
@@ -397,6 +398,7 @@
 
     <!-- I 頁尾 -->
     <footer class="page-foot">
+        <p>非官方粉絲製作工具，與遊戲官方無關。</p>
         <a href="https://github.com/emily4027/monster-strike-toolbox/tree/main/fruit-assign" target="_blank" rel="noopener" class="github-project-link" title="前往 GitHub 專案頁面"><i class="bi bi-github" aria-hidden="true"></i> GitHub</a>
     </footer>
 
@@ -599,7 +601,7 @@
             <p id="confirmMessage"></p>
             <div class="modal-footer">
                 <button type="button" id="confirmCancelBtn" class="btn">取消</button>
-                <button type="button" id="confirmOkBtn" class="btn btn-red">確認</button>
+                <button type="button" id="confirmOkBtn" class="btn btn-main">確認</button>
             </div>
         </div>
     </div>
@@ -639,16 +641,16 @@
     </script>
 
     <script src="/monster-strike-gacha-data/pools.js"></script>
-    <script src="/monster-strike-toolbox/shared/shared.js?v=1.16.0"></script>
-    <script src="/monster-strike-toolbox/shared/owned.js?v=1.16.0"></script>
+    <script src="/monster-strike-toolbox/shared/shared.js?v=1.17.0"></script>
+    <script src="/monster-strike-toolbox/shared/owned.js?v=1.17.0"></script>
     <script src="/monster-strike-toolbox/gacha/notes.js?v=1.22.0"></script>
     <script src="/monster-strike-toolbox/gacha/owned-sync.js?v=1.22.0"></script>
-    <script src="owned-migrate.js?v=2.11.0"></script>
-    <script src="owned-slot.js?v=2.11.0"></script>
-    <script src="storage.js?v=2.11.0"></script>
-    <script src="drafts.js?v=2.11.0"></script>
-    <script src="display.js?v=2.11.0"></script>
-    <script src="overview.js?v=2.11.0"></script>
-    <script src="script.js?v=2.11.0"></script>
+    <script src="owned-migrate.js?v=2.12.0"></script>
+    <script src="owned-slot.js?v=2.12.0"></script>
+    <script src="storage.js?v=2.12.0"></script>
+    <script src="drafts.js?v=2.12.0"></script>
+    <script src="display.js?v=2.12.0"></script>
+    <script src="overview.js?v=2.12.0"></script>
+    <script src="script.js?v=2.12.0"></script>
 </body>
 </html>

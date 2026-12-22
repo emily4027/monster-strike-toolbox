@@ -156,7 +156,7 @@ test('切回視窗：雲端較新、這裡沒有未存修改才換；其他情�
         const applied = [];
         const base = { slot: 's1', version: 2 };
         const ctx = { slotDocBase: base, currentSlot: 's1', currentUser: { uid: 'u' }, slotAttempts: [1], savePromise: null, saveBlocked: false, isCloudLoading: false,
-            slotOpBusy: false, ownedBusy: false, migrationBusy: false, cloudActive: () => true, hasUnsaved: () => false,
+            cloudReadFailed: null, slotOpBusy: false, ownedBusy: false, migrationBusy: false, cloudActive: () => true, hasUnsaved: () => false,
             document: { querySelector: () => (modal ? {} : null) }, rememberSlotDoc() {}, cacheCloudData() {}, applyData: (data) => applied.push(data), renderAll() {},
             updateCloudStatus() {}, getSelectedSlotText: () => '', base: sameBase ? base : {}, doc, ...over };
         vm.runInNewContext(part('    function adoptNewerSlot(', '    // ---- 儲存狀態機 ----') + "\nadoptNewerSlot([{ id: 'x', doc: { version: 9 } }, { id: 's1', doc }], base);", ctx);
@@ -167,25 +167,36 @@ test('切回視窗：雲端較新、這裡沒有未存修改才換；其他情�
     assert.equal(run({ savePromise: {} }), 0);
     assert.equal(run({}, { sameBase: false }), 0, '讀取期間自己存過檔');
     assert.equal(run({}, { modal: true }), 0);
+    assert.equal(run({ cloudReadFailed: { kind: 'slot' } }), 0, '讀不到雲端時由重試處理');
     assert.equal(run({}, { doc: { version: 2 } }), 0);
     assert.equal(run({}, { doc: { version: 1 } }), 0, '讀到舊的不能倒退');
     assert.equal(run({}, { doc: null }), 0);
 });
 
-test('刪除存檔：確認視窗開著時換了存檔就中止，沒換才刪', async () => {
-    for (const switchAt of [1, 2, 0]) {
-        let asked = 0;
-        const deleted = [], alerts = [];
+test('刪除存檔：換了存檔或讀不到雲端就中止；別的裝置改過要再問，並備份雲端最新內容', async () => {
+    for (const [switchAt, cloud] of [[1, 'same'], [2, 'same'], [0, 'same'], [3, 'newer'], [0, 'newer'], [0, 'again'], [0, 'fail']]) {
+        let asked = 0, reads = 0;
+        const deleted = [], alerts = [], backups = [], saved = [];
         const ctx = { slotList: ['default', 's2'], currentSlot: 's2', getSelectedSlotText: () => '存檔2', editContext: () => ctx.currentSlot + '|1',
             customConfirm: async () => { if (++asked === switchAt) ctx.currentSlot = 'default'; return true; }, customAlert: (text) => alerts.push(text),
             cloudActive: () => true, saveBlocked: false, savePromise: null, cancelPendingSave() {}, currentUser: { uid: 'u' },
-            window: { firebaseModules: { deleteDoc: async (ref) => deleted.push(ref) } }, getCloudDocRef: (uid, id) => id,
+            window: { firebaseModules: { deleteDoc: async (ref) => deleted.push(ref), getDoc: async () => {
+                if (cloud === 'fail') throw new Error('offline');
+                return { exists: () => true, data: () => ({ version: cloud === 'same' ? 1 : cloud === 'newer' ? 2 : Math.min(++reads + 1, 3), from: 'cloud' }) };
+            } } },
+            currentBase: () => ({ version: 1 }), ownedSlot: { isNewer: () => false }, hasUnsaved: () => false, pickFields: (d) => d, backupSlotData: (d) => d, console: { error() {} }, getCloudDocRef: (uid, id) => id,
             draftStore: { removeSlot() {} }, sessionStorage: { removeItem() {} }, getDataCacheKey: () => '', cloudSlotNames: {}, clearLocalSlotData() {},
             store: { set() {} }, readLocalSlotList: () => [], readJson: () => ({}), LOCAL_SLOT_LIST_KEY: '', LOCAL_SLOT_NAMES_KEY: '',
-            persistSlotList: async () => true, changeSlotCore: async () => {} };
+            persistSlotList: async () => true, changeSlotCore: async () => {},
+            newerBlocked: () => false, ownedStorageError: '', pickData: () => ({ from: 'screen' }), dateStamp: () => 't',
+            downloadJson: (data, file) => { assert.equal(deleted.length, 0, '先備份才刪'); backups.push(file); saved.push(data.from); } };
         await vm.runInNewContext(part('    async function deleteSlotFlow()', '\n    }\n') + '\n    }\ndeleteSlotFlow();', ctx);
-        assert.deepEqual(deleted, switchAt ? [] : ['s2']);
-        assert.match(alerts.at(-1), switchAt ? /沒有刪除任何存檔/ : /已刪除/);
+        const stop = switchAt || cloud === 'fail';
+        assert.deepEqual(deleted, stop ? [] : ['s2']);
+        assert.deepEqual(backups, stop ? [] : ['存檔2_刪除前備份_t.json']);
+        assert.deepEqual(saved, stop ? [] : [cloud === 'same' ? 'screen' : 'cloud']);
+        assert.equal(asked, switchAt || { same: 2, newer: 3, again: 4, fail: 2 }[cloud], '每次又變就再問一次');
+        assert.match(alerts.at(-1), switchAt ? /沒有刪除任何存檔/ : stop ? /讀不到雲端資料/ : /已刪除/);
     }
 });
 

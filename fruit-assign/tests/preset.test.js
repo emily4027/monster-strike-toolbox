@@ -13,7 +13,7 @@ function setup(overrides = {}) {
         calls, state: { fruitAssignments: {}, fruitObtained: {} },
         editDisabled: () => false, customAlert: text => calls.alerts.push(text),
         getAllFruits: () => preset.fruits, ownedSlot: { isOwned: () => false },
-        tagCharacter: name => ({ name }), FRUITS_PER_CHAR: 4,
+        tagCharacter: name => ({ name }), FRUITS_PER_CHAR: 4, UNDO_HINT: '',
         commit: () => calls.commits++, DOM: { presetCharacterSelect: { value: '' } },
         ownedUnits: new Set(['甲']), editOwnedTags: tags => calls.tags.push(...structuredClone(tags)),
         confirmEdit: async () => true, characterLabel: name => name, ...overrides

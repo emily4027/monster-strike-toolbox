@@ -46,6 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const OWNED_SLOT_KEY = 'ownedSlot';
     const SLOT_LIST_DOC = 'fruit_slots';                     // 雲端：所有裝置共用的存檔清單
     const SLOT_LIST_CACHE_PREFIX = 'fruit_slot_list_cache_'; // sessionStorage：雲端存檔清單快取
+    const NAMES_CACHE_PREFIX = 'fruit_names_cache_';         // sessionStorage：持有角色的名稱，清單載入前先用來顯示
 
     // 懸浮工具箱：工具清單讀取工具箱的 tools.js (window.MS_TOOLS)，讀不到時保留 index.html 裡寫死的連結
     const THIS_TOOL_ID = 'fruit';   // 對應 tools.js 裡這個工具的 id
@@ -302,6 +303,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentUser = null;
     let isCloudMode = false;
     let isCloudLoading = false;   // 讀取雲端資料期間不寫入雲端，避免舊資料覆蓋雲端
+    let cloudReadFailed = null;   // 讀不到雲端：{ kind: 'login' | 'slot', empty: 沒有上次的內容可顯示, draft: 這台裝置有未上傳的修改 }。有值時畫面唯讀
     let hasSaveDuringLoad = false;   // 載入期間做的修改 (資料會被載入的內容取代，載完要提醒使用者)
     let envAppId = 'default-app-id';
 
@@ -393,7 +395,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const characterLabel = (id, display = (name) => name) => {
         if (!ownedSlot.isOwned(state)) return display(id);
         const unit = ownedUnits.get(id);
-        return unit ? display(unit.name) + characterSuffix(unit) : '找不到角色（' + id + '）';
+        if (unit) return display(unit.name) + characterSuffix(unit);
+        if (ownedContext?.roster) return '找不到角色（' + id + '）';
+        return ownedContext?.error || cloudReadFailed ? '讀不到名稱' : '讀取中…';   // 清單還沒讀到，不能說找不到
     };
     const characterText = (id) => characterLabel(id, nameText);
     // 搜尋框：角色名稱或身上的果實符合都算 (主力表格、快速分配選單、倉庫表格共用)
@@ -522,6 +526,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (status === 'online') DOM.statusDot.classList.add('status-online');
         else if (status === 'saving') DOM.statusDot.classList.add('status-saving');
+        else if (status === 'error') DOM.statusDot.classList.add('status-error');
         else DOM.statusDot.classList.add('status-offline');
     }
 
@@ -803,7 +808,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // 切回視窗時讀到的存檔比畫面新、這台又沒有未存的修改：直接換成最新的，不必等第一次修改才發生衝突。
     // base：開始讀之前的版本。讀取期間這台自己存過檔，讀到的就可能是舊的，不能套用；版本號也一定要更大
     function adoptNewerSlot(slots, base) {
-        if (!cloudActive() || base !== slotDocBase || base.slot !== currentSlot) return;
+        if (!cloudActive() || cloudReadFailed || base !== slotDocBase || base.slot !== currentSlot) return;
         if (hasUnsaved() || savePromise || saveBlocked || isCloudLoading || slotOpBusy || ownedBusy || migrationBusy) return;
         if (document.querySelector('.modal.show')) return;   // 正在操作視窗，下次切回來再換
         const latest = slots.find(({ id }) => id === currentSlot)?.doc;
@@ -822,11 +827,12 @@ document.addEventListener('DOMContentLoaded', () => {
     //   ensureSaved()：切換存檔 / 登出前確認修改已存好，失敗時讓使用者選擇。
     function saveData() {
         if (newerBlocked()) return;   // 畫面是空的，存回去會蓋掉較新格式的存檔
+        if (cloudReadFailed) return;   // 畫面唯讀，內容可能比雲端舊
         if (bootContext && bootContext.slot === currentSlot) {
             // 重新整理後、登入狀態還沒確認：不能存本機 (本機存檔放的是離線資料，不是這份雲端資料)，只寫草稿
             editRev++;
             writeCurrentDraft();
-            updateCloudStatus('offline', draftOk ? '尚未確認登入，修改已保留在這台裝置，確認後自動上傳' : NO_DRAFT_MSG);
+            updateCloudStatus(draftOk ? 'offline' : 'error', draftOk ? '尚未確認登入，修改已保留在這台裝置，確認後自動上傳' : NO_DRAFT_MSG);
             return;
         }
         if (!authSettled || isCloudLoading) {
@@ -837,7 +843,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (cloudActive()) {
             editRev++;
             writeCurrentDraft();
-            if (!draftOk) updateCloudStatus('offline', NO_DRAFT_MSG);
+            if (!draftOk) updateCloudStatus('error', NO_DRAFT_MSG);
             if (!saveBlocked) scheduleSave();
             return;
         }
@@ -852,12 +858,12 @@ document.addEventListener('DOMContentLoaded', () => {
             draftOk = true;
         } catch (error) {
             draftOk = false;
-            updateCloudStatus('offline', '本機儲存失敗，請下載備份');
+            updateCloudStatus('error', '本機儲存失敗，請下載備份');
             console.error('[DATA]', error);
             return;
         }
         // 登入服務逾時也會存本機，收到未登入回報後才顯示未登入。
-        if (!isCloudMode) updateCloudStatus('offline', authEpoch > 0 && !currentUser ? '未登入・僅存本機' : `離線模式: ${currentSlot}`);
+        if (!isCloudMode) updateCloudStatus('offline', authEpoch > 0 && !currentUser ? '未登入・僅存本機' : '僅存本機');
     }
 
     function scheduleSave(delay = SAVE_DEBOUNCE_MS) {
@@ -906,14 +912,14 @@ document.addEventListener('DOMContentLoaded', () => {
     // 回傳 'saved' | 'conflict' | 'failed' | 'stale' | 'idle'
     async function doSave() {
         cancelPendingSave();
-        if (!cloudActive() || saveBlocked || isCloudLoading || bootContext || newerBlocked()) return 'idle';
+        if (!cloudActive() || saveBlocked || isCloudLoading || bootContext || cloudReadFailed || newerBlocked()) return 'idle';
         if (!hasUnsaved()) return 'saved';
 
         const rev = editRev;
         const { uid } = currentUser;
         const slot = currentSlot;
         const epoch = saveEpoch();
-        updateCloudStatus('saving', `儲存中 (${getSelectedSlotText(slot)})...`);
+        updateCloudStatus('saving', `儲存中… (${getSelectedSlotText(slot)})`);
 
         let result;
         try {
@@ -921,7 +927,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (e) {
             console.error('[CLOUD] 雲端儲存失敗', e);
             if (!isCurrentContext(uid, slot, epoch)) return 'stale';   // 已登出 / 換帳號 / 換存檔：草稿留著，不重試
-            updateCloudStatus('offline', draftOk ? UNSAVED_MSG : NO_DRAFT_MSG);
+            updateCloudStatus('error', draftOk ? UNSAVED_MSG : NO_DRAFT_MSG);
             scheduleRetry();
             return 'failed';
         }
@@ -945,7 +951,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (editRev === rev) {
             removeMyDrafts(uid, slot);
             draftOk = true;
-            updateCloudStatus('online', `已同步至雲端 (${getSelectedSlotText()})`);
+            updateCloudStatus('online', `已同步雲端 (${getSelectedSlotText()})`);
         } else {
             writeCurrentDraft();   // 存的過程中又有修改：用新的版本基底重寫草稿，完成後再排一次
             scheduleSave();
@@ -1004,9 +1010,81 @@ document.addEventListener('DOMContentLoaded', () => {
         return true;
     }
 
+    // 讀不到雲端時不能新增、刪除、升級存檔或載入備份：不知道雲端現在的內容
+    function blockedByCloudRead() {
+        if (!cloudReadFailed) return false;
+        customAlert('現在讀不到雲端存檔，請先按「重試」，讀到之後再操作。');
+        return true;
+    }
+
+    // CLOUD_READ_BEGIN
+    // 讀不到雲端：保留上次的內容、停止編輯，等重試。不能換成本機資料或空資料讓人接著改，
+    // 否則看起來像資料不見，改的東西也會在恢復連線後消失。
+    // 還沒上傳的修改留在草稿，重試成功後走一般登入流程的版本比對，不會蓋掉雲端較新的資料。
+    function holdCloudScreen(kind, uid, broken = false) {
+        detachSave();
+        rescueUnsaved();
+        savedRev = editRev;
+        slotAttempts = [];
+        draftOk = true;
+        bootContext = null;
+        slotDocBase = { slot: null, exists: false };
+        if (kind === 'login') cloudSlotListSynced = false;   // 清單還沒對過雲端，不能寫回去
+        let empty = false;
+        // 畫面已經是這個帳號、這個存檔的內容 (開頁的快取或草稿) 就不動
+        if (kind !== 'login' || dataOwnerUid !== uid || hasSaveDuringLoad || cloudReadFailed?.empty) {
+            const cached = readCachedSlotData(uid, currentSlot);
+            clearMemoryData();
+            empty = !cached;
+            try {
+                if (cached) applyData(cached);
+            } catch (e) {
+                console.warn('[CACHE] 上次的內容無法顯示', e);
+                empty = true;
+            }
+            dataOwnerUid = uid;
+        }
+        cloudReadFailed = { kind, empty, broken, draft: draftStore.list(uid).length > 0 };
+        updateCloudStatus('error', broken ? '存檔內容無法顯示' : '讀不到雲端');
+    }
+
+    const cloudReadNotice = () => {
+        if (isCloudLoading) return '正在重新讀取雲端存檔，讀到之前先不能修改。';
+        if (cloudReadFailed.broken) return '這個存檔的內容有問題，無法顯示。為了不蓋掉雲端的資料，先不能修改；其他存檔不受影響，可以直接切換過去。';
+        return '暫時讀不到雲端存檔。你的資料沒有不見，'
+            + (cloudReadFailed.empty ? '只是現在顯示不出來。' : '畫面是上次的內容，讀到之前先不能修改。')
+            + '網路恢復後會自動再試，也可以按「重試」。'
+            + (cloudReadFailed.draft ? '這台裝置上還沒上傳的修改也有留著，讀到雲端後會接著處理。' : '');
+    };
+
+    // 重試：登入時失敗就整段登入流程重跑 (清單、草稿、存檔)；切換存檔時失敗只重讀那個存檔
+    async function retryCloudRead() {
+        if (!cloudReadFailed || !currentUser || isCloudLoading || slotOpBusy || ownedBusy || migrationBusy) return;
+        if (cloudReadFailed.kind === 'slot') {
+            slotOpBusy = true;
+            try {
+                updateCloudStatus('saving', '正在讀取雲端…');
+                const loading = loadCloudSlot(currentSlot);
+                renderOwnedControls();
+                if (await loading) renderAll();
+            } finally {
+                slotOpBusy = false;
+            }
+            refreshOwnedStore();
+            return;
+        }
+        const epoch = ++authEpoch;
+        const loading = handleUserLogin(currentUser, epoch);
+        renderOwnedControls();
+        await loading;
+        if (epoch === authEpoch) refreshOwnedStore();
+    }
+    // CLOUD_READ_END
+
     function bindLifecycleEvents() {
         // 網路恢復：立刻補存
         window.addEventListener('online', () => {
+            if (cloudReadFailed) { retryCloudRead(); return; }
             if (tagFailed.size) retryFailedTags();
             if (cloudActive() && hasUnsaved() && !saveBlocked && !isCloudLoading) {
                 retryStep = 0;
@@ -1229,7 +1307,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return true;
         } catch (e) {
             console.error('[CLOUD] 存檔清單同步失敗', e);
-            updateCloudStatus('offline', '存檔清單同步失敗');
+            updateCloudStatus('error', '存檔清單同步失敗');
             return false;
         }
     }
@@ -1345,11 +1423,11 @@ document.addEventListener('DOMContentLoaded', () => {
             rememberSlotDoc(id, data);
             applyData(data);
             cacheCloudData(uid, data);
-            updateCloudStatus('online', `雲端就緒 (${getSelectedSlotText()})`);
+            updateCloudStatus('online', `已同步雲端 (${getSelectedSlotText()})`);
         } catch (error) {
             if (!isCurrent()) return;
             ownedStorageError = '無法載入到雲端，已保留本機存檔。' + error.message;
-            updateCloudStatus('offline', '目前顯示本機存檔');
+            updateCloudStatus('error', '上傳失敗，目前顯示本機存檔');
         }
     }
 
@@ -1383,9 +1461,51 @@ document.addEventListener('DOMContentLoaded', () => {
             + (kept ? `其中 ${kept} 個已在雲端，保留雲端版本。` : ''));
     }
 
+    // 從雲端讀取某個存檔並套用到畫面；讀不到就保留上次的內容並停止編輯。回傳 false 代表期間登入狀態變了
+    async function loadCloudSlot(slot) {
+        isCloudLoading = true;
+        hasSaveDuringLoad = false;
+        const uid = currentUser.uid;
+        const epoch = authEpoch;
+        let slotBroken = false;
+        try {
+            const { getDoc } = window.firebaseModules;
+            const docSnap = await getDoc(getCloudDocRef(uid, slot));
+            if (epoch !== authEpoch) return false;
+            isCloudLoading = false;
+            cloudReadFailed = null;
+            rememberSlotDoc(slot, docSnap.exists() ? docSnap.data() : null);
+
+            if (docSnap.exists()) {
+                const data = docSnap.data();
+                slotBroken = true;   // applyData 丟錯：讀得到，但內容看不懂
+                applyData(data);
+                slotBroken = false;
+                cacheCloudData(uid, data);
+                updateCloudStatus('online', `已同步雲端 (${getSelectedSlotText()})`);
+            } else {
+                // 該槽位尚無雲端資料，嘗試讀取本地
+                loadFromLocalStorage();
+                if (ownedSlot.isOwned(state)) {
+                    isCloudLoading = true;
+                    await loadOwnedLocalIntoCloud(uid, slot, epoch);
+                    if (epoch !== authEpoch) return false;
+                    isCloudLoading = false;
+                } else updateCloudStatus('online', `新存檔: ${getSelectedSlotText()}`);
+            }
+        } catch (e) {
+            if (epoch !== authEpoch) return false;
+            isCloudLoading = false;
+            console.error('[CLOUD] 切換讀取失敗', e);
+            holdCloudScreen('slot', uid, slotBroken);
+        }
+        return true;
+    }
+
     // 切換存檔：先確認目前的修改已存好 (失敗時讓使用者選擇)，再載入新存檔
     // 回傳 true 代表已切換；false 代表取消 (下拉選單還原)。呼叫端要先取得 slotOpBusy
-    async function changeSlotCore(newSlot, { skipSave = false } = {}) {
+    // isNew：剛產生的識別字，雲端一定還沒有內容，不用讀
+    async function changeSlotCore(newSlot, { skipSave = false, isNew = false } = {}) {
         // 1. 先儲存當前進度 (等進行中的存檔、再送未存的；刪除存檔後切換時不再存回被刪除的存檔)
         if (skipSave) {
             discardUnsaved();
@@ -1413,42 +1533,11 @@ document.addEventListener('DOMContentLoaded', () => {
         slotAttempts = [];
 
         // 3. 重新載入資料
-        if (cloudActive()) {
-            isCloudLoading = true;
-            hasSaveDuringLoad = false;
-            const uid = currentUser.uid;
-            const epoch = authEpoch;
-            try {
-                const { getDoc } = window.firebaseModules;
-                const docSnap = await getDoc(getCloudDocRef(uid));
-                if (epoch !== authEpoch) return true;   // 載入期間登入狀態變了：交給登入 / 登出流程
-                isCloudLoading = false;
-                rememberSlotDoc(newSlot, docSnap.exists() ? docSnap.data() : null);
-
-                if (docSnap.exists()) {
-                    const data = docSnap.data();
-                    applyData(data);
-                    cacheCloudData(uid, data);
-                    updateCloudStatus('online', `已載入: ${getSelectedSlotText()}`);
-                } else {
-                    // 該槽位尚無雲端資料，嘗試讀取本地
-                    loadFromLocalStorage();
-                    if (ownedSlot.isOwned(state)) {
-                        isCloudLoading = true;
-                        await loadOwnedLocalIntoCloud(uid, newSlot, epoch);
-                        if (epoch !== authEpoch) return true;
-                        isCloudLoading = false;
-                    } else updateCloudStatus('online', `新存檔: ${getSelectedSlotText()}`);
-                }
-            } catch (e) {
-                if (epoch !== authEpoch) return true;
-                isCloudLoading = false;
-                rememberSlotDoc(newSlot, null);   // 版本不明：之後存檔時雲端若已有資料就會當作衝突，重新載入
-                console.error('[CLOUD] 切換讀取失敗', e);
-                loadFromLocalStorage();
-                if (ownedSlot.isOwned(state)) ownedStorageError = '無法讀取雲端存檔，已暫停編輯。';
-                updateCloudStatus('offline', '切換讀取失敗，使用本地');
-            }
+        if (cloudActive() && isNew) {
+            rememberSlotDoc(newSlot, null);
+            updateCloudStatus('online', `新存檔: ${getSelectedSlotText()}`);
+        } else if (cloudActive()) {
+            if (!(await loadCloudSlot(newSlot))) return true;   // 載入期間登入狀態變了：交給登入 / 登出流程
         } else {
             loadFromLocalStorage();
         }
@@ -1466,6 +1555,12 @@ document.addEventListener('DOMContentLoaded', () => {
     async function changeSlot(newSlot, options) {
         if (slotOpBusy || ownedBusy || migrationBusy || blockedByAuth()) {
             DOM.saveSlotSelect.value = currentSlot;
+            return false;
+        }
+        // 登入時就讀不到：存檔清單也還沒確認，先重試
+        if (cloudReadFailed?.kind === 'login') {
+            DOM.saveSlotSelect.value = currentSlot;
+            blockedByCloudRead();
             return false;
         }
         slotOpBusy = true;
@@ -1514,7 +1609,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // 清單寫好才放棄未上傳的修改；期間又有新修改時不放棄，由切換存檔再問一次
         if (discardRev !== null && discardRev === editRev) discardUnsaved();
-        if (!(await changeSlotCore(newSlotId))) {
+        if (!(await changeSlotCore(newSlotId, { isNew: true }))) {
             if (epoch !== authEpoch) return 'interrupted';
             await dropFromList();
             renderSlotOptions();
@@ -1530,12 +1625,12 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     async function addSlot() {
-        if (slotOpBusy || ownedBusy || migrationBusy || blockedByAuth()) return;
+        if (slotOpBusy || ownedBusy || migrationBusy || blockedByAuth() || blockedByCloudRead()) return;
         await addBoundSlot();
     }
 
     async function deleteSlot() {
-        if (slotOpBusy || ownedBusy || migrationBusy || blockedByAuth()) return;
+        if (slotOpBusy || ownedBusy || migrationBusy || blockedByAuth() || blockedByCloudRead()) return;
         slotOpBusy = true;
         try {
             await deleteSlotFlow();
@@ -1562,7 +1657,12 @@ document.addEventListener('DOMContentLoaded', () => {
             customAlert('登入狀態或存檔已變更，沒有刪除任何存檔。請確認後再操作一次。');
             return true;
         };
-        if (!(await customConfirm(`確定要刪除「${slotName}」嗎？此操作無法復原。`)) || changed()) return;
+        if (newerBlocked()) return customAlert(ownedStorageError);   // 內容看不懂，沒辦法先留備份
+        const backupNote = ownedStorageError ? '這個存檔讀不到內容，沒辦法先下載備份。' : '刪除前會自動下載一份備份。';
+        if (!(await customConfirm(`確定要刪除「${slotName}」嗎？\n裡面的角色、果實分配與鳥籠會全部刪除，無法復原。${backupNote}`, '刪除存檔', { danger: true })) || changed()) return;
+        const saveBackup = (data = pickData({ backup: true })) => {
+            if (!ownedStorageError) downloadJson(data, `${slotName}_刪除前備份_${dateStamp(true)}.json`);
+        };
 
         const useCloud = cloudActive();
 
@@ -1570,7 +1670,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (useCloud) {
             const ok = await customConfirm(
                 `「${slotName}」在雲端也有資料，刪除後所有裝置都會看不到，而且無法復原。確定要連雲端一起刪除嗎？`,
-                '再次確認：刪除雲端資料'
+                '再次確認：刪除雲端資料',
+                { danger: true }
             );
             if (!ok || changed()) return;
 
@@ -1582,8 +1683,31 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             if (changed() || !cloudActive()) return;   // 等待期間登入狀態變了
             const { uid } = currentUser;
+            const { getDoc, deleteDoc } = window.firebaseModules;
+            const base = currentBase();
+            // 別的裝置可能剛改過：重讀雲端，備份要是真正被刪掉的那一份；讀不到就不刪。
+            // 版本和上次看到的不同就再問一次，問完重讀，直到沒有再變
+            let latest;
+            let seen = base.version || 0;
+            for (;;) {
+                try {
+                    const snap = await getDoc(getCloudDocRef(uid, deletedSlot));
+                    latest = snap.exists() ? snap.data() : null;
+                } catch (e) {
+                    console.error('[CLOUD] 刪除前讀取雲端存檔失敗', e);
+                    return customAlert('刪除失敗：讀不到雲端資料，沒辦法先備份，請檢查網路後再試一次。存檔沒有被刪除。');
+                }
+                if (changed() || !cloudActive()) return;
+                if (latest && ownedSlot.isNewer(latest)) return customAlert('刪除失敗：' + ownedSlot.NEWER_FORMAT);
+                if (!latest || (latest.version || 0) === seen) break;
+                seen = latest.version || 0;
+                if (!(await customConfirm(`其他裝置剛改過「${slotName}」，雲端內容和這個畫面不同。會先備份雲端最新的內容再刪除，確定仍要刪除嗎？`, '刪除存檔', { danger: true })) || changed() || !cloudActive()) return;
+            }
+            if (latest && seen !== (base.version || 0)) {
+                saveBackup(backupSlotData(pickFields(latest)));
+                if (hasUnsaved()) downloadJson(pickData({ backup: true }), `${slotName}_刪除前畫面備份_${dateStamp(true)}.json`);
+            } else saveBackup();
             try {
-                const { deleteDoc } = window.firebaseModules;
                 await deleteDoc(getCloudDocRef(uid, deletedSlot));
             } catch (e) {
                 console.error('[CLOUD] 刪除雲端存檔失敗', e);
@@ -1595,7 +1719,7 @@ document.addEventListener('DOMContentLoaded', () => {
             draftStore.removeSlot(uid, deletedSlot);
             sessionStorage.removeItem(getDataCacheKey(uid, deletedSlot));
             delete cloudSlotNames[deletedSlot];
-        }
+        } else saveBackup();
 
         // 這台電腦上的資料、本機清單與名稱也一併移除 (避免下次登入時被當成本機存檔再詢問上傳)
         clearLocalSlotData(deletedSlot);
@@ -1793,7 +1917,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 updateCloudStatus('offline', '尚未確認登入，上次未上傳的修改已還原，確認後自動上傳');
             } else {
-                updateCloudStatus('online', '雲端就緒 (快取)');
+                updateCloudStatus('offline', '確認登入中…');
                 console.log('[Optimization] 已從快取恢復資料，無需等待 Firebase');
             }
         } catch (e) {
@@ -1812,6 +1936,7 @@ document.addEventListener('DOMContentLoaded', () => {
         clearCloudDataCache();
         currentUser = null;
         isCloudMode = false;
+        cloudReadFailed = null;
         bootContext = null;
         dataOwnerUid = null;
         savedRev = editRev;
@@ -1834,7 +1959,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const uid = user.uid;
         const isStale = () => epoch !== authEpoch;
         settleAuth();
-        const editedLocally = lateLocalRev !== null && editRev > lateLocalRev;
+        const localRev = lateLocalRev;
+        const editedLocally = localRev !== null && editRev > localRev;
         lateLocalRev = null;
 
         const previousUid = dataOwnerUid || (currentUser ? currentUser.uid : null);
@@ -1845,8 +1971,9 @@ document.addEventListener('DOMContentLoaded', () => {
         isCloudLoading = true;
         openOwnedStore(user, { refresh: false });
 
+        let slotBroken = false;
         // 若已有資料 (來自 sessionStorage 快取)，不顯示 Loading
-        if (state.characters.length === 0) updateCloudStatus('saving', '正在從雲端載入...');
+        if (state.characters.length === 0 || cloudReadFailed) updateCloudStatus('saving', '正在讀取雲端…');
 
         try {
             // 先同步存檔清單 (可能會切換 currentSlot)，再讀取目前存檔的資料
@@ -1858,6 +1985,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 draftOk = true;
                 clearMemoryData();
                 bootContext = null;
+                dataOwnerUid = null;   // 畫面已清空，讀取失敗時不能當成上次的內容
             }
 
             const { getDoc } = window.firebaseModules;
@@ -1886,6 +2014,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 removable = [...group];
             }
             isCloudLoading = false;
+            cloudReadFailed = null;
 
             let retainedEdits = false;   // 載入期間的修改還留在畫面上 (沒被取代)
             if (decision === 'apply') {
@@ -1909,9 +2038,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 scheduleSave(200);
             } else if (cloudData) {
                 // 以雲端資料為準 (載入期間的編輯會被雲端資料取代)
-                cacheCloudData(uid, cloudData);
+                slotBroken = true;   // applyData 丟錯：雲端讀得到，只是這個存檔的內容看不懂
                 applyData(cloudData);
-                updateCloudStatus('online', `雲端就緒 (${getSelectedSlotText()})`);
+                slotBroken = false;
+                cacheCloudData(uid, cloudData);
+                updateCloudStatus('online', `已同步雲端 (${getSelectedSlotText()})`);
                 renderAll();
             } else if (hasLocalSlot(currentSlot)) {
                 // 雲端無資料：把瀏覽器本地資料備份上雲端 (與切換存檔時相同，改用本機資料)
@@ -1928,7 +2059,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 renderAll();
             } else {
                 updateTitle();
-                updateCloudStatus('online', '雲端就緒 (新資料)');
+                updateCloudStatus('online', '已同步雲端 (新存檔)');
                 renderAll();
                 if (hasSaveDuringLoad) {   // 載入期間的編輯還在畫面上，補存
                     retainedEdits = true;
@@ -1968,28 +2099,12 @@ document.addEventListener('DOMContentLoaded', () => {
             if (isStale()) return;
             isCloudLoading = false;
             console.error('[CLOUD] 讀取雲端資料錯誤', e);
-            // 雲端讀取失敗：改回本機清單與本機資料 (草稿留在本機，連線後重新整理會自動補存)
-            detachSave();
-            rescueUnsaved();
-            bootContext = null;
-            dataOwnerUid = null;
-            savedRev = editRev;
-            slotAttempts = [];
-            draftOk = true;
-            useLocalSlotList();
-            restoreLastSlot();
-            renderSlotOptions();
-            loadFromLocalStorage();
+            if (editedLocally) lateLocalRev = localRev;   // 重試成功後才提示本機另有修改
+            holdCloudScreen(slotBroken ? 'slot' : 'login', uid, slotBroken);   // 只有這個存檔壞掉時，仍可切到別的存檔
             renderAll();
-            isCloudMode = false;
-            updateTitle();
-            updateCloudStatus('offline', '雲端讀取錯誤');
-            if (draftStore.list(uid).length > 0) {
-                customAlert('有尚未上傳的修改保留在這台裝置，恢復連線後重新整理會自動補存。');
-            }
             if (hasSaveDuringLoad) {
                 hasSaveDuringLoad = false;
-                customAlert('載入完成前做的修改沒有保存（畫面已換成這台電腦的資料），請重新操作。');
+                customAlert('載入完成前做的修改沒有保存，讀到雲端存檔後請重新操作。');
             }
         }
     }
@@ -1997,7 +2112,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // 清除所有雲端資料快取 (登出後不留在這台電腦上)
     function clearCloudDataCache() {
         Object.keys(sessionStorage)
-            .filter((key) => key.startsWith(DATA_CACHE_PREFIX) || key.startsWith(SLOT_LIST_CACHE_PREFIX))
+            .filter((key) => [DATA_CACHE_PREFIX, SLOT_LIST_CACHE_PREFIX, NAMES_CACHE_PREFIX].some((prefix) => key.startsWith(prefix)))
             .forEach((key) => sessionStorage.removeItem(key));
     }
 
@@ -2016,6 +2131,7 @@ document.addEventListener('DOMContentLoaded', () => {
         currentUser = null;
         isCloudMode = false;
         isCloudLoading = false;
+        cloudReadFailed = null;
         bootContext = null;
         dataOwnerUid = null;
         savedRev = editRev;
@@ -2078,7 +2194,7 @@ document.addEventListener('DOMContentLoaded', () => {
             renderSlotOptions();
         }
         openOwnedStore(null);
-        updateCloudStatus('offline', '登入服務沒有回應 (離線模式)');
+        updateCloudStatus('error', '登入服務沒有回應・僅存本機');
         loadFromLocalStorage();
         renderAll();
         updateTitle();
@@ -2117,7 +2233,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             if (bootContext) {
                 // 畫面上是快取 / 草稿的內容：不碰本機存檔，修改繼續寫成草稿，連線後重新整理會自動補存
-                if (draftOk) updateCloudStatus('offline', '雲端連線逾時 (離線)，修改會保留在這台裝置，連線後重新整理會自動補存');
+                if (draftOk) updateCloudStatus('error', '登入服務沒有回應，修改會保留在這台裝置，連線後重新整理會自動補存');
                 return;
             }
             fallBackToLocal();
@@ -2172,8 +2288,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const back = modal.returnFocus;
             modal.returnFocus = null;
             if (wasOpen && back && back.isConnected && !back.disabled) back.focus({ preventScroll: true });
-            // 原按鈕重畫後已不在（例如從缺額摘要搬入），焦點退回摘要區，不掉到頁首
-            else if (wasOpen && back && !back.isConnected) $('stockSummary')?.focus({ preventScroll: true });
+            // 原按鈕重畫後已不在：表格裡的放回同一格，缺額摘要的退回摘要區，不掉到頁首
+            else if (wasOpen && back && !back.isConnected) {
+                const target = back.dataset.focusKey ? findFocusTarget({ key: back.dataset.focusKey }) : null;
+                (target || $('stockSummary'))?.focus({ preventScroll: true });
+            }
         }
     }
 
@@ -2197,9 +2316,12 @@ document.addEventListener('DOMContentLoaded', () => {
         $('alertOkBtn').onclick = () => toggleModal(DOM.alertModal, false);
     }
 
-    function customConfirm(message, title = '請確認') {
+    // danger：刪除、清空這類動作才用紅色確認鈕
+    function customConfirm(message, title = '請確認', { danger = false } = {}) {
         $('confirmTitle').textContent = title;
         $('confirmMessage').textContent = message;
+        $('confirmOkBtn').classList.toggle('btn-red', danger);
+        $('confirmOkBtn').classList.toggle('btn-main', !danger);
         toggleModal(DOM.confirmModal, true);
 
         return new Promise((resolve) => {
@@ -3664,6 +3786,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const name = state.recordName ? `${state.recordName}的果實分配` : '果實分配';
         if (DOM.mainTitle) DOM.mainTitle.textContent = name;
 
+        // 畫面不是雲端現在的內容 (讀取中、讀不到)：不能拿它的名稱改存檔清單，會把雲端的名稱洗掉
+        if (cloudReadFailed || isCloudLoading) return renderSlotOptions();
+
         const cache = getSlotNameCache();
         if (state.recordName && state.recordName.trim() !== '') cache[currentSlot] = state.recordName;
         else delete cache[currentSlot];
@@ -3672,6 +3797,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderAll() {
+        closeRowMenu({ focus: true });
+        noteFocus();
         syncOwnedNames();
         updateTitle();
         renderCharacters(DOM.modalCharacterSearch.value);
@@ -3685,7 +3812,11 @@ document.addEventListener('DOMContentLoaded', () => {
         updateFourthCounts();
 
         if (DOM.storageCharCount) DOM.storageCharCount.textContent = state.storageCharacters.length;
-        if (DOM.uncompletedCharCount) DOM.uncompletedCharCount.textContent = getUncompletedCharacterCount();
+        if (DOM.uncompletedCharCount) {
+            const todo = getUncompletedCharacterCount();
+            DOM.uncompletedCharCount.textContent = todo;
+            DOM.uncompletedCharCount.parentElement.dataset.tone = !todo && state.characters.length ? 'ok' : 'muted';
+        }
         if (DOM.mobileAssignCount) DOM.mobileAssignCount.textContent = getUncompletedCharacterCount();
         renderWorkbar();
         settleHistoryBase();
@@ -3895,7 +4026,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const sub = fruitOverview.stockSub(stockSummaryCache);
             set('wbStockSub', sub.text, sub.tone);
         }
-        set('wbAssignSub', null, getUncompletedCharacterCount() > 0 ? 'accent' : 'muted');
+        set('wbAssignSub', null, 'muted');
         const card = $('panelCharacter');
         if (card) card.classList.toggle('is-empty', state.characters.length === 0);
     }
@@ -3914,6 +4045,7 @@ document.addEventListener('DOMContentLoaded', () => {
             label.textContent = `鳥籠 ${i + 1}`;
             const select = document.createElement('select');
             select.id = `bank-slot-${i + 1}`;
+            setFocusKey(select, 'bank', '', i, 'fruit');
             select.innerHTML = optionsHtml;
             select.value = fruitName || '';
             select.classList.toggle('is-empty', !fruitName);
@@ -3938,6 +4070,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     transferBtn.className = 'btn btn-transfer';
                     transferBtn.innerHTML = '<i class="bi bi-arrow-left-right" aria-hidden="true"></i> 轉移果實';
                     transferBtn.onclick = () => initTransferModal(fruitName, 'bank', i);
+                    setFocusKey(transferBtn, 'bank', '', i, 'transfer');
                     container.appendChild(transferBtn);
                 } else {
                     const placeholder = document.createElement('div');
@@ -3981,6 +4114,7 @@ document.addEventListener('DOMContentLoaded', () => {
             renameBtn.setAttribute('aria-label', renameBtn.title);
             renameBtn.disabled = editDisabled();
             renameBtn.onclick = () => renameCharacter(name, 'main');
+            setFocusKey(renameBtn, 'list', name, '', 'rename');
 
             const delBtn = document.createElement('button');
             delBtn.type = 'button';
@@ -3990,6 +4124,7 @@ document.addEventListener('DOMContentLoaded', () => {
             delBtn.setAttribute('aria-label', delBtn.title);
             delBtn.disabled = editDisabled();
             delBtn.onclick = () => removeMainCharacter(name);
+            setFocusKey(delBtn, 'list', name, '', 'delete');
 
             actionDiv.appendChild(renameBtn);
             actionDiv.appendChild(delBtn);
@@ -4041,6 +4176,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 select.value = assigned[i] || '';
                 select.classList.toggle('is-empty', !assigned[i]);
                 select.setAttribute('aria-labelledby', `store-name-${rowIndex} store-col-${i + 1}`);
+                setFocusKey(select, 'storage', name, i, 'fruit');
                 select.disabled = editDisabled();
                 select.onchange = () => {
                     if (editDisabled()) return;
@@ -4065,16 +4201,20 @@ document.addEventListener('DOMContentLoaded', () => {
             renameBtn.setAttribute('aria-label', renameBtn.title);
             renameBtn.disabled = editDisabled();
             renameBtn.onclick = () => renameCharacter(name, 'storage');
+            setFocusKey(renameBtn, 'storage', name, '', 'rename');
 
             const delBtn = document.createElement('button');
             delBtn.type = 'button';
             delBtn.className = 'btn btn-red btn-icon-only';
             delBtn.innerHTML = '<i class="bi bi-trash" aria-hidden="true"></i>';
             delBtn.title = '刪除倉庫角色';
+            setFocusKey(delBtn, 'storage', name, '', 'delete');
             delBtn.setAttribute('aria-label', delBtn.title);
             delBtn.disabled = editDisabled();
             delBtn.onclick = async () => {
-                if (await confirmEdit(`確定刪除倉庫角色「${characterLabel(name)}」？`)) {
+                const held = (state.storageAssignments[name] || []).filter(Boolean);
+                const lost = held.length ? `\n身上的 ${held.length} 顆果實（${held.join('、')}）會一起清除。` : '\n身上沒有果實。';
+                if (await confirmEdit(`確定刪除倉庫角色「${characterLabel(name)}」？${lost}${UNDO_HINT}`, '刪除倉庫角色', { danger: true })) {
                     removeCharacter(name, 'storage');
                     commit();
                 }
@@ -4086,6 +4226,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 transferBtn.className = 'btn btn-transfer';
                 transferBtn.innerHTML = '<i class="bi bi-arrow-left-right" aria-hidden="true"></i> 轉移';
                 transferBtn.title = '轉移果實';
+                setFocusKey(transferBtn, 'storage', name, '', 'transfer');
                 transferBtn.setAttribute('aria-label', transferBtn.title);
                 transferBtn.disabled = editDisabled();
                 transferBtn.onclick = () => initTransferModal(null, 'storage', name);
@@ -4099,6 +4240,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderTable() {
+        closeRowMenu();
         DOM.fruitTableBody.innerHTML = '';
         const searchTerm = DOM.searchInput.value.trim().toLowerCase();
         const shouldFilter = DOM.filterModeCheckbox.checked;
@@ -4143,7 +4285,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const hasEmptyUi = !!(guide && noMatch && wrap);
         if (panel) panel.classList.toggle('is-empty', noChars);
         if (hasEmptyUi) {
-            guide.hidden = !noChars || !!ownedStorageError;   // 讀不到存檔時不要引導重新建立
+            guide.hidden = !noChars || !!ownedStorageError || !!cloudReadFailed;   // 讀不到存檔時不要引導重新建立
             noMatch.hidden = noChars || targetChars.length > 0;
             wrap.hidden = targetChars.length === 0;
         }
@@ -4155,7 +4297,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const fragment = document.createDocumentFragment();
         const optionsHtml = '<option value="">未選擇</option>' + getFruitOptionsHtml();
-        const rowMenuHtml = buildRowMenuHtml();
         const usageData = getFruitUsageData();
 
         targetChars.forEach((name, rowIndex) => {
@@ -4185,7 +4326,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 else progress.textContent = fruitOverview.progressText(counts);
                 meta.appendChild(progress);
             }
-            meta.appendChild(createRowMenu(name, nameId, rowMenuHtml));
+            const rowMenuBtn = createRowMenu(name, nameId);
+            setFocusKey(rowMenuBtn, 'main', name, '', 'menu');
+            meta.appendChild(rowMenuBtn);
             nameCell.append(nameSpan, meta);
             row.appendChild(nameCell);
 
@@ -4204,6 +4347,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const checkbox = document.createElement('input');
                 checkbox.type = 'checkbox';
+                setFocusKey(select, 'main', name, i, 'fruit');
+                setFocusKey(checkbox, 'main', name, i, 'got');
                 select.disabled = checkbox.disabled = editDisabled();
                 checkbox.checked = !!(state.fruitObtained[name] && state.fruitObtained[name][i]);
                 checkbox.setAttribute('aria-labelledby', `${labelIds} got-label`);
@@ -4241,6 +4386,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const pullBtn = document.createElement('button');
                     pullBtn.type = 'button';
                     pullBtn.className = 'btn btn-pull';
+                    setFocusKey(pullBtn, 'main', name, i, 'pull');
                     pullBtn.innerHTML = '<i class="bi bi-box-arrow-in-down" aria-hidden="true"></i><span class="pull-text">從庫存搬入</span>';
                     pullBtn.disabled = editDisabled();
                     const usage = usageData[assigned[i]];
@@ -4270,30 +4416,149 @@ document.addEventListener('DOMContentLoaded', () => {
         DOM.fruitTableBody.appendChild(fragment);
     }
 
-    function buildRowMenuHtml() {
-        const presets = PRESETS.map(({ btnId }, index) => {
-            const button = $(btnId);
-            return `<option value="preset:${index}">${escapeHtml(button ? button.textContent.trim() : `組合 ${index + 1}`)}</option>`;
-        }).join('');
-        return '<option value="" selected disabled hidden>操作</option>'
-            + `<optgroup label="套用組合">${presets}</optgroup>`
-            + '<optgroup label="這隻角色"><option value="clear">清除分配</option><option value="rename">重新命名</option>'
-            + `<option value="remove">${ownedSlot.isOwned(state) ? '移出主力' : '刪除角色'}</option></optgroup>`;
+    // ROW_MENU_BEGIN
+    // 角色列的「操作」：按鈕＋選單。全頁共用一個選單，用 fixed 定位才不會被表格的捲動框切掉
+    const rowMenu = document.createElement('div');
+    rowMenu.id = 'rowMenu';
+    rowMenu.className = 'row-menu-list';
+    rowMenu.setAttribute('role', 'menu');
+    rowMenu.hidden = true;
+    document.body.appendChild(rowMenu);
+    let rowMenuButton = null;   // 展開中的那顆「操作」
+    let rowMenuTop = 0;         // 展開時按鈕在畫面上的高度
+    const rowMenuItems = () => [...rowMenu.querySelectorAll('[role="menuitem"]')];
+
+    function rowMenuGroups() {
+        return [
+            ['套用組合', PRESETS.map(({ btnId }, index) => [`preset:${index}`, $(btnId) ? $(btnId).textContent.trim() : `組合 ${index + 1}`])],
+            ['這隻角色', [['clear', '清除分配'], ['rename', '重新命名'], ['remove', ownedSlot.isOwned(state) ? '移出主力' : '刪除角色']]]
+        ];
     }
 
-    function createRowMenu(name, nameId, html) {
-        const menu = document.createElement('select');
-        menu.className = 'row-menu';
-        menu.setAttribute('aria-labelledby', `${nameId} row-menu-label`);
-        menu.innerHTML = html;
-        menu.disabled = editDisabled();
-        menu.onchange = () => {
-            const action = menu.value;
-            menu.value = '';   // 立刻跳回「操作」
-            runRowAction(name, action);
-        };
-        return menu;
+    function closeRowMenu({ focus = false } = {}) {
+        if (!rowMenuButton) return;
+        const button = rowMenuButton;
+        rowMenuButton = null;
+        rowMenu.hidden = true;
+        button.setAttribute('aria-expanded', 'false');
+        if (focus) button.focus({ preventScroll: true });
     }
+
+    function openRowMenu(name, button, { last = false } = {}) {
+        closeRowMenu();
+        rowMenu.replaceChildren(...rowMenuGroups().map(([title, actions]) => {
+            const group = document.createElement('div');
+            group.setAttribute('role', 'group');
+            group.setAttribute('aria-label', title);
+            const heading = document.createElement('p');
+            heading.setAttribute('aria-hidden', 'true');
+            heading.textContent = title;
+            group.append(heading, ...actions.map(([action, text]) => {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.tabIndex = -1;
+                item.setAttribute('role', 'menuitem');
+                item.textContent = text;
+                item.classList.toggle('is-danger', action === 'remove' || action === 'clear');
+                item.onclick = () => { closeRowMenu({ focus: true }); runRowAction(name, action); };
+                return item;
+            }));
+            return group;
+        }));
+        rowMenu.setAttribute('aria-labelledby', button.getAttribute('aria-labelledby'));
+        rowMenu.hidden = false;
+        rowMenuButton = button;
+        button.setAttribute('aria-expanded', 'true');
+        // 靠右對齊按鈕；下面放不下就往上開
+        const box = button.getBoundingClientRect();
+        rowMenuTop = box.top;
+        const { offsetWidth: width, offsetHeight: height } = rowMenu;
+        const below = box.bottom + 4 + height <= window.innerHeight - 8;
+        const top = below ? box.bottom + 4 : box.top - 4 - height;
+        // 上下都放不下：開在按鈕左邊，不蓋住按鈕 (連點兩下會誤按選項)
+        const right = below || top >= 8 ? box.right : box.left - 4;
+        rowMenu.style.top = `${Math.max(8, Math.min(top, window.innerHeight - 8 - height))}px`;
+        rowMenu.style.left = `${Math.max(8, Math.min(right - width, document.documentElement.clientWidth - 8 - width))}px`;
+        rowMenuItems().at(last ? -1 : 0).focus({ preventScroll: true });
+    }
+
+    function createRowMenu(name, nameId) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'row-menu';
+        button.textContent = '操作';
+        button.setAttribute('aria-haspopup', 'menu');
+        button.setAttribute('aria-expanded', 'false');
+        button.setAttribute('aria-labelledby', `${nameId} row-menu-label`);
+        button.disabled = editDisabled();
+        button.onclick = () => (rowMenuButton === button ? closeRowMenu({ focus: true }) : openRowMenu(name, button));
+        button.onkeydown = (e) => {
+            if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+            e.preventDefault();
+            openRowMenu(name, button, { last: e.key === 'ArrowUp' });
+        };
+        return button;
+    }
+
+    function onRowMenuKey(e) {
+        const items = rowMenuItems();
+        const at = items.indexOf(document.activeElement);
+        const next = { ArrowDown: (at + 1) % items.length, ArrowUp: (at - 1 + items.length) % items.length, Home: 0, End: items.length - 1 }[e.key];
+        if (next !== undefined) {
+            e.preventDefault();
+            items[next].focus();
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            closeRowMenu({ focus: true });
+        } else if (e.key === 'Tab') closeRowMenu({ focus: true });   // 焦點先回按鈕，再照平常的順序移動
+    }
+
+    function bindRowMenu() {
+        rowMenu.addEventListener('keydown', onRowMenuKey);
+        document.addEventListener('pointerdown', (e) => {
+            if (rowMenuButton && !rowMenu.contains(e.target) && !rowMenuButton.contains(e.target)) closeRowMenu();
+        });
+        // 捲動後選單會和按鈕分開：按鈕真的移動了才收起 (剛移到按鈕時的捲動事件會晚一點才到)
+        window.addEventListener('scroll', () => {
+            if (rowMenuButton && Math.abs(rowMenuButton.getBoundingClientRect().top - rowMenuTop) > 4) closeRowMenu({ focus: true });
+        }, { capture: true, passive: true });
+        window.addEventListener('resize', () => closeRowMenu({ focus: true }));
+    }
+    // ROW_MENU_END
+
+    // FOCUS_KEEP_BEGIN
+    // 改一格就整表重畫，焦點所在的控制項會被換掉。重畫（或暫時停用）前記下它的 data-focus-key，之後放回同一格；
+    // 那個控制項不在了，就放到同一隻角色、同一列的其他控制項，不掉回頁首
+    let focusWanted = null;
+    const setFocusKey = (el, ...parts) => { el.dataset.focusKey = parts.join('/'); };   // 區域/角色/第幾格/種類
+    function noteFocus(el = document.activeElement) {
+        const key = el?.dataset?.focusKey;
+        if (!key) return;
+        const list = el.closest('tbody, #bankFruitSelectors, #characterList');
+        const row = list ? [...list.children].findIndex((child) => child.contains(el)) : -1;
+        focusWanted = { key, listId: list?.id, row };
+    }
+    function findFocusTarget({ key, listId, row }) {
+        const all = [...document.querySelectorAll('[data-focus-key]')].filter((el) => !el.closest('[hidden]'));
+        const slot = key.slice(0, key.lastIndexOf('/') + 1);
+        const owner = slot.slice(0, slot.lastIndexOf('/', slot.length - 2) + 1);
+        const list = listId ? $(listId) : null;
+        const line = list && row >= 0 ? list.children[Math.min(row, list.children.length - 1)] : null;
+        return all.find((el) => el.dataset.focusKey === key)
+            || (slot && all.find((el) => el.dataset.focusKey.startsWith(slot)))
+            || (owner && all.find((el) => el.dataset.focusKey.startsWith(owner)))
+            || (line && all.find((el) => line.contains(el))) || null;
+    }
+    function restoreFocus() {
+        if (!focusWanted) return;
+        const active = document.activeElement;
+        if (active && active !== document.body && !active.disabled) { focusWanted = null; return; }   // 使用者已經移到別處
+        const target = findFocusTarget(focusWanted);
+        if (target?.disabled) return;   // 還在存檔，下次重畫再放回去
+        focusWanted = null;
+        target?.focus({ preventScroll: true });
+    }
+    // FOCUS_KEEP_END
 
     // 「操作」選單與「快速分配組合」共用
     async function runRowAction(name, action) {
@@ -4748,6 +5013,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function refreshUpgradeButton(context = ownedContext) {
         if (!context || !authSettled || isCloudLoading) return;
         const button = $('ownedUpgradeBtn');
+        if (cloudReadFailed) { button.hidden = true; return; }
         const base = slotDocBase;
         try {
             const slots = await readOwnedSlots(context);
@@ -4762,6 +5028,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const ownedAccount = () => ownedSlot.activeAccount(ownedContext?.roster, state.ownedAccountId);
     const editNotice = () => {
+        if (cloudReadFailed) return cloudReadNotice();
         if (ownedStorageError) return ownedStorageError;
         if (state.ownedMigrationDeferred) return '此存檔保留為舊版唯讀。可從「升級到持有角色清單」重新選擇帳號。';
         if (!ownedSlot.isOwned(state)) return '';
@@ -4772,16 +5039,34 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         return '';
     };
+    const UNDO_HINT = '\n刪錯了可以按「復原」改回來。';
     const editDisabled = () => ownedBusy || migrationBusy || !!editNotice();
     const editContext = () => `${currentSlot}|${saveEpoch()}`;
     const stillEditing = (context) => context === editContext() && !editDisabled();
-    async function confirmEdit(message, title) {
+    async function confirmEdit(message, title, options) {
         const context = editContext();
-        return !editDisabled() && await customConfirm(message, title) && stillEditing(context);
+        return !editDisabled() && await customConfirm(message, title, options) && stillEditing(context);
+    }
+
+    // 持有清單還沒讀到時，用上次的角色名稱顯示 (只影響文字；清單讀到前不能編輯)
+    let namesCachedFrom = null;
+    function cachedUnits() {
+        if (!ownedSlot.isOwned(state) || !ownerUid()) return [];
+        try {
+            const units = JSON.parse(sessionStorage.getItem(NAMES_CACHE_PREFIX + ownerUid()))?.[state.ownedAccountId];
+            return Array.isArray(units) ? units : [];
+        } catch (e) {
+            return [];
+        }
     }
 
     function syncOwnedNames() {
-        const units = ownedAccount() ? ownedContext.roster.units[state.ownedAccountId] || [] : [];
+        const roster = ownedContext?.roster;
+        if (roster && ownedContext.uid && roster !== namesCachedFrom) {
+            namesCachedFrom = roster;
+            safeSessionSet(NAMES_CACHE_PREFIX + ownedContext.uid, JSON.stringify(roster.units));
+        }
+        const units = roster ? (ownedAccount() && roster.units[state.ownedAccountId]) || [] : cachedUnits();
         ownedUnits = new Map(units.map((unit) => [unit.id, unit]));
         ownedNumbers = ownedSlot.numberUnits([...(state.units ?? []), ...(state.storageUnits ?? [])]
             .map((id) => ownedUnits.get(id)).filter(Boolean));
@@ -4795,10 +5080,11 @@ document.addEventListener('DOMContentLoaded', () => {
         let mode = 'none';
         let text = '未綁定';
         let tip = '這個存檔還沒綁定持有清單的帳號';
-        if (ownedSlot.isOwned(state)) {
+        if (cloudReadFailed?.empty) { mode = 'error'; text = '無法確認'; tip = ''; }
+        else if (ownedSlot.isOwned(state)) {
             const account = ownedAccount();
             tip = '';
-            if (ownedStorageError || ownedContext?.error) { mode = 'error'; text = '無法確認'; }
+            if (ownedStorageError || ownedContext?.error || cloudReadFailed) { mode = 'error'; text = '無法確認'; }
             else if (!ownedContext?.roster || isCloudLoading) { mode = 'pending'; text = '確認中…'; }
             else if ((ownedContext.uid && slotSource !== 'cloud') || !account) { mode = 'missing'; text = '找不到帳號'; }
             else { mode = 'bound'; text = account.name; tip = `這個存檔的角色來自持有清單的帳號「${account.name}」`; }
@@ -4830,6 +5116,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 : '「建立新角色」：輸入名稱直接加入。「從抽卡統計匯入」：從抽卡紀錄裡挑角色。';
             hint.hidden = false;
         }
+        // 連上次的內容都沒有：只留說明與重試，不顯示一整頁的「還沒有角色」
+        const nothing = !!cloudReadFailed?.empty;
+        document.querySelector('.fruit-main').hidden = nothing;
+        $('workbar').hidden = nothing;
+        const retry = $('retryCloudBtn');
+        retry.hidden = !cloudReadFailed;
+        retry.disabled = isCloudLoading;
         renderSlotBinding();
         const selectors = [
             '#guideImportBtn', '#storagePickBtn', '#stockSummary button',
@@ -4842,9 +5135,11 @@ document.addEventListener('DOMContentLoaded', () => {
             '#confirmTransferBtn', '#confirmPullBtn'
         ];
         const disabled = editDisabled();
+        noteFocus();
         document.querySelectorAll(selectors.join(',')).forEach((control) => { control.disabled = disabled; });
         updateHistoryButtons();
         $('ownedUpgradeBtn').disabled = ownedBusy || migrationBusy;
+        restoreFocus();
     }
 
     function withBindingLock(context, work) {
@@ -5551,7 +5846,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function openOwnedMigration() {
-        if (slotOpBusy || ownedBusy || migrationBusy || blockedByAuth()) return;
+        if (slotOpBusy || ownedBusy || migrationBusy || blockedByAuth() || blockedByCloudRead()) return;
         const revision = ++upgradeRevision;
         const context = ownedContext;
         const modal = $('ownedUpgradeModal');
@@ -5677,7 +5972,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 讀取備份用的資料：保留畫面上的最新修改，其他存檔從雲端或本機讀取。
     async function readSlotBackup(slot) {
-        if (slot === currentSlot) return pickData({ backup: true });
+        if (slot === currentSlot && !cloudReadFailed) return pickData({ backup: true });
         if (cloudActive()) {
             const { getDoc } = window.firebaseModules;
             const snap = await getDoc(getCloudDocRef(currentUser.uid, slot));
@@ -5689,7 +5984,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function downloadBackup() {
         if (newerBlocked()) return customAlert(ownedStorageError);   // 畫面是空的，下載下來會是空白備份
-        const choice = await customChoice('要下載哪些存檔？', '下載備份', [
+        if (cloudReadFailed?.empty) return void blockedByCloudRead();
+        const choice = await customChoice('要下載哪些存檔？' + (cloudReadFailed ? '\n現在讀不到雲端，「目前存檔」是畫面上這份上次的內容。' : ''), '下載備份', [
             { value: 'current', label: `只下載目前存檔【${slotLabelOf(currentSlot)}】`, cls: 'btn-green' },
             { value: 'all', label: `下載全部存檔（${slotList.length} 個）`, cls: 'btn-blue' }
         ]);
@@ -5699,7 +5995,11 @@ document.addEventListener('DOMContentLoaded', () => {
             await refreshOwnedStore({ render: false });
             if (context !== editContext()) return;
             if (choice === 'current') {
-                downloadJson(pickData({ backup: true }), `${state.recordName || '果實分配'}_${dateStamp()}.json`);
+                const data = backupSlotData(pickData({ backup: true }));   // 清單讀得到就補上名稱
+                downloadJson(data, `${state.recordName || '果實分配'}_${dateStamp()}.json`);
+                if (cloudReadFailed && ownedSlot.isOwned(data) && !data.ownedSnapshot) {
+                    customAlert('已下載。現在讀不到「我的角色」，這份備份裡只有角色編號、沒有名稱。連線恢復後請再下載一次。');
+                }
             } else {
                 const slots = [];
                 for (const id of slotList) {
@@ -5781,16 +6081,26 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 載入備份：整段流程占用存檔操作鎖，載入期間不能切換 / 新增 / 刪除存檔
     async function importBackup(d, fileName) {
-        if (slotOpBusy || ownedBusy || migrationBusy || blockedByAuth()) return;
+        if (slotOpBusy || ownedBusy || migrationBusy || blockedByAuth() || blockedByCloudRead()) return;
         slotOpBusy = true;
         try {
             await importBackupFlow(d, fileName);
         } catch (error) {
-            customAlert('載入備份失敗：' + error.message);
+            customAlert('載入備份失敗：' + ownedErrorText(error));
         } finally {
             slotOpBusy = false;
             refreshUpgradeButton();
         }
+    }
+
+    // 這些備份的持有帳號已經綁在哪些存檔上：[{ id, name }]
+    async function boundSlots(list) {
+        const accounts = new Set(list.filter((data) => ownedSlot.isOwned(data)).map((data) => data.ownedAccountId));
+        if (!accounts.size) return [];
+        // 目前存檔看畫面就知道，不必讀雲端
+        if (accounts.size === 1 && ownedSlot.isOwned(state) && accounts.has(state.ownedAccountId)) return [{ id: currentSlot, name: slotLabelOf(currentSlot) }];
+        const slots = await readOwnedSlots(ownedContext);
+        return slots.filter(({ data }) => ownedSlot.isOwned(data) && accounts.has(data.ownedAccountId)).map(({ id, name }) => ({ id, name }));
     }
 
     async function importBackupFlow(d, fileName) {
@@ -5817,6 +6127,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const picked = chosen.map(({ name, data }) => ({ name: name || '', data: normalizeImportedData(data) }));
 
         if (picked.length > 1) {
+            const taken = await boundSlots(picked.map(({ data }) => data));
+            if (context !== editContext()) return;
+            if (taken.length) {
+                return customAlert(`沒有新增任何存檔：${taken.map((slot) => `【${slot.name}】`).join('、')}的帳號已經有存檔，不能再另存一份。\n請再載入一次，一次選一個存檔來還原。`);
+            }
             let added = 0;
             let result = 'ok';
             for (const { name, data } of picked) {
@@ -5836,14 +6151,22 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const [{ name, data }] = picked;
-        const slotName = slotLabelOf(currentSlot);
         const label = data.recordName || name || fileName;
-        const choices = [{ value: 'new', label: '另存成新存檔', cls: 'btn-green' }];
-        const sameBinding = ownedSlot.isOwned(state) && data.ownedAccountId === state.ownedAccountId;
-        if (!editDisabled() && (sameBinding || (!ownedSlot.isOwned(state) && !ownedSlot.isOwned(data)))) {
-            choices.push({ value: 'overwrite', label: `覆蓋目前存檔【${slotName}】`, cls: 'btn-red' });
+        // 一個持有帳號只能綁一個存檔：帳號已有存檔時不能另存，只能還原回那個存檔
+        const owner = ownedSlot.isOwned(data) ? (await boundSlots([data]))[0] : null;
+        if (context !== editContext()) return;
+        const elsewhere = owner && owner.id !== currentSlot;
+        const targetName = owner ? owner.name : slotLabelOf(currentSlot);
+        const choices = [];
+        if (!owner) choices.push({ value: 'new', label: '另存成新存檔', cls: 'btn-green' });
+        if (elsewhere) choices.push({ value: 'overwrite', label: `還原到【${targetName}】`, cls: 'btn-red' });
+        else if (!editDisabled() && (owner || (!ownedSlot.isOwned(state) && !ownedSlot.isOwned(data)))) {
+            choices.push({ value: 'overwrite', label: `覆蓋目前存檔【${targetName}】`, cls: 'btn-red' });
         }
-        const mode = await customChoice(`要怎麼載入「${label}」？`, '載入備份', choices);
+        if (!choices.length) return customAlert('現在不能載入這份備份：' + (editNotice() || '存檔正在更新，請稍候再試。'));
+        const mode = await customChoice(elsewhere
+            ? `「${label}」是【${targetName}】的備份，現在開著的是【${slotLabelOf(currentSlot)}】。\n還原會切換到【${targetName}】，先下載它目前的內容當備份，再換成這份備份。【${slotLabelOf(currentSlot)}】不會變。`
+            : `要怎麼載入「${label}」？`, '載入備份', choices);
         if (mode === null || context !== editContext()) return;
 
         if (mode === 'new') {
@@ -5854,15 +6177,23 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         // 覆蓋前先驗證引用，再把目前的資料下載成備份。
-        if (sameBinding) {
+        if (owner) {
             const accountContext = ownedContext;
             const roster = await enqueueOwned(accountContext, () => readOwnedRoster(accountContext));
             ownedSlot.resolveBinding(data, roster);
+            if (context !== editContext()) return;
         }
-        if (context !== editContext() || editDisabled()) return;
+        if (elsewhere) {
+            const auth = authEpoch;
+            if (!(await changeSlotCore(owner.id)) || auth !== authEpoch) return;   // 取消，或登入狀態變了
+            if (currentSlot !== owner.id || state.ownedAccountId !== data.ownedAccountId || editDisabled()) {
+                return customAlert(`沒有還原：【${targetName}】現在不能修改。${editNotice()}`);
+            }
+        } else if (context !== editContext() || editDisabled()) return;
+        const slotName = slotLabelOf(currentSlot);
         const current = pickData({ backup: true });
         downloadJson(current, `${current.recordName || '果實分配'}_覆蓋前備份_${dateStamp(true)}.json`);
-        applyData(sameBinding ? { ...state.legacy, ...activeFields(data) } : data, { keepHistory: true });
+        applyData(owner ? { ...state.legacy, ...activeFields(data) } : data, { keepHistory: true });
         commit();
         customAlert(`已載入「${label}」到【${slotName}】。覆蓋前的資料已下載備份，也可以按「復原」改回來。`);
     }
@@ -5943,7 +6274,8 @@ document.addEventListener('DOMContentLoaded', () => {
         document.addEventListener('keydown', (e) => {
             if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
             const tag = e.target.tagName;
-            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.isContentEditable) return;
+            // 勾選框、選單改完後焦點會留在原處，要能直接復原；只有打字的欄位交給瀏覽器
+            if ((tag === 'INPUT' && e.target.type !== 'checkbox') || tag === 'TEXTAREA' || e.target.isContentEditable) return;
             if (document.querySelector('.modal.show')) return;
             const key = e.key.toLowerCase();
             if (key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
@@ -5971,7 +6303,7 @@ document.addEventListener('DOMContentLoaded', () => {
         DOM.modalCharacterSearch.oninput = debounce(() => renderCharacters(DOM.modalCharacterSearch.value), SEARCH_DEBOUNCE_MS);
 
         $('resetCharacterList').onclick = async () => {
-            if (await confirmEdit('清空主力名單？\n這個存檔的全部主力角色與分配都會清除。', '清空主力名單')) {
+            if (await confirmEdit(`清空主力名單？\n這個存檔的 ${state.characters.length} 隻主力角色與分配都會清除。${UNDO_HINT}`, '清空主力名單', { danger: true })) {
                 state.characters = [];
                 state.fruitAssignments = {};
                 state.fruitObtained = {};
@@ -6006,7 +6338,10 @@ document.addEventListener('DOMContentLoaded', () => {
         $('confirmDeleteFruit').onclick = async () => {
             const name = DOM.deleteFruitSelect.value;
             if (!name) return;
-            if (await confirmEdit(`確定刪除「${name}」？`)) {
+            const count = (assignments) => Object.values(assignments).filter((list) => (list || []).includes(name)).length;
+            const places = [[count(state.fruitAssignments), '隻主力角色的分配'], [state.bankAssignments.filter((f) => f === name).length, '個鳥籠'],
+                [count(state.storageAssignments), '隻倉庫角色']].filter(([n]) => n).map(([n, unit]) => `${n} ${unit}`).join('、');
+            if (await confirmEdit(`確定刪除果實「${name}」？\n${places ? `會從 ${places}清掉這顆果實。` : '目前沒有角色或鳥籠在用這顆果實。'}${UNDO_HINT}`, '刪除果實', { danger: true })) {
                 const clearName = (f) => (f === name ? '' : f);
                 const before = { ...state.fruitAssignments };
                 Object.keys(state.fruitCategories).forEach((k) => {
@@ -6034,7 +6369,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function bindBankAndStorageEvents() {
         $('resetBank').onclick = async () => {
-            if (await confirmEdit(`確定重置所有 ${BANK_SLOTS} 個鳥籠的果實種類？`)) {
+            if (await confirmEdit(`確定清空所有 ${BANK_SLOTS} 個鳥籠？\n目前登記的 ${state.bankAssignments.filter(Boolean).length} 顆果實會清除。${UNDO_HINT}`, '重置所有鳥籠', { danger: true })) {
                 state.bankAssignments = Array(BANK_SLOTS).fill('');
                 commit();
             }
@@ -6088,7 +6423,7 @@ document.addEventListener('DOMContentLoaded', () => {
         $('resetPresetCharacter').onclick = () => clearAssignment(DOM.presetCharacterSelect.value);
 
         $('resetAssignments').onclick = async () => {
-            if (await confirmEdit('重置所有主力角色分配？')) {
+            if (await confirmEdit(`重置所有主力角色的分配？\n全部主力角色的果實與已獲得標記都會清除，角色會留著。${UNDO_HINT}`, '重置全部角色的分配', { danger: true })) {
                 const before = { ...state.fruitAssignments };
                 state.fruitAssignments = {};
                 state.fruitObtained = {};
@@ -6124,7 +6459,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // 清除一隻角色的分配：快速分配的「重置」與「操作」選單共用
     async function clearAssignment(char) {
         if (!char) return customAlert('請先選擇角色');
-        if (await confirmEdit(`重置「${characterLabel(char)}」的分配？`)) {
+        if (await confirmEdit(`重置「${characterLabel(char)}」的分配？\n這隻角色的果實與已獲得標記會清除。${UNDO_HINT}`, '清除分配', { danger: true })) {
             state.fruitAssignments[char] = [];
             state.fruitObtained[char] = [];
             const { name, notice } = ownedSlot.isOwned(state) ? { name: char } : tagCharacter(char, '');
@@ -6141,9 +6476,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const owned = ownedSlot.isOwned(state);
         const label = characterLabel(name);
         const message = owned
-            ? `把「${label}」移出主力？\n這隻角色的分配與已獲得標記會一起清除；持有清單裡的角色不會被刪。`
-            : `確定刪除「${label}」？\n這隻角色的分配與已獲得標記會一起清除。`;
-        if (!(await confirmEdit(message, owned ? '移出主力' : '刪除角色'))) return;
+            ? `把「${label}」移出主力？\n這隻角色的分配與已獲得標記會一起清除；持有清單裡的角色不會被刪。${UNDO_HINT}`
+            : `確定刪除「${label}」？\n這隻角色的分配與已獲得標記會一起清除。${UNDO_HINT}`;
+        if (!(await confirmEdit(message, owned ? '移出主力' : '刪除角色', { danger: true }))) return;
         removeCharacter(name, 'main');
         commit();
         if (DOM.characterModal.classList.contains('show')) renderCharacters(DOM.modalCharacterSearch.value);
@@ -6177,7 +6512,8 @@ document.addEventListener('DOMContentLoaded', () => {
         $('resetAllData').onclick = async () => {
             if (editDisabled() || blockedByAuth()) return;
             const slotName = getSelectedSlotText();
-            if (!(await confirmEdit(`確定要初始化【${slotName}】的所有資料嗎？此動作無法復原。`))) return;
+            if (!(await confirmEdit(`確定要初始化【${slotName}】嗎？\n這個存檔的角色、果實分配與鳥籠會全部清空，無法復原。清空前會自動下載一份備份。`, '全部初始化', { danger: true }))) return;
+            downloadJson(pickData({ backup: true }), `${slotName}_初始化前備份_${dateStamp(true)}.json`);
 
             if (ownedSlot.isOwned(state)) {
                 applyData({ ...activeFields(createDefaultState()), ...state.legacy, ...ownedSlot.empty(state.ownedAccountId) });
@@ -6214,7 +6550,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     updateCloudStatus('online', `雲端資料已清空 (${slotName})`);
                 } catch (e) {
                     console.error('[CLOUD] 清空雲端資料失敗', e);
-                    updateCloudStatus('offline', '雲端清空失敗');
+                    updateCloudStatus('error', '雲端清空失敗');
                     cloudFailed = true;
                 }
             }
@@ -6293,11 +6629,14 @@ document.addEventListener('DOMContentLoaded', () => {
         bindBankAndStorageEvents();
         bindAssignmentEvents();
         bindWorkbenchEvents();
+        bindRowMenu();
+        document.addEventListener('pointerdown', () => { focusWanted = null; }, true);
+        $('retryCloudBtn').onclick = retryCloudRead;
         bindResetAllEvent();
         bindGachaImportEvents();
         bindNameDisplay();
         $('ownedUpgradeBtn').onclick = openOwnedMigration;
-        window.addEventListener('focus', () => retryFailedTags());
+        window.addEventListener('focus', () => { if (cloudReadFailed) retryCloudRead(); else retryFailedTags(); });
         window.addEventListener('storage', ({ key }) => {
             if (key === O?.LOCAL_KEY && !ownedContext?.uid) refreshOwnedStore();
             if (!currentUser && key?.startsWith('ms.fruit.') && key.endsWith(OWNED_SLOT_KEY)) {

@@ -560,6 +560,7 @@
 .status-online { background: var(--ms-success); }
 .status-saving { background: var(--ms-warning); }
 .status-offline { background: var(--ms-text-faint); }
+.status-error { background: var(--ms-danger); }
 
 /* Bootstrap 按鈕：主要＝強調色、一般＝白底外框、危險＝紅色外框
    （篩選用的 .btn-check 標籤保留各自的分類顏色） */
@@ -933,7 +934,7 @@
 .disclosure-body p { margin: 0 0 6px; }
 .page-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--ms-border); color: var(--ms-text-muted); font-size: var(--ms-fs-sm); }
 .page-foot p { margin: 0; }
-.page-foot a { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; color: inherit; text-decoration: none; }
+.page-foot a { display: inline-flex; white-space: nowrap; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; color: inherit; text-decoration: none; }
 .page-foot a:hover { color: var(--ms-accent-text); text-decoration: underline; }
 
 @media (max-width: 767.98px) {

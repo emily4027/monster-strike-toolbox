@@ -46,9 +46,9 @@ const mk = (name0, status0, title0) => { const L = MODE === 'long'; return mk0(L
 const mk0 = (name, status, title) => MODE === 'out' ? OUTSET : PRE + FAKE(name, status, title) + (MODE === 'open' ? `document.querySelectorAll('.slot-menu').forEach(d=>d.open=true); await __h.sleep(200);` : '') + (MODE === 'edit' ? `document.getElementById('mode-toggle-btn')?.click(); await __h.sleep(600); document.querySelectorAll('.toast,#toast-message').forEach(e=>e.remove());` : '');
 const SHOTS = [
   { file: 'home'+SFX, url: '', keepChrome: true, setup: PRE + 'await __h.sleep(300);', target: `[document.body]` },
-  { file: 'gacha'+SFX, url: 'gacha/', keepChrome: true, setup: mk('範例玩家','雲端就緒 (已載入)'), target: `[document.body]` },
+  { file: 'gacha'+SFX, url: 'gacha/', keepChrome: true, setup: mk('範例玩家','雲端已同步'), target: `[document.body]` },
   { file: 'fruit'+SFX, url: 'fruit-assign/', keepChrome: true, setup: mk('範例玩家','已載入: 範例存檔','範例存檔'), target: `[document.body]` },
-  { file: 'bond'+SFX, url: 'bond/', keepChrome: true, setup: PRE + FAKE('範例玩家','雲端就緒 (已載入)'), target: `[document.body]` },
+  { file: 'bond'+SFX, url: 'bond/', keepChrome: true, setup: PRE + FAKE('範例玩家','已同步雲端'), target: `[document.body]` },
   { file: 'data-calendar'+SFX, url: '../monster-strike-gacha-data/', keepChrome: true, setup: PRE + 'await __h.sleep(1500);', target: `[document.body]` },
   { file: 'data-characters'+SFX, url: '../monster-strike-gacha-data/characters.html', keepChrome: true, setup: PRE + 'await __h.sleep(1500);', target: `[document.body]` },
   { file: 'data-owned'+SFX, url: '../monster-strike-gacha-data/owned.html', keepChrome: true, setup: PRE + 'await __h.sleep(1500);', target: `[document.body]` },

@@ -37,7 +37,7 @@ const SHOTS = [
     // 抽卡統計
     { file: 'gacha/help/gacha-2-form.webp', url: 'gacha/', setup: `
         __h.click('#mode-toggle-btn'); await __h.sleep(500);
-        const ev = __h.$('#event-select'); ev.value = ev.options[1].value; ev.dispatchEvent(new Event('change', { bubbles: true }));
+        const ev = __h.$('#event-select'); ev.value = [...ev.options].find((o) => o.text.includes('神祭')).value; ev.dispatchEvent(new Event('change', { bubbles: true }));
         __h.set('#account-select', '帳號A'); __h.set('#pulls', '30'); await __h.sleep(300);`,
       target: `[__h.$('#date').closest('[class*=col]'), __h.$('#pulls').closest('[class*=col]')]` },
     { file: 'gacha/help/gacha-3-chars.webp', url: 'gacha/', setup: `

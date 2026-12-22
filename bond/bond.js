@@ -209,7 +209,7 @@
         b.overrideBasis = overrideBasisFor(b, myLevel, settings);
     }
 
-    // 「已經滿了」：比估計的早跑滿 → 立刻達成，上限改成目前的場數
+    // 「已經羈完」：比估計的早跑滿 → 立刻達成，上限改成目前的場數
     function markFull(bond, myLevel, settings, today) {
         if (isCompletedToday(bond, today)) return { bond, completion: null, blocked: true };
         const b = cloneBond(bond);
@@ -222,8 +222,8 @@
     const canUndoCompletion = (bond, today) =>
         !!bond.lastCompletion && bond.lastCompletion.date === today && bond.lastCompletedDate === today;
 
-    // 「還沒滿」：撤銷今天這次達成。自動達成的，上限改成「達成時的場數 + 1」；
-    //   自己按「已經滿了」達成的 (誤按)，上限還原成按之前的，newLimit 為 null
+    // 「還沒羈完」：撤銷今天這次達成。自動達成的，上限改成「達成時的場數 + 1」；
+    //   自己按「已經羈完」達成的 (誤按)，上限還原成按之前的，newLimit 為 null
     function notFullYet(bond, myLevel, settings, today) {
         if (!canUndoCompletion(bond, today)) return { bond, undone: false };
         const b = cloneBond(bond);
@@ -372,7 +372,7 @@
         return b;
     }
 
-    // 「還沒滿」：今天羈完而退出的隊友放回隊伍，並撤銷這次達成 (上限見 notFullYet)
+    // 「還沒羈完」：今天羈完而退出的隊友放回隊伍，並撤銷這次達成 (上限見 notFullYet)
     function undoDoneToday(account, entryId, settings, today, now = Date.now()) {
         const acc = JSON.parse(JSON.stringify(account));
         const entry = acc.history.find((e) => e.id === entryId);
@@ -563,7 +563,7 @@
     //   3. 舊版資料 (隊友資料直接存在羈絆裡) → 移到名單，同名同社群帳號合併成一筆
     //   4. 等級差跨格或每場體力改變 → 清掉失效的修正場數
     // 回傳新資料與清掉幾段的修正值
-    // today 有給的話：今天已羈完的隊友自動退出隊伍 (移到歷史，保留進度與「還沒滿」需要的資料)，空出位子給其他隊友
+    // today 有給的話：今天已羈完的隊友自動退出隊伍 (移到歷史，保留進度與「還沒羈完」需要的資料)，空出位子給其他隊友
     function normalizeData(data, today = null) {
         const d = JSON.parse(JSON.stringify(data));
         if (!Array.isArray(d.roster)) d.roster = [];

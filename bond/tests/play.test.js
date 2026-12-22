@@ -28,20 +28,20 @@ function playRound(previous) {
     return { preview, message: ui.context.message };
 }
 
-test('第一場預告與記錄都是 4 段，保留達成提示', () => {
+test('第一場預告與記錄都是 4 段，保留羈完提示', () => {
     const { preview, message } = playRound(0);
     assert.match(preview.label, /4 段/);
-    assert.match(message, /\+4 段.*達成/);
+    assert.match(message, /\+4 段.*羈完：/);
     assert.doesNotMatch(message, /略過/);
 });
 
-test('第二場只預告及記錄 2 段，提示略過今天已完成的 2 段', () => {
+test('第二場只預告及記錄 2 段，提示略過今天已羈完的 2 段', () => {
     const { preview, message } = playRound(1);
     assert.match(preview.label, /2 段/);
-    assert.match(message, /\+2 段（2 段今天已完成，已略過）/);
+    assert.match(message, /\+2 段（2 段今天已羈完，已略過）/);
 });
 
-test('選取的組合今天全部已完成時預告 0 段，停用記錄', () => {
+test('選取的組合今天全部已羈完時預告 0 段，停用記錄', () => {
     const { preview } = playRound(2);
     assert.match(preview.label, /0 段/);
     assert.equal(preview.disabled, true);

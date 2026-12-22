@@ -491,6 +491,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     window.addEventListener('storage', (e) => {
         try { if (e.storageArea && e.storageArea !== localStorage) return; } catch (error) { return; }
+        if (e.key === ACCOUNT_COLORS_KEY) { if (e.newValue !== null) mergeColors(); return; }
         if (store.get(S.keys.lastUid) !== tabState.getOwner() || e.newValue === null) return;
         if (e.key !== S.keys.data && e.key !== S.keys.stamp + tabState.getOwner()
             && e.key !== S.keys.unsynced && e.key !== S.keys.emptied) return;
@@ -785,7 +786,42 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 自己的每個帳號一個固定顏色 (分頁、今天一起打都用同一個顏色，比較好認)
     const ACCOUNT_COLORS = ['#5c6bc0', '#26a69a', '#ef6c00', '#8e24aa', '#1e88e5', '#6d4c41', '#c0ca33', '#d81b60'];
-    const accColor = (id) => ACCOUNT_COLORS[Math.max(0, data.accounts.findIndex((a) => a.id === id)) % ACCOUNT_COLORS.length];
+    // 帳號顏色固定跟著帳號，刪掉別的帳號也不換色
+    const ACCOUNT_COLORS_KEY = 'bond_account_colors_v1';   // { 帳號 id: 第幾個顏色 }，只存在這台電腦
+    const readColors = () => {
+        try {
+            const v = JSON.parse(store.get(ACCOUNT_COLORS_KEY) || '{}');
+            return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+        } catch (e) { return {}; }
+    };
+    let colorOf = readColors();
+    const hasColor = (id) => Object.hasOwn(colorOf, id) && Number.isInteger(colorOf[id]) && colorOf[id] >= 0 && colorOf[id] < ACCOUNT_COLORS.length;
+    // 直接寫 localStorage、失敗就算了：不用 store.set，免得佔掉「修改可能沒存到」那次提醒
+    const saveColors = () => { try { localStorage.setItem(ACCOUNT_COLORS_KEY, JSON.stringify(colorOf)); } catch (e) { /* 這次開著的期間照樣有顏色 */ } };
+    // 別的分頁也配了顏色：合在一起；兩邊同時寫、對方蓋掉這裡配的就補回去
+    function mergeColors() {
+        const saved = readColors();
+        const lost = Object.keys(colorOf).some((id) => !Object.hasOwn(saved, id));
+        colorOf = { ...colorOf, ...saved };
+        if (lost) saveColors();
+    }
+    // 還沒有顏色的帳號：先用排列位置的顏色 (和舊版一樣)；被用過就換沒用過的，再不行換目前沒人用的
+    function assignColors() {
+        if (data.accounts.every((a) => hasColor(a.id))) return;
+        colorOf = { ...colorOf, ...readColors() };   // 別的分頁可能剛配過
+        const used = new Set(data.accounts.filter((a) => hasColor(a.id)).map((a) => colorOf[a.id]));
+        const known = new Set(Object.values(colorOf));   // 包含刪掉的、別的登入帳號的：避開才不會之後撞色
+        data.accounts.forEach((a, i) => {
+            if (hasColor(a.id)) return;
+            const byOrder = i % ACCOUNT_COLORS.length;
+            const order = [byOrder, ...ACCOUNT_COLORS.keys()];
+            colorOf[a.id] = order.find((n) => !known.has(n)) ?? order.find((n) => !used.has(n)) ?? byOrder;
+            used.add(colorOf[a.id]);
+            known.add(colorOf[a.id]);
+        });
+        saveColors();
+    }
+    const accColor = (id) => { assignColors(); return ACCOUNT_COLORS[hasColor(id) ? colorOf[id] : 0]; };
     const accPill = (id) => h('span', { class: 'acc-pill', style: `--acc:${accColor(id)}`, text: accountName(id) || '?' });
     const pillsJoined = (ids) => ids.flatMap((id, i) => (i ? [h('span', { class: 'acc-plus', text: '+' }), accPill(id)] : [accPill(id)]));
 
@@ -793,7 +829,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const DOUBLE_CLICK_MS = 700;   // 連點「打完這場」只記一場
     let lastPlay = null;           // 剛記的那場 { before, after, members, at }，給「復原這場」用
     let finishedMembers = [], lastResult = null, lastPlayed = [];
-    const autoRemoved = new Set();   // 全部羈完而自動取消的同行隊友，按「還沒滿」時一起選回來
+    const autoRemoved = new Set();   // 全部羈完而自動取消的同行隊友，按「還沒羈完」時一起選回來
     const action = (label, onclick, props = {}) => h('button', { type: 'button', class: 'text-action', onclick, ...props }, label);
     const accountName = (id) => data.accounts.find((a) => a.id === id)?.name;
     function memberLabel(id) {
@@ -804,7 +840,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return duplicate ? `${member.name}（${L.playerName(player)}）` : member.name;
     }
 
-    // joining：這次要一起打、還沒加入隊伍的段數。先算進未完成，記錄第一場時數字才不會突然變多
+    // joining：這次要一起打、還沒加入隊伍的段數。先算進還沒羈完，記錄第一場時數字才不會突然變多
     function getTodayOverview(joining = 0) {
         // 自己帳號間的同一段只算一次。
         const once = (acc, e) => !e.partnerAccountId || !data.accounts.some((a) => a.id === e.partnerAccountId) || acc.id < e.partnerAccountId;
@@ -812,7 +848,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const done = data.accounts.reduce((n, acc) => n + acc.history.filter((e) => e.lastCompletedDate === today() && once(acc, e)).length, 0);
         return h('div', { class: 'today-overview' }, '今日進度・全部帳號',
             pending ? h('div', { class: 'totals' },
-                h('span', {}, h('strong', {}, pending), ' 段未完成'),
+                h('span', {}, h('strong', {}, pending), ' 段還沒羈完'),
                 h('span', {}, h('strong', {}, done), ' 段已羈完'))
                 : h('div', {}, done ? `今天已羈完 ${done} 段，目前隊伍已清空` : '目前沒有隊伍中的羈絆'));
     }
@@ -828,7 +864,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function skippedSummary(skipped) {
         const done = skipped.filter((s) => s.reason === 'doneToday').length;
         const full = skipped.filter((s) => s.reason === 'full');
-        const reasons = [done && `${done} 段今天已完成`, full.length && `${full.length} 段隊伍已滿`].filter(Boolean);
+        const reasons = [done && `${done} 段今天已羈完`, full.length && `${full.length} 段隊伍已滿`].filter(Boolean);
         return { done, full, text: reasons.length ? `略過 ${done + full.length} 段：${reasons.join('、')}` : '' };
     }
 
@@ -1103,16 +1139,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const { done, full, text } = skippedSummary(r.skipped);
         lastResult = `✓ 已記錄 ${r.added} 段`
             + (text ? `，${text}` : '')
-            + (r.completions.length ? `，其中 ${r.completions.length} 段羈絆達成\n`
+            + (r.completions.length ? `，其中 ${r.completions.length} 段羈完\n`
                 + r.completions.map((c) => `${accountName(c.accountId)} × ${memberLabel(c.memberId)}`).join('、') : '');
         renderPlay(finishedMembers.length ? 'playFinished' : 'recordPlayBtn');
-        const parts = [`+${r.added} 段` + (done ? `（${done} 段今天已完成，已略過）` : '')];
-        if (r.completions.length) parts.push('達成：' + r.completions.map((c) => `${accountName(c.accountId)}×${memberLabel(c.memberId)} 第 ${c.completion.number} 次 ${c.completion.reward.name}`).join('；'));
+        const parts = [`+${r.added} 段` + (done ? `（${done} 段今天已羈完，已略過）` : '')];
+        if (r.completions.length) parts.push('羈完：' + r.completions.map((c) => `${accountName(c.accountId)}×${memberLabel(c.memberId)} 第 ${c.completion.number} 次 ${c.completion.reward.name}`).join('；'));
         if (full.length) parts.push('隊伍已滿沒加進去：' + full.map((s) => `${accountName(s.accountId)}×${memberLabel(s.memberId)}`).join('、'));
         if (r.completions.length === 1 && !full.length) {
             const c = r.completions[0];
-            showToast(parts.join('。'), 'reward', { label: '還沒滿', run: () => undoCompletion(c.accountId, c.bondId) });
-        } else if (r.completions.length) showToast(parts.join('。') + '（還沒滿的話，到帳號底下「今天已羈完」按「還沒滿」）', 'reward');
+            showToast(parts.join('。'), 'reward', { label: '還沒羈完', run: () => undoCompletion(c.accountId, c.bondId) });
+        } else if (r.completions.length) showToast(parts.join('。') + '（其實還沒羈完的話，到帳號底下「今天已羈完」按「還沒羈完」）', 'reward');
         else showToast(parts.join('。'), full.length ? 'error' : 'success');
     }
 
@@ -1194,7 +1230,7 @@ document.addEventListener('DOMContentLoaded', () => {
             : h('div', { class: 'bond-social' }, icon(PLATFORM_ICONS[bond.partnerSocial.platform] || PLATFORM_ICONS.其他), ' ', socialLabel(bond.partnerSocial));
 
         const needBox = s.completedToday
-            ? h('div', { class: 'need-box done' }, h('div', { class: 'need-main' }, '今天已達成'),
+            ? h('div', { class: 'need-box done' }, h('div', { class: 'need-main' }, '今天已羈完'),
                 h('div', { class: 'need-sub', text: '明天再繼續' }))
             : h('div', { class: 'need-box' },
                 h('div', { class: 'need-main', text: `還差 ${s.remainingGames} 場` }),
@@ -1210,19 +1246,19 @@ document.addEventListener('DOMContentLoaded', () => {
         const buttons = s.completedToday
             ? h('div', { class: 'btn-row' },
                 L.canUndoCompletion(bond, t)
-                    ? h('button', { type: 'button', class: 'btn btn-outline-secondary', onclick: () => undoCompletion(acc.id, bond.id) }, '還沒滿？撤銷今天這次')
-                    : h('button', { type: 'button', class: 'btn btn-outline-secondary', disabled: true }, '今天已達成'))
+                    ? h('button', { type: 'button', class: 'btn btn-outline-secondary', onclick: () => undoCompletion(acc.id, bond.id) }, '還沒羈完？撤銷今天這次')
+                    : h('button', { type: 'button', class: 'btn btn-outline-secondary', disabled: true }, '今天已羈完'))
             : h('div', { class: 'btn-row' },
                 // 記錄場數統一在「今天一起打」；這裡只留修正用的按鈕
                 h('button', { type: 'button', class: 'btn btn-outline-secondary', 'aria-label': bond.partnerGameName + '，記錯了，減 1 場', disabled: s.played === 0, onclick: () => minusGame(acc.id, bond.id) }, '−1 場（記錯了）'),
-                h('button', { type: 'button', class: 'btn btn-outline-success', onclick: () => markFull(acc.id, bond.id) }, '已經滿了'));
+                h('button', { type: 'button', class: 'btn btn-outline-success', onclick: () => markFull(acc.id, bond.id) }, '已經羈完'));
 
         const nextNo = bond.cycleCount + 1;
         const nextReward = L.rewardFor(nextNo);
         const ticket = L.ticketInfo(bond.cycleCount, s.completedToday);
         let ticketText;
         let ticketNow = false;
-        if (ticket.todayGetsTicket) { ticketText = '今天達成就能拿到寶珠交換券'; ticketNow = true; }
+        if (ticket.todayGetsTicket) { ticketText = '今天羈完就能拿到寶珠交換券'; ticketNow = true; }
         else if (ticket.tomorrowGetsTicket) { ticketText = '寶珠券還差 1 天（明天）'; }
         else ticketText = `寶珠券還差 ${ticket.days} 天（${ticket.includesToday ? '含今天' : '從明天起算'}，第 ${ticket.ticketNo} 次）`;
 
@@ -1244,8 +1280,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 buttons),
             h('div', { class: 'reward-info' },
                 h('div', { class: 'bar-row' },
-                    h('span', { class: 'bar-label', text: `本輪已達成 ${bond.cycleCount} / ${L.CYCLE_LENGTH} 次` + (bond.totalCycles ? `・已完成 ${bond.totalCycles} 輪` : '') }),
-                    progress(Math.round((bond.cycleCount / L.CYCLE_LENGTH) * 100), 'cycle', '本輪達成次數')),
+                    h('span', { class: 'bar-label', text: `本輪已羈完 ${bond.cycleCount} / ${L.CYCLE_LENGTH} 次` + (bond.totalCycles ? `・已完成 ${bond.totalCycles} 輪` : '') }),
+                    progress(Math.round((bond.cycleCount / L.CYCLE_LENGTH) * 100), 'cycle', '本輪羈完次數')),
                 h('div', { class: 'reward-line' + (nextReward.orbTicket ? ' orb' : ''), text: `下一次：第 ${nextNo} 次 ${nextReward.name}` }),
                 h('div', { class: 'ticket-line' + (ticketNow ? ' now' : ''), text: ticketText }),
                 h('div', { class: 'btn-row' },
@@ -1256,7 +1292,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function doneTodaySection(acc, doneToday) {
         if (doneToday.length === 0) return null;
         const t = today();
-        // 預設收起來，點開才看每一位拿到的獎勵和「還沒滿」
+        // 預設收起來，點開才看每一位拿到的獎勵和「還沒羈完」
         return h('details', { class: 'done-today', id: 'doneToday', tabindex: '-1' },
             h('summary', { class: 'section-title' }, icon('bi-check2-circle'), ` 今天已羈完（${doneToday.length}）`),
             h('ul', { class: 'list-group mt-2' }, doneToday.map((e) => {
@@ -1267,7 +1303,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     h('span', { class: 'meta', text: `第 ${number} 次：${reward.name}` }),
                     h('span', { class: 'actions' },
                         L.canUndoCompletion(e, t)
-                            ? h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', onclick: () => undoCompletion(acc.id, e.id) }, '還沒滿？放回隊伍')
+                            ? h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', onclick: () => undoCompletion(acc.id, e.id) }, '還沒羈完？放回隊伍')
                             : null));
             })));
     }
@@ -1298,8 +1334,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function reportCompletion(acc, bond, completion) {
-        const nameText = `${bond.partnerGameName} 第 ${completion.number} 次達成：${completion.reward.name}`;
-        showToast(nameText, 'reward', { label: '還沒滿', run: () => undoCompletion(acc.id, bond.id) });
+        const nameText = `${bond.partnerGameName} 第 ${completion.number} 次羈完：${completion.reward.name}`;
+        showToast(nameText, 'reward', { label: '還沒羈完', run: () => undoCompletion(acc.id, bond.id) });
     }
 
     function minusGame(accId, bondId) {
@@ -1312,8 +1348,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!b) return;
             const played = b.gamesPlayed || 0;
             const msg = played >= 1
-                ? `確定「${b.partnerGameName}」已經跑滿了？\n會算達成一次，之後跑滿上限改成 ${played} 場。`
-                : `確定「${b.partnerGameName}」已經跑滿了？\n目前沒有記錄場數，會算達成一次，上限不變。`;
+                ? `確定「${b.partnerGameName}」已經羈完了？\n會算羈完一次，之後改成打 ${played} 場就羈完。`
+                : `確定「${b.partnerGameName}」已經羈完了？\n目前沒有記錄場數，會算羈完一次，需要的場數不變。`;
             if (!confirm(msg)) return;
             let r;
             commit(() => { r = L.markFull(b, acc.level, data.settings, today()); replaceBond(acc, r.bond); });
@@ -1321,7 +1357,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // 「還沒滿」：羈完的隊友已經退出隊伍 (在歷史裡)，放回隊伍並撤銷這次
+    // 「還沒羈完」：羈完的隊友已經退出隊伍 (在歷史裡)，放回隊伍並撤銷這次
     function undoCompletion(accId, bondId) {
         withAccount(accId, (acc) => {
             const e = acc.history.find((x) => x.id === bondId);
@@ -1339,7 +1375,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 store.set(PLAY_MEMBERS_KEY, JSON.stringify(playMembers));
             }
             commit(() => { data.accounts = data.accounts.map((a) => (a.id === accId ? r.account : a)); });
-            showToast(`已放回隊伍，${e.partnerGameName} ${r.newLimit ? `之後跑滿上限改成 ${r.newLimit} 場` : '跑滿上限維持原本的'}`, 'info');
+            showToast(`已放回隊伍，${e.partnerGameName} ${r.newLimit ? `之後改成打 ${r.newLimit} 場羈完` : '需要的場數維持原本的'}`, 'info');
         });
     }
 
@@ -1584,7 +1620,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             rows.push(h('div', { class: 'progress-row', 'data-pair': String(i) },
                 h('div', { class: 'progress-who' }, h('strong', { text: pair.label }), h('span', { class: 'roster-meta', text: status })),
-                h('label', { class: 'inline-field' }, '本輪已達成', num('p-cycle', 0, L.CYCLE_LENGTH - 1, e ? e.cycleCount : '', '本輪已達成次數'), `/ ${L.CYCLE_LENGTH} 次`),
+                h('label', { class: 'inline-field' }, '本輪已羈完', num('p-cycle', 0, L.CYCLE_LENGTH - 1, e ? e.cycleCount : '', '本輪已羈完次數'), `/ ${L.CYCLE_LENGTH} 次`),
                 h('label', { class: 'inline-field' }, '已完成', num('p-rounds', 0, 9999, e ? e.totalCycles : '', '已完成輪數'), '輪'),
                 h('label', { class: 'form-check-label d-inline-flex align-items-center gap-1' },
                     h('input', { type: 'checkbox', class: 'form-check-input m-0 p-today', checked: !!(e && e.lastCompletedDate === t) }), '今天已羈完')));

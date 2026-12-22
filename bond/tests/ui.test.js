@@ -67,7 +67,7 @@ test('滿隊和今天已完成同時出現時，預告與正式結果各自交�
             data.accounts[0] = L.selectPartner(data.accounts[0], { type: 'player', id }, '2026-11-08').account;
         }
     });
-    const reasons = /2 段.*略過 2 段：1 段今天已完成、1 段隊伍已滿/;
+    const reasons = /2 段.*略過 2 段：1 段今天已羈完、1 段隊伍已滿/;
     assert.match(ui.get('playPreview').label, reasons);
     assert.match(ui.get('playAnnouncement').textContent, reasons);
     ui.click('recordPlayBtn');
@@ -163,19 +163,19 @@ test('清空、收合、恢復與改組，空陣列不等於預設值', () => {
 test('匿名範例連打兩場，正確加入、略過、完成並從完成清單撤銷', () => {
     const ui = screen(fixture(), members);
     const { click, get, context } = ui;
-    assert.match(byClass(ui, 'today-overview'), /4 段未完成0 段已羈完/, '要一起打、還沒加入的 1 段也算，記錄後總數不變');
+    assert.match(byClass(ui, 'today-overview'), /4 段還沒羈完0 段已羈完/, '要一起打、還沒加入的 1 段也算，記錄後總數不變');
     assert.match(get('joinList').label, /帳號A × 乙的小號/);
     assert.match(get('scheduleToggle').label, /預計 2 場/);
     assert.match(get('playPreview').label, /4 段/);
     click('recordPlayBtn');
     assert.equal(ui.run('document.activeElement.id'), 'recordPlayBtn');
-    assert.match(get('playResult').label, /已記錄 4 段.*2 段羈絆達成/);
+    assert.match(get('playResult').label, /已記錄 4 段.*2 段羈完/);
     assert.deepEqual(context.data.accounts.map((a) => a.history[0].partnerPlayerId), ['p_b', 'p_a']);
-    assert.match(byClass(ui, 'today-overview'), /2 段未完成2 段已羈完/);
+    assert.match(byClass(ui, 'today-overview'), /2 段還沒羈完2 段已羈完/);
     assert.match(get('scheduleToggle').label, /預計 1 場/);
-    assert.match(get('playPreview').label, /預計 2 段.*略過 2 段：2 段今天已完成/);
+    assert.match(get('playPreview').label, /預計 2 段.*略過 2 段：2 段今天已羈完/);
     click('recordPlayBtn');
-    assert.match(get('playResult').label, /已記錄 2 段.*略過 2 段：2 段今天已完成/);
+    assert.match(get('playResult').label, /已記錄 2 段.*略過 2 段：2 段今天已羈完/);
     assert.match(get('playResult').label, /帳號A × 甲的大號、帳號B × 乙的小號/);
     assert.match(byClass(ui, 'today-overview'), /今天已羈完 4 段/);
     assert.equal(ui.saved.bond_play_members_v1, '[]');
@@ -183,7 +183,7 @@ test('匿名範例連打兩場，正確加入、略過、完成並從完成清�
     assert.equal(ui.run('document.activeElement.id'), 'playFinished');
     ui.find((e) => e.label === '查看今天已羈完').click();
     assert.ok(get('doneToday').open);
-    ui.find((e) => e.tag === 'button' && e.label === '還沒滿？放回隊伍').click();
+    ui.find((e) => e.tag === 'button' && e.label === '還沒羈完？放回隊伍').click();
     assert.equal(context.data.accounts[0].bonds.length, 1);
 });
 
@@ -236,11 +236,11 @@ test('自己帳號互羈只計一次、占位且不跟著加場，單筆完成�
     const data = fixture();
     data.accounts[0] = L.selectPartner(data.accounts[0], { type: 'account', id: 'acc_b' }, '2026-11-08').account;
     const ui = screen(L.normalizeData(data, '2026-11-08').data, ['p_a']);
-    assert.match(byClass(ui, 'today-overview'), /4 段未完成/);
+    assert.match(byClass(ui, 'today-overview'), /4 段還沒羈完/);
     assert.equal(ui.context.data.accounts[1].bonds.length, 3);
     ui.click('recordPlayBtn');
     for (const a of ui.context.data.accounts) assert.equal(a.bonds.find((b) => b.partnerAccountId).gamesPlayed, 0);
-    assert.equal(ui.context.toast.label, '還沒滿');
+    assert.equal(ui.context.toast.label, '還沒羈完');
     ui.context.toast.run();
     assert.equal(ui.context.data.accounts[1].history.length, 0);
 });
@@ -296,7 +296,7 @@ test('本機選擇會去重並排除不存在的 ID，自己帳號同名仍分�
     assert.equal(ui.context.data.accounts[1].history.length, 1);
 });
 
-test('全部羈完自動取消的隊友，按「還沒滿」後會選回同行', () => {
+test('全部羈完自動取消的隊友，按「還沒羈完」後會選回同行', () => {
     const data = fixture();
     const [first, second] = members;
     // 第一位隊友再打一場就滿，第二位還要打很多場
@@ -362,4 +362,60 @@ test('復原讓隊友羈完的那場：自動取消的隊友會勾回來，再�
     assert.deepEqual([...ui.run('playMembers')], [...members]);
     assert.ok(ui.get('recordPlayBtn'));
     assert.equal(ui.context.data.accounts.length, before.length);
+});
+
+test('刪掉一個帳號，其他帳號顏色不變；新帳號拿沒人用的顏色，重新打開也一樣', () => {
+    const saved = {};
+    const ui = screen(third(), members, saved);
+    const colors = () => ['acc_a', 'acc_b', 'c'].map((id) => ui.run(`accColor('${id}')`));
+    const before = colors();
+    assert.deepEqual(before, ['#5c6bc0', '#26a69a', '#ef6c00'], '第一次照排列位置，和舊版一樣');
+    ui.run('data.accounts.shift(); render()');
+    assert.deepEqual(colors().slice(1), before.slice(1));
+    ui.run(`data.accounts.push({ ...data.accounts[0], id: 'd', name: '帳號D', bonds: [], history: [] }); render()`);
+    const d = ui.run(`accColor('d')`);
+    assert.ok(!before.slice(1).includes(d), '不和現有帳號同色');
+    const again = screen(structuredClone(JSON.parse(ui.run('JSON.stringify(data)'))), members, saved);
+    assert.deepEqual(['acc_b', 'c', 'd'].map((id) => again.run(`accColor('${id}')`)), [...before.slice(1), d]);
+});
+
+test('顏色紀錄壞掉或超過 8 個帳號都有顏色可用', () => {
+    for (const bad of ['{壞', '[1]', 'null', '{"acc_a":99,"acc_b":"x"}']) {
+        const ui = screen(third(), members, { bond_account_colors_v1: bad });
+        assert.deepEqual(['acc_a', 'acc_b', 'c'].map((id) => ui.run(`accColor('${id}')`)), ['#5c6bc0', '#26a69a', '#ef6c00'], bad);
+    }
+    const data = third();
+    for (let i = 0; i < 7; i++) data.accounts.push({ ...L.makeAccount({ name: 'N' + i, level: 100 }), id: 'n' + i });
+    const ui = screen(data, members);
+    const colors = data.accounts.map((a) => ui.run(`accColor('${a.id}')`));
+    assert.equal(new Set(colors.slice(0, 8)).size, 8, '前 8 個都不同色');
+    assert.deepEqual(colors.slice(8), colors.slice(0, 2), '第 9 個起照順序重複');
+});
+
+test('兩個分頁同時配色互相蓋掉：補回來，刪帳號再重開也不換色', () => {
+    const saved = {};
+    const ui = screen(third(), members, saved);
+    const c = ui.run(`accColor('c')`);
+    saved.bond_account_colors_v1 = '{"acc_a":0}';   // 較慢的分頁用舊結果蓋掉
+    ui.run('mergeColors()');
+    assert.deepEqual(JSON.parse(saved.bond_account_colors_v1), { acc_a: 0, acc_b: 1, c: 2 });
+    const { length } = ui.writes;
+    ui.run('mergeColors()');
+    assert.equal(ui.writes.length, length, '沒少就不再寫，兩個分頁不會互相觸發');
+    const data = third();
+    data.accounts.shift();
+    assert.equal(screen(data, members, saved).run(`accColor('c')`), c);
+});
+
+test('先後看過不同的登入資料，合在一起也不撞色；顏色存不進去照樣能用、不佔用存檔提醒', () => {
+    const saved = {};
+    screen(fixture(), members, saved);
+    const other = third();
+    other.accounts = other.accounts.slice(2);
+    screen(other, members, saved);
+    const ui = screen(third(), members, saved);
+    assert.equal(new Set(['acc_a', 'acc_b', 'c'].map((id) => ui.run(`accColor('${id}')`))).size, 3);
+    const full = screen(third(), members, {}, true);
+    assert.equal(full.run(`accColor('c')`), '#ef6c00');
+    assert.ok(!full.writes.includes('bond_account_colors_v1'));
 });

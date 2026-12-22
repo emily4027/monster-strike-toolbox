@@ -550,7 +550,7 @@ test('排程：總場數仍是最少，而且比每場重挑少換人', () => {
     assert.deepEqual(L.scheduleGames(four, 2).steps.map((s) => s.games), [3, 3]);
 });
 
-test('誤按「已經滿了」再按「還沒滿」：場數與上限都回到按之前', () => {
+test('誤按「已經羈完」再按「還沒羈完」：場數與上限都回到按之前', () => {
     const before = bondWith(1490, { gamesPlayed: 1 });
     const full = L.markFull(before, 1500, settings, TODAY).bond;
     const u = L.notFullYet(full, 1500, settings, TODAY);

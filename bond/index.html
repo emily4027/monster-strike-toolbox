@@ -16,7 +16,7 @@
     <script>(function () { try { var t = localStorage.getItem('ms.shared.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();</script>
     <!-- 工具組共用風格（由工具箱提供，改一處五個工具一起變） -->
     <link rel="stylesheet" href="/monster-strike-toolbox/theme.css?v=1.23.1">
-    <link rel="stylesheet" href="style.css?v=1.9.1">
+    <link rel="stylesheet" href="style.css?v=1.9.2">
 </head>
 <body class="ms-page ms-compact">
     <main class="container main-container ms-shell">
@@ -81,15 +81,15 @@
                         <img src="help/bond-2-roster.webp" width="367" height="420" loading="lazy" alt="隊友名單：自己的帳號 A、B，其他玩家隊友甲、隊友乙">
                     </li>
                     <li>
-                        <p>到帳號底下按「從名單選隊友」（最多 3 位）。卡片會顯示還差幾場、這輪達成幾次。</p>
-                        <img src="help/bond-3-card.webp" width="337" height="506" loading="lazy" alt="隊友卡片：甲的大號，還差 1 場，本輪已達成 3 / 20 次，寶珠券還差 7 天">
+                        <p>到帳號底下按「從名單選隊友」（最多 3 位）。卡片會顯示還差幾場、這輪羈完幾次。</p>
+                        <img src="help/bond-3-card.webp" width="337" height="506" loading="lazy" alt="隊友卡片：甲的大號，還差 1 場，本輪已羈完 3 / 20 次，寶珠券還差 7 天">
                     </li>
                     <li>
                         <p>在「今天一起打」按「調整組隊」，勾選同行隊友和參與排程的自己帳號。展開「完整排程」可查看每場帶哪幾個帳號、各帳號和每位隊友還差幾場。</p>
                         <img src="help/bond-4-play.webp" width="337" height="460" loading="lazy" alt="今天一起打：同行隊友為甲的大號和乙的小號，帳號A、帳號B 參與排程">
                     </li>
                     <li>
-                        <p>確認「下一場建議」與「實際出場」，要換人可按「修改出場」。核對預計增加的段數，打完按「打完這場」。羈絆條滿了會自動算達成。其實已經滿了：在隊友卡片按「已經滿了」；記錯一場：剛記的按「復原這場」，更早的按「−1 場」；被算達成但其實還沒滿：按跳出提示的「還沒滿」，或在帳號底下展開「今天已羈完」按「還沒滿？放回隊伍」。</p>
+                        <p>確認「下一場建議」與「實際出場」，要換人可按「修改出場」。核對預計增加的段數，打完按「打完這場」。打到需要的場數會自動算羈完。比預計早羈完：在隊友卡片按「已經羈完」；記錯一場：剛記的按「復原這場」，更早的按「−1 場」；被算羈完但其實還沒：按跳出提示的「還沒羈完」，或在帳號底下展開「今天已羈完」按「還沒羈完？放回隊伍」。</p>
                         <img src="help/bond-5-record.webp" width="337" height="418" loading="lazy" alt="下一場建議帳號A 加帳號B，全部排程最少 2 場，下方是「打完這場」按鈕">
                     </li>
                 </ol>
@@ -273,15 +273,15 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
                 </div>
                 <div class="modal-body">
-                    <label for="countsCycle" class="form-label">本輪已達成次數（0–19）</label>
+                    <label for="countsCycle" class="form-label">本輪已羈完次數（0–19）</label>
                     <input type="number" inputmode="numeric" min="0" max="19" class="form-control mb-3" id="countsCycle" required>
                     <div class="form-check mb-3">
                         <input class="form-check-input" type="checkbox" id="countsToday">
-                        <label class="form-check-label" for="countsToday">今天已達成</label>
+                        <label class="form-check-label" for="countsToday">今天已羈完</label>
                     </div>
                     <label for="countsGames" class="form-label">羈絆條目前已打幾場</label>
                     <input type="number" inputmode="numeric" min="0" class="form-control mb-3" id="countsGames" required>
-                    <label for="countsLimit" class="form-label">跑滿需要幾場</label>
+                    <label for="countsLimit" class="form-label">羈完需要幾場</label>
                     <input type="number" inputmode="numeric" min="1" class="form-control" id="countsLimit">
                     <div class="form-text mb-3" id="countsLimitHint"></div>
                     <label for="countsSpg" class="form-label">每場體力（這段羈絆）</label>
@@ -313,8 +313,8 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
     <script src="/monster-strike-toolbox/shared/shared.js?v=1.21.0"></script>
     <script src="/monster-strike-toolbox/shared/sync-doc.js?v=1.23.0" defer></script>
-    <script src="bond.js?v=1.9.1" defer></script>
-    <script src="tab-sync.js?v=1.9.1" defer></script>
-    <script src="script.js?v=1.9.1" defer></script>
+    <script src="bond.js?v=1.9.2" defer></script>
+    <script src="tab-sync.js?v=1.9.2" defer></script>
+    <script src="script.js?v=1.9.2" defer></script>
 </body>
 </html>

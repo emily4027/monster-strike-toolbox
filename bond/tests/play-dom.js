@@ -5,7 +5,7 @@ const source = readFileSync(require.resolve('../script.js'), 'utf8');
 const html = readFileSync(require.resolve('../index.html'), 'utf8');
 
 // 執行正式畫面和操作，在記憶體取代儲存、時鐘及雲端。
-module.exports = function screen(initial, members, saved = {}) {
+module.exports = function screen(initial, members, saved = {}, colorsFull = false) {
     const day = '2026-11-08';
     saved.bond_play_members_v1 ??= JSON.stringify(members);
     const writes = [];
@@ -51,6 +51,7 @@ module.exports = function screen(initial, members, saved = {}) {
     const context = vm.createContext({
         Date: { now: () => clock.now }, L, document, Node: Element, today: () => day, data: initial,
         store: { get: (key) => saved[key], set(key, value) { writes.push(key); saved[key] = value; } },
+        localStorage: { setItem(key, value) { if (colorsFull) throw new Error('空間滿'); writes.push(key); saved[key] = value; } },
         // 存檔流程 (shared/sync-doc.js) 的狀態：測試直接改 syncState / cloudSaving
         syncState: 'off', cloudSaving: false, sync: { state: () => context.syncState, saving: () => context.cloudSaving },
         awaitingAuth: false, currentUser: null, currentAccountId: initial.accounts[0]?.id,

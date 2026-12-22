@@ -28,7 +28,7 @@
 
 | 文件 | 內容 | 格式版本 | 誰會寫 |
 |---|---|---|---|
-| `data/gacha_records` | `{ records: [紀錄], version, lastUpdated }`；紀錄＝`{ id 數字, date 'YYYY-MM-DD', event, account, pulls 數字, notes '角色*數量、角色', tag 'honke'\|'collab'\|'free'\|'orb'\|'none' }` | 無 | gacha；fruit、gacha-data「我的角色」只在改角色名時一起改 `notes`（版本照樣加 1） |
+| `data/gacha_records` | `{ records: [紀錄], version, lastUpdated }`；紀錄＝`{ id 數字, date 'YYYY-MM-DD', event, account, pulls 數字, notes '角色*數量、角色', tag 'honke'\|'collab'\|'free'\|'orb'\|'none' }` | 無 | gacha；fruit、gacha-data「我的角色」只在改角色名時一起改 `notes`、改帳號名時一起改 `account`（版本照樣加 1） |
 | `owned_data/owned_accounts` | `{ accounts: [{ id 'a_…', name, gachaNames: [抽卡帳號名], order, state 'owned'\|'trashed', updatedAt }], version }` | 無 | gacha、fruit、gacha-data，一律經 `MSOwned` |
 | `owned_data/owned_units_{帳號 id}` | `{ units: [{ id 'u_…', name 原名, cid 名冊編號或 null, tags: [註記], from: { rid 紀錄 id 字串, name, k 第幾隻 } 或 null, state, createdAt, updatedAt }], version }` | 無 | 同上 |
 | `fruit_data/fruit_slots` | `{ slots: [{ id, name }], version }` | 無 | fruit |

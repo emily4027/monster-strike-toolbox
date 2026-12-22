@@ -260,6 +260,37 @@
     }
 
     // =====================================================
+    // 公用資料（活動清單、名稱修正、名冊修改）：一般人讀 gacha-data 每天發布三次的檔案，沒變就不重新下載，
+    // 不用每次開頁都吃 Firestore 的流量。管理員改完要立刻看到，所以在確認過是管理員的裝置上直接讀雲端。
+    // 會改到使用者紀錄的（抽卡、果實的角色改名）不能用這個，要直接讀雲端：檔案可能還留著已取消的修正。
+    // 其中一邊讀不到就改讀另一邊；兩邊都讀不到才拋錯。文件不存在時回傳 null。
+    // =====================================================
+    const SHARED_FILE_URL = '/monster-strike-gacha-data/live/';
+    const LIVE_KEY = 'ms.shared.liveShared';
+    function readsLiveShared(win = root) {
+        try { return win.localStorage.getItem(LIVE_KEY) === '1'; } catch (e) { return false; }
+    }
+    // 確認管理員身分後呼叫；剛變成「直接讀雲端」時回傳 true，這一頁先前讀的可能是檔案，要重讀
+    function setLiveShared(admin, win = root) {
+        const before = readsLiveShared(win);
+        try { admin ? win.localStorage.setItem(LIVE_KEY, '1') : win.localStorage.removeItem(LIVE_KEY); } catch (e) { return false; }
+        return !before && readsLiveShared(win);
+    }
+    // name：events／characters／roster；readCloud()：從 Firestore 讀同一份，回傳文件內容或 null
+    async function loadSharedDoc(name, readCloud, { live = readsLiveShared(), fetchFile = (url) => fetch(url, { cache: 'no-cache' }) } = {}) {
+        const readFile = async () => {
+            const res = await fetchFile(`${SHARED_FILE_URL}${name}.json`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.json();
+        };
+        const [first, second] = live ? [readCloud, readFile] : [readFile, readCloud];
+        try { return await first(); } catch (error) {
+            console.warn(`[SHARED] ${name} 改讀${live ? '發布的檔案' : '雲端'}`, error);
+            return second();
+        }
+    }
+
+    // =====================================================
     // 登入與登出：五個工具共用同一套做法與說法。
     // sdk：{ auth, GoogleAuthProvider, signInWithPopup, signOut }（Firebase 的函式，呼叫端傳入）
     // 成功或使用者自己關掉視窗回傳 null；失敗回傳給使用者看的說明，由呼叫端決定怎麼顯示。
@@ -383,7 +414,7 @@
     }
 
     const api = {
-        PATHS, waitFor, recoverLateLogin, loginErrorMessage, signInWithGoogle, signOutOfGoogle, bindLogin, TOOLS_URL, escapeHtml,
+        PATHS, waitFor, readsLiveShared, setLiveShared, loadSharedDoc, recoverLateLogin, loginErrorMessage, signInWithGoogle, signOutOfGoogle, bindLogin, TOOLS_URL, escapeHtml,
         filterValidTools, buildToolboxMenuHtml, renderToolboxMenu, loadToolboxMenu,
         initToolboxFloat,
         THEME_KEY, normalizeTheme, getThemePref, applyTheme, setThemePref, buildThemeSwitchHtml, initThemeSwitch,

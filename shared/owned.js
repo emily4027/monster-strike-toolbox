@@ -17,6 +17,9 @@
 //   read() 遇格式錯誤會拋 LocalRosterFormatError；hasImported() 查本機曾否併入。
 //   resetCorrupt(backupRaw) 在本機鎖內重新確認格式，備份原字串後刪除本機清單。
 //   重置需要 storage.removeItem；提供 storage.length 與 key(index) 可辨識舊版匯入記號。
+// firestoreTransact({ db, doc, runTransaction, appId, uid, check, before? }) → createCloudStore 要的 transact。
+//   check() 在登入者已變更時拋錯，每次讀寫前後都會呼叫。before(tx) 可在同一交易先讀別的文件，
+//   回傳的函式會在清單寫入後執行（一起提交）。cloudPath(appId, uid, name) 是文件路徑。
 // createCloudStore({ localStore, storage, key, uid?, locks?, transact, backup, confirmImport?, onInvalidLocal?, now? })
 //   → read(), save(base, edited), update(edit), importLocal()。
 //   update(edit) 在交易內用最新清單執行同步編輯函式，重試時可能重跑。key 須包含 appId 與登入 uid。
@@ -344,6 +347,32 @@
         return { read, save, update, resetCorrupt, hasImported: () => importedUids(storage).size > 0 };
     }
 
+    // name 為 'accounts' 或帳號 id
+    const cloudPath = (appId, uid, name) => ['artifacts', appId, 'users', uid, 'owned_data',
+        name === 'accounts' ? 'owned_accounts' : 'owned_units_' + name];
+
+    function firestoreTransact({ db, doc, runTransaction, appId, uid, check, before }) {
+        const ref = (name) => doc(db, ...cloudPath(appId, uid, name));
+        return (work) => runTransaction(db, async (tx) => {
+            check();
+            const finish = await before?.(tx);
+            const result = await work({
+                async get(name) {
+                    const snapshot = await tx.get(ref(name));
+                    check();
+                    return snapshot.exists() ? snapshot.data() : null;
+                },
+                set(name, data) {
+                    check();
+                    tx.set(ref(name), data);
+                },
+            });
+            check();
+            finish?.();
+            return result;
+        });
+    }
+
     function createCloudStore({
         localStore, storage, key, uid = uidFromKey(key), locks, transact, backup, confirmImport, onInvalidLocal, now = Date.now
     }) {
@@ -463,7 +492,7 @@
     const api = {
         LOCAL_KEY, emptyRoster, makeId, ordered, addAccount, renameAccount, moveAccount, trashAccount, restoreAccount,
         addUnit, addGachaUnits, renameUnit, setUnitTags, trashUnit, restoreUnit, characterId, mergeRoster, mergeLocalIntoCloud,
-        createLocalStore, createCloudStore, LocalRosterFormatError
+        createLocalStore, createCloudStore, firestoreTransact, cloudPath, LocalRosterFormatError
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.MSOwned = api;

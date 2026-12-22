@@ -434,3 +434,30 @@ test('抽卡、羈絆、果實的登入按鈕都用 bindLogin，不等登入服�
         assert.doesNotMatch(source, /signInWithGoogle/, dir);
     }
 });
+
+// ---- 公用資料：一般人讀發布的檔案，管理員讀雲端 ----
+test('loadSharedDoc：一般人只讀檔案，管理員只讀雲端；其中一邊壞了改讀另一邊', async () => {
+    const original = console.warn;
+    console.warn = () => {};
+    const run = async ({ live, file = true, cloud = true }) => {
+        const log = [];
+        const data = await MSShared.loadSharedDoc('events', async () => { log.push('雲端'); if (!cloud) throw new Error('斷線'); return { from: '雲端' }; }, {
+            live, fetchFile: async (url) => { log.push(url); return { ok: file, status: 404, json: async () => ({ from: '檔案' }) }; },
+        }).catch(() => '都讀不到');
+        return [data.from || data, log.length];
+    };
+    assert.deepEqual(await run({ live: false }), ['檔案', 1]);
+    assert.deepEqual(await run({ live: true }), ['雲端', 1]);
+    assert.deepEqual(await run({ live: false, file: false }), ['雲端', 2]);
+    assert.deepEqual(await run({ live: true, cloud: false }), ['檔案', 2]);
+    assert.deepEqual(await run({ live: false, file: false, cloud: false }), ['都讀不到', 2]);
+    console.warn = original;
+});
+
+test('setLiveShared：只有剛變成管理員時回傳 true；儲存被停用時不會一直要求重讀', () => {
+    const store = new Map();
+    const win = { localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) } };
+    assert.deepEqual([false, true, true, false, true].map((admin) => MSShared.setLiveShared(admin, win)), [false, true, false, false, true]);
+    const broken = { localStorage: { getItem() { throw new Error('停用'); }, setItem() { throw new Error('停用'); }, removeItem() { throw new Error('停用'); } } };
+    assert.deepEqual([MSShared.setLiveShared(true, broken), MSShared.readsLiveShared(broken)], [false, false]);
+});

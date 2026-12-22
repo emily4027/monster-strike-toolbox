@@ -557,3 +557,48 @@ test('三方合併：這版不認得的欄位，本機的修改也會留下', ()
     const removed = unit(O.mergeRoster(base, change((u) => { delete u.level; }), remote));
     assert.ok(!Object.hasOwn(removed, 'level'));
 });
+
+// ---- firestoreTransact：三個工具共用的雲端交易包裝 ----
+test('持有清單的雲端路徑和共用路徑表一致', () => {
+    const { PATHS } = require('../shared/shared.js');
+    assert.deepEqual(O.cloudPath('app', 'u1', 'accounts'), PATHS.ownedAccounts('app', 'u1'));
+    assert.deepEqual(O.cloudPath('app', 'u1', 'a_1'), PATHS.ownedUnits('app', 'u1', 'a_1'));
+});
+
+function fakeFirestore({ check = () => {}, before } = {}) {
+    const log = [];
+    const transact = O.firestoreTransact({
+        db: 'db', appId: 'app', uid: 'u1', check, before,
+        doc: (db, ...path) => path.join('/'),
+        async runTransaction(db, work) {
+            const writes = [];
+            const result = await work({
+                async get(ref) { log.push('讀 ' + ref.split('/').pop()); return { exists: () => ref.endsWith('owned_accounts'), data: () => ({ accounts: [] }) }; },
+                set(ref) { writes.push(ref.split('/').pop()); },
+            });
+            log.push('提交 ' + writes.join('、'));
+            return result;
+        },
+    });
+    return { transact, log };
+}
+
+test('firestoreTransact：沒有的文件回傳 null；附加的寫入排在清單後、一起提交', async () => {
+    const f = fakeFirestore({ before: async (tx) => { await tx.get('x/gacha_records'); return () => tx.set('x/gacha_records'); } });
+    const result = await f.transact(async (tx) => {
+        const got = [await tx.get('accounts'), await tx.get('a_1')];
+        tx.set('a_1', {});
+        return got;
+    });
+    assert.deepEqual(result, [{ accounts: [] }, null]);
+    assert.deepEqual(f.log, ['讀 gacha_records', '讀 owned_accounts', '讀 owned_units_a_1', '提交 owned_units_a_1、gacha_records']);
+});
+
+test('firestoreTransact：每一步都確認登入者，中途換帳號就不提交', async () => {
+    for (let stop = 1; stop <= 4; stop++) {
+        let calls = 0;
+        const f = fakeFirestore({ check() { calls += 1; if (calls === stop) throw new Error('登入狀態已變更'); } });
+        await assert.rejects(f.transact(async (tx) => { await tx.get('accounts'); tx.set('accounts', {}); }), /登入狀態已變更/);
+        assert.ok(!f.log.some((line) => line.startsWith('提交')), `第 ${stop} 次檢查`);
+    }
+});

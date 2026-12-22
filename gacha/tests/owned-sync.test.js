@@ -346,7 +346,7 @@ test('刪光確認最多列五隻角色及總數，並列持有帳號名稱', as
 
 
 function pageFixture(initial, held, { file, fixes, signedIn = false, failLocal = false, failCloud = false,
-    display = require('../display.js'), pickerPools } = {}) {
+    display = require('../display.js'), pickerPools, answer = () => true } = {}) {
     const fs = require('node:fs');
     const vm = require('node:vm');
     const pools = require('../../../monster-strike-gacha-data/pools.js');
@@ -413,12 +413,12 @@ function pageFixture(initial, held, { file, fixes, signedIn = false, failLocal =
                 set(_ref, value) { cloudData = JSON.parse(JSON.stringify(value)); }
             });
         },
-        navigator: {}, crypto: { randomUUID: () => 'new' + ++sequence },
+        matchMedia: () => ({ matches: true }), navigator: {}, crypto: { randomUUID: () => 'new' + ++sequence },
         addEventListener(event, listener) { listeners.set(event, listener); },
         removeEventListener(event, listener) { if (listeners.get(event) === listener) listeners.delete(event); },
         setTimeout() {}, clearTimeout() {}, scrollTo() {},
         Blob: class { constructor(parts) { downloads.push(JSON.parse(parts.join(''))); } }, URL: { createObjectURL: () => 'blob:', revokeObjectURL() {} },
-        confirm(message) { prompts.push(message); return true; },
+        confirm(message) { prompts.push(message); return answer(message); },
         Option: function (label, value, defaultSelected, selected) { Object.assign(this, { label, value, selected }); },
         FileReader: class {
             readAsText() { this.onload({ target: { result: JSON.stringify(file) } }); }
@@ -450,6 +450,7 @@ function pageFixture(initial, held, { file, fixes, signedIn = false, failLocal =
         ownedPage.open(currentUser);
         bindDataEvents();
         bindFormEvents();
+        bindFilterEvents();
         layoutColumns = () => {};
         window.controls = {
             hasUnsavedInput,
@@ -614,10 +615,71 @@ test('單筆切全部再切副帳會恢復抽數和角色，無紀錄的帳號�
     for (const id of ['pulls', 'notes']) assert.equal(el(id).disabled, false);
     assert.equal(el('pulls').value, 80);
     row(44);
+    change('account-select', '--batch--');
     change('account-select', '副帳');
     assert.equal(page.editingId(), null);
     for (const id of ['pulls', 'notes', 'date']) assert.equal(el(id).value, '');
     assert.equal(page.dialogs, 0);
+});
+
+test('從歷史紀錄修改時，下拉改選沒有這個活動的帳號＝把這筆搬過去，不會多一筆', () => {
+    const { page, el, row, change } = editingPage();
+    row(44);
+    change('account-select', '副帳');
+    assert.equal(page.editingId(), 44);
+    assert.equal(el('pulls').value, 10);
+    assert.match(el('toast-message').textContent, /從「主帳」搬到「副帳」/);
+    assert.equal(page.dialogs, 0);
+    el('gacha-form').submit({ preventDefault() {} });
+    assert.equal(page.writes.at(-1).length, 3);
+    assert.equal(page.writes.at(-1).find(({ id }) => id === 44).account, '副帳');
+});
+
+test('批次改活動名稱只改名稱，各帳號原本的日期與標籤留著；有改日期才一起改', () => {
+    const { page, el, row, change } = editingPage();
+    row(42);
+    change('account-select', '--batch--');
+    el('event-input').value = '新活動名';
+    el('gacha-form').submit({ preventDefault() {} });
+    assert.deepEqual(page.writes.at(-1).slice(0, 2).map(({ event, date, tag }) => [event, date, tag]),
+        [['新活動名', '2026-12-07', page.writes[0][0].tag], ['新活動名', '2026-12-08', 'honke']]);
+    row(42);
+    change('account-select', '--batch--');
+    el('date').value = '2026-12-09';
+    el('gacha-form').submit({ preventDefault() {} });
+    assert.deepEqual(page.writes.at(-1).slice(0, 2).map(({ date }) => date), ['2026-12-09', '2026-12-09']);
+    assert.equal(page.writes.at(-1)[1].tag, 'honke');
+});
+
+test('刪除前寫出是哪一筆', () => {
+    const { page, row } = editingPage({ answer: () => false });
+    row(43, '.btn-danger');
+    assert.match(page.prompts[0], /2026-12-08　活動\n副帳　80 抽\n三途/);
+    assert.equal(page.writes.length, 0);
+});
+
+test('改統計篩選不會清掉表單已選的活動；下拉選單新的月份在上面、同月新的日期在上面', () => {
+    const page = pageFixture([
+        savedRecord('', { event: '2026-12月 甲', date: '2026-12-01' }),
+        savedRecord('', { id: 43, event: '2026-12月 乙', date: '2026-12-20' }),
+        savedRecord('', { id: 44, event: '2026-11月 丙', date: '2026-11-15' })
+    ], O.emptyRoster());
+    const el = (id) => page.elements.get(id);
+    const listed = () => el('event-select').options.flatMap((o) => o.rows || [o]).map(({ value }) => value);
+    page.enableRender();
+    el('mode-toggle-btn').click();
+    el('event-select').options = [];
+    page.show();
+    assert.deepEqual(listed(), ['--new--', '2026-12月 乙', '2026-12月 甲', '2026-11月 丙']);
+    el('event-select').value = '2026-12月 甲';
+    el('event-select').change();
+    el('notes').value = '草稿';
+    el('date-filter').value = '2026-11';
+    el('event-select').options = [];
+    el('date-filter').change();
+    assert.deepEqual(listed(), ['--new--', '2026-12月 甲', '2026-11月 丙']);
+    assert.equal(el('event-select').value, '2026-12月 甲');
+    assert.equal(el('notes').value, '草稿');
 });
 
 test('刪除其他列保留草稿，改列、刪除本列及取消編輯均先確認，未存才攔截關頁', () => {
@@ -663,16 +725,18 @@ test('刪除活動最後一筆仍保留新增草稿的活動與帳號選項', ()
     assert.equal(page.dialogs, 0);
 });
 
-test('切活動、進入活動編輯及取消帳號改名均可取消或放棄', () => {
+test('換活動不問且保留草稿，只選活動與帳號就按鉛筆不誤報；真的會清掉輸入時才問', () => {
     const { page, el, change, close } = editingPage();
+    change('account-select', '副帳');
     change('event-select', '活動');
+    el('edit-event-btn').click();
     assert.equal(page.dialogs, 0);
+    el('cancel-edit-btn').click({ preventDefault() {} });
+    change('event-select', '活動');
     el('notes').value = '草稿';
     change('event-select', '另一活動');
-    close('cancel');
-    assert.equal(el('event-select').value, '活動');
-    change('event-select', '另一活動');
-    close('discard');
+    assert.equal(page.dialogs, 0);
+    assert.equal(el('notes').value, '草稿');
     assert.equal(el('event-select').value, '另一活動');
     el('edit-event-btn').click();
     close('cancel');
@@ -1102,7 +1166,7 @@ test('載入備份只存抽卡紀錄，保留已連結和失去來源的持有�
     assert.equal(page.downloads[0].length, 2);
 });
 
-test('編輯單筆時，舊名仍有紀錄就預選新建，移往既有帳號則提示角色留在原帳號', async () => {
+for (const move of [true, false]) test('編輯單筆時，舊名仍有紀錄就預選新建；移往別的帳號會問持有角色要不要一起搬：' + (move ? '要' : '不要'), async () => {
     const f = fixture();
     const initial = [
         savedRecord('亞森'), savedRecord('尼奧', { id: 43, date: '2026-12-06' }),
@@ -1110,8 +1174,9 @@ test('編輯單筆時，舊名仍有紀錄就預選新建，移往既有帳號�
     ];
     await f.sync.apply(f.store, { after: initial });
     const held = f.store.read();
-    const page = pageFixture(initial, held);
+    const page = pageFixture(initial, held, { answer: () => move });
     await page.flush();
+    const where = () => Object.values(page.held().units).map((list) => list.filter(({ state }) => state === 'owned').map(({ name }) => name));
     page.edit(42, '新帳');
     await new Promise(setImmediate);
     assert.equal(page.dialogs, 1);
@@ -1119,14 +1184,25 @@ test('編輯單筆時，舊名仍有紀錄就預選新建，移往既有帳號�
     page.closeDialog('apply');
     await page.flush();
     assert.deepEqual(page.held().accounts.map(({ gachaNames }) => gachaNames), [['主帳'], ['副帳'], ['新帳']]);
-    assert.deepEqual(page.held().units, held.units);
+    if (move) assert.deepEqual(where(), [['尼奧'], ['瑪娜'], ['亞森']]);
+    else assert.deepEqual(page.held().units, held.units);
 
     page.edit(42, '副帳');
     await page.flush();
     assert.equal(page.dialogs, 1);
+    assert.equal(page.prompts.length, 2);
+    assert.match(page.prompts[1], /1 隻持有角色要不要一起搬到「副帳」/);
     assert.equal(page.writes.at(-1).find(({ id }) => id === 42).account, '副帳');
-    assert.equal(page.elements.get('toast-message').textContent, '這筆紀錄的持有角色仍在原帳號');
-    assert.deepEqual(page.held().units, held.units);
+    if (move) {
+        assert.deepEqual(where(), [['尼奧'], ['瑪娜', '亞森'], []]);
+        // 原帳號那隻在垃圾桶、不再連著紀錄；之後刪掉再還原紀錄也不會變兩隻
+        const trashed = Object.values(page.held().units).flat().filter(({ state }) => state === 'trashed');
+        assert.deepEqual(trashed.map(({ from }) => from), [null, null]);
+        assert.equal(page.pending().length, 0);
+    } else {
+        assert.equal(page.elements.get('toast-message').textContent, '這筆紀錄的持有角色仍在原帳號');
+        assert.deepEqual(page.held().units, held.units);
+    }
 });
 
 test('本機紀錄的擁有者：剛登出的優先；別頁登出後留下的只在都上傳過時才算', () => {

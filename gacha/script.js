@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 純函式放在 sync.js、notes.js (有自動化測試，見 tests/)
     const { cloudStampOf, sameStamp, sameRecord, sameRecordSet, resolveCloudLoad, newDuplicateSlots, duplicateSlotsText, resolveCloudWrite, adoptLocalRecords, conflictText, createTabState } = window.GachaSync;
-    const { getCleanNotes, formatCharacterString, countCharacters, rankCharacters, renameCharacters,
+    const { getCleanNotes, formatCharacterString, joinSpacedNames, countCharacters, rankCharacters, renameCharacters,
         recordedCharactersOf, characterCounts, adjustCharacterCount } = window.GachaNotes;
     const { createStore, storagePrefix, syncStampPrefix } = window.GachaStorage;
     const { createNameDisplay } = window.GachaDisplay || {};   // display.js 沒載入時 (舊快取) 不換名
@@ -133,11 +133,11 @@ document.addEventListener('DOMContentLoaded', () => {
     let editMode = false;
     let editEventName = null;
     let editingRecordId = null;   // 目前載入的單筆紀錄
+    let editingFromTable = false;   // 從歷史紀錄按「修改」進來：改帳號下拉選單＝把這一筆搬過去
     let editingAccountOriginal = null;   // 編輯模式下修改帳號名稱時，原本的帳號
     let isAddingNewAccount = false;
     let isAddingNewEvent = false;
     let formBaseline = {};
-    let selectedEvent = '--new--';
     const discardDialog = $('discard-dialog');
 
     let currentUser = null;
@@ -1058,7 +1058,10 @@ document.addEventListener('DOMContentLoaded', () => {
             } catch (e) {
                 console.warn('本機紀錄格式損毀，已另存備份', e);
             }
-            if (!Array.isArray(stored)) store.set(LOCAL_RECORDS_KEY + '_corrupt_backup', raw);
+            if (!Array.isArray(stored)) {
+                store.set(LOCAL_RECORDS_KEY + '_corrupt_backup', raw);
+                showToast('這台電腦上的抽卡紀錄損毀，讀不出來（原始內容已另外保留）。請登入讀取雲端紀錄，或載入備份檔。', 'error', TOAST_LONG_MS);
+            }
         }
 
         if (Array.isArray(stored) && stored.length > 0) {
@@ -1249,7 +1252,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // =====================================================
     // 7. 渲染
     // =====================================================
-    function renderAll({ preserveDraft = false } = {}) {
+    function renderAll({ preserveDraft = false, keepEvent = false } = {}) {
         // 先更新選項。刪除或匯入後，失效的篩選不能和畫面顯示的範圍不同。
         const sortedAccounts = getSortedAccountNames();
         updateAccountFilter(sortedAccounts);
@@ -1270,7 +1273,7 @@ document.addEventListener('DOMContentLoaded', () => {
         calculateStats(filteredRecords);
         // 刪掉某活動或帳號的最後一筆紀錄時，保留新增草稿正在使用的選項。
         if (!preserveDraft) {
-            updateEventFormSelect(filteredRecords);
+            updateEventFormSelect(filteredRecords, keepEvent);
             if (!editMode) updateAccountFormSelect(sortedAccounts);
         }
         updateAccountEditBtnState();
@@ -1565,7 +1568,8 @@ document.addEventListener('DOMContentLoaded', () => {
         renderCharRankStats(filteredRecords);
     }
 
-    function updateEventFormSelect(recordsToUse) {
+    // keepEvent：改統計篩選時，表單已選的活動就算不在範圍內也留著，填到一半的內容才不會少掉活動
+    function updateEventFormSelect(recordsToUse, keepEvent = false) {
         const currentEvent = eventSelect.value;
         const selectedDate = dateFilter.value;
         // 自己紀錄裡的活動也要照「日期範圍」篩選：儲存、取消、刪除後重設表單時傳進來的是全部紀錄，
@@ -1579,7 +1583,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const masterEventNames = filteredMasterEvents.map((e) => e.event);
-        const allEventNames = [...new Set([...userEventNames, ...masterEventNames])].sort(compareEventNamesByDate);
+        const kept = keepEvent && currentEvent && currentEvent !== '--new--' ? [currentEvent] : [];
+        const names = [...new Set([...userEventNames, ...masterEventNames, ...kept])];
+        // 新的在上面：先比月份，同月再比活動日期 (清單的日期，沒有就用自己紀錄裡最早的)
+        const dates = new Map();
+        records.forEach((r) => { if (!dates.has(r.event) || r.date < dates.get(r.event)) dates.set(r.event, r.date); });
+        masterEvents.forEach((e) => { const date = getEventDate(e); if (date) dates.set(e.event, date); });
+        const monthOf = (name) => extractEventDate(name) || (dates.get(name) || '').slice(0, 7);
+        const allEventNames = names.sort((a, b) => monthOf(b).localeCompare(monthOf(a))
+            || (dates.get(b) || '').localeCompare(dates.get(a) || '') || a.localeCompare(b));
 
         eventSelect.innerHTML = '';
         const fragment = document.createDocumentFragment();
@@ -1599,7 +1611,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (allEventNames.includes(currentEvent)) eventSelect.value = currentEvent;
         else if (!editMode) eventSelect.value = '--new--';
-        selectedEvent = eventSelect.value;
     }
 
     function updateAccountFilter(sortedAccounts) {
@@ -1836,6 +1847,7 @@ document.addEventListener('DOMContentLoaded', () => {
         editMode = false;
         editEventName = null;
         editingRecordId = null;
+        editingFromTable = false;
         form.reset();
         tagSelect.value = 'none';
         dateInput.value = todayStamp();
@@ -1859,6 +1871,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function enterAddMode() {
         editMode = false;
         editingRecordId = null;
+        editingFromTable = false;
         submitBtnText.textContent = '儲存紀錄';
         cancelEditBtn.style.display = 'inline-block';
         editEventBtn.style.display = 'none';
@@ -1904,6 +1917,7 @@ document.addEventListener('DOMContentLoaded', () => {
         editMode = true;
         editEventName = eventName;
         editingRecordId = record?.id ?? null;
+        editingFromTable = editingRecordId !== null;
         submitBtnText.textContent = '更新紀錄';
         cancelEditBtn.style.display = 'inline-block';
         editEventBtn.style.display = 'none';
@@ -1929,6 +1943,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let recordToLoad = null;
         if (accountName === '--batch--') {
             editingRecordId = null;
+            editingFromTable = false;
             togglePullFields(false);
             recordToLoad = records.find((r) => r.event === editEventName) || masterEvents.find((e) => e.event === editEventName);
         } else {
@@ -1965,7 +1980,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function handleEventSelectChange() {
         const selectedEventName = eventSelect.value;
-        selectedEvent = selectedEventName;
 
         // 總是顯示編輯按鈕，讓使用者可以隨時切換到輸入模式修改活動名稱
         editEventBtn.style.display = 'block';
@@ -1997,7 +2011,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const date = dateInput.value;
         const tag = tagSelect.value;
         const pulls = parseInt(pullsInput.value, 10);
-        const notes = formatCharacterString(notesInput.value, tag);
+        const notes = formatCharacterString(joinRosterNames(notesInput.value), tag);
 
         let event;
         if (isAddingNewEvent || editMode) {
@@ -2025,9 +2039,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 // 改名或改日期後，會不會和其他紀錄變成「同日、同活動、同帳號」
                 const affected = records.filter((r) => r.event === editEventName);
                 const affectedIds = affected.map((r) => r.id);
-                const conflicts = [...new Set(affected
-                    .filter((r, i) => affected.findIndex((o) => o.account === r.account) !== i
-                        || findDuplicateRecord({ date, event, account: r.account }, affectedIds))
+                // 只套用真的改過的欄位：各帳號原本的日期、標籤可能不同，只改活動名稱時不能一起蓋掉
+                const changes = { event };
+                if (date !== formBaseline.date) changes.date = date;
+                if (tag !== formBaseline.tag) changes.tag = tag;
+                const proposed = affected.map((r) => ({ ...r, ...changes }));
+                const conflicts = [...new Set(proposed
+                    .filter((r, i) => proposed.findIndex((o) => o.account === r.account && o.date === r.date) !== i
+                        || findDuplicateRecord(r, affectedIds))
                     .map((r) => r.account))];
                 if (conflicts.length > 0) {
                     showToast(`無法更新：${conflicts.join('、')} 會出現同一天、同一活動的重複紀錄。`, 'error');
@@ -2037,15 +2056,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (r.event === editEventName) {
                         before.push({ ...r });
                         changedIds.add(r.id);
-                        r.event = event;
-                        r.date = date;
-                        r.tag = tag;
+                        Object.assign(r, changes);
                     }
                 });
             } else {
                 // 帳號名稱被改過時，用原本的帳號找出要更新的那一筆 (只把這一筆移到新帳號下)
                 const sourceAccount = (isAddingNewAccount && editingAccountOriginal) ? editingAccountOriginal : account;
-                const recordToUpdate = findRecordForEdit(sourceAccount);
+                const recordToUpdate = records.find((r) => r.id === editingRecordId && r.event === editEventName)
+                    || findRecordForEdit(sourceAccount);
                 if (findDuplicateRecord({ date, event, account }, recordToUpdate ? [recordToUpdate.id] : [])) {
                     showToast(`錯誤：${account} 在 ${date} 已有這個活動的紀錄。`, 'error');
                     return;
@@ -2100,7 +2118,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const idToDelete = Number(deleteButton.getAttribute('data-id'));
             const deletingCurrent = editingRecordId === idToDelete;
             const remove = () => {
-                if (!confirm('確定要刪除這筆紀錄嗎？')) return;
+                const target = records.find((record) => record.id === idToDelete);
+                if (!target) return;
+                const notes = getCleanNotes(target.notes);
+                if (!confirm(`確定要刪除這筆紀錄嗎？\n\n${target.date}　${getCleanEventName(target.event, target.date)}\n${target.account}　${target.pulls} 抽${notes ? `\n${notes}` : ''}`)) return;
                 const before = records.filter((record) => record.id === idToDelete);
                 records = records.filter((record) => record.id !== idToDelete);
                 saveWithOwnedChange(before, new Set([idToDelete]), null, false);
@@ -2130,6 +2151,7 @@ document.addEventListener('DOMContentLoaded', () => {
     //   合作活動另外列出這個活動之前記過的角色
     // =====================================================
     let characterPools = [];
+    let rosterNames = [];   // 名冊的所有名稱 (給 joinRosterNames 認含空白的名稱)
     // 果實分配的註記與同名編號：「虹夏-2(擊種)」→「虹夏」(和角色圖鑑、果實分配的解析一致)
     //   規則由角色圖鑑的 pools.js 提供；沒載入時只去前後空白 (此時卡池按鈕本來就不顯示)
     const baseCharacterName = (name) => (window.CharacterPools ? window.CharacterPools.baseCharacterName(name) : name.trim());
@@ -2175,7 +2197,10 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const res = await fetch(CHARACTER_ROSTER_URL, { cache: 'no-cache' });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            nameDisplay.setRoster(await res.json());
+            const roster = await res.json();
+            nameDisplay.setRoster(roster);
+            rosterNames = (roster.characters || []).flatMap((c) => [c.name, ...(c.aliases || []), ...(c.forms || []).map((f) => f.name)])
+                .filter((name) => typeof name === 'string');
         } catch (e) {
             console.warn('[NAMES] 讀不到角色名冊，照紀錄原樣顯示名稱', e);
             return;
@@ -2210,6 +2235,11 @@ document.addEventListener('DOMContentLoaded', () => {
             nameModeSelect.value = nameDisplay.getMode();
             renderNames();
         });
+    }
+
+    // 手打或貼上「糸師 凜」這類含空白的角色名稱，合成一個名字才不會存成兩隻。名冊還沒讀到時原樣回傳
+    function joinRosterNames(text) {
+        return tagSelect.value === 'orb' ? text : joinSpacedNames(text, rosterNames);
     }
 
     function currentFormEventName() {
@@ -2303,6 +2333,13 @@ document.addEventListener('DOMContentLoaded', () => {
             renderCharPicker();
         });
         notesInput.addEventListener('input', renderCharPicker);
+        // change 比角色按鈕的 click 早發生，加減隻數時名稱已經合好
+        notesInput.addEventListener('change', () => {
+            const joined = joinRosterNames(notesInput.value);
+            if (joined === notesInput.value) return;
+            notesInput.value = joined;
+            renderCharPicker();
+        });
         eventInput.addEventListener('input', renderCharPicker);
         tagSelect.addEventListener('change', renderCharPicker);
     }
@@ -2327,23 +2364,33 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         tagSelect.addEventListener('change', checkFreeTagDefault);
-        // change 發生時選項已改變，先還原才不會把本次切換誤判為先前的草稿。
+        // 換活動只會重帶日期與標籤，抽數和角色都留著，不必問要不要放棄。
+        // 選活動、帳號與自動帶入的欄位不算「未儲存的輸入」，之後按鉛筆才不會誤報。
         eventSelect.addEventListener('change', () => {
-            const target = eventSelect.value;
-            eventSelect.value = selectedEvent;
-            guardForm(() => {
-                eventSelect.value = target;
-                handleEventSelectChange();
-                renderCharPicker();
-                updateFormHint();
-            });
+            const pullsBefore = pullsInput.value;
+            handleEventSelectChange();
+            renderCharPicker();
+            const { event, date, tag, endDate, pulls } = readFormValues();
+            Object.assign(formBaseline, { event, date, tag, endDate });
+            if (pulls !== pullsBefore) formBaseline.pulls = pulls;   // 免費、寶珠自動帶的 0 抽
+            updateFormHint();
         });
         editEventBtn.addEventListener('click', () => guardForm(enterEditMode));
         cancelNewEvent.addEventListener('click', () => guardForm(resetFormState));
 
         accountSelect.addEventListener('change', () => {
-            if (!editMode) return updateAccountEditBtnState();
+            if (!editMode) {
+                formBaseline.account = readFormValues().account;
+                return updateAccountEditBtnState();
+            }
             const target = accountSelect.value;
+            // 從歷史紀錄修改時，改選沒有這個活動紀錄的帳號＝把這一筆搬過去，表單內容不動
+            const editing = editingFromTable && records.find((r) => r.id === editingRecordId);
+            if (editing && target !== '--batch--' && (target === editing.account
+                || !records.some((r) => r.event === editEventName && r.account === target))) {
+                if (target !== editing.account) showToast(`按「更新紀錄」後，這筆會從「${editing.account}」搬到「${target}」`, 'info', TOAST_LONG_MS);
+                return;
+            }
             accountSelect.value = formBaseline.account;
             guardForm(() => loadRecordForEdit(target));
         });
@@ -2375,10 +2422,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function bindFilterEvents() {
         $('more-stats').open = window.matchMedia('(min-width: 768px)').matches;
-        accountFilter.addEventListener('change', renderAll);
-        dateFilter.addEventListener('change', renderAll);
+        const applyFilter = () => renderAll({ keepEvent: true });
+        accountFilter.addEventListener('change', applyFilter);
+        dateFilter.addEventListener('change', applyFilter);
         document.querySelectorAll('.tag-filter').forEach((checkbox) => {
-            checkbox.addEventListener('change', renderAll);
+            checkbox.addEventListener('change', applyFilter);
         });
     }
 

@@ -191,3 +191,12 @@ test('clearLocalRecords 清掉刪光記號；detachOwner 解除帳號對應但�
     assert.equal(b.getItem('gachaRecords'), '{bad');
     assert.equal(b.getItem('ms.gacha.sync_base.other'), '[]');
 });
+
+test('index.html 載入自己的程式與樣式都帶目前版本號，更新後不會新舊混用', () => {
+    const fs = require('node:fs');
+    const read = (name) => fs.readFileSync(require('node:path').join(__dirname, '..', name), 'utf8');
+    const version = read('CHANGELOG.md').match(/^## \[(\d+\.\d+\.\d+)\]/m)[1];
+    const own = [...read('index.html').matchAll(/(?:src|href)="([\w-]+\.(?:js|css))(?:\?v=([\d.]+))?"/g)];
+    assert.ok(own.length >= 8);
+    for (const [, file, used] of own) assert.equal(used, version, file);
+});

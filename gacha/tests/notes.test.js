@@ -195,3 +195,23 @@ test('「保底」「10連」「？？」不算抽到角色', () => {
     for (const s of ['保底', '10連', '？？', '無']) assert.equal(countCharacters(s), 0, s);
     assert.equal(countCharacters('保底、亞森*2'), 2);
 });
+
+test('「3抽亞森 尼奧」只拿掉抽數，亞森留著；單獨的「30抽」照舊', () => {
+    const { formatCharacterString } = require('../notes.js');
+    for (const [input, output] of [['3抽亞森 尼奧', '亞森、尼奧'], ['3抽亞森', '亞森'], ['??抽亞森 尼奧', '亞森、尼奧'],
+        ['3抽：亞森', '亞森'], ['3抽中 亞森', '亞森'], ['3抽 亞森', '亞森'], ['30抽', '30抽']]) {
+        assert.equal(formatCharacterString(input, ''), output);
+    }
+});
+
+test('名冊裡含空白的名稱手打時不拆成兩隻，兩個都是角色時照舊拆開', () => {
+    const { joinSpacedNames, formatCharacterString } = require('../notes.js');
+    const names = ['糸師 凜', 'Two for all', '亞森', '尼奧', '亞森 尼奧'];
+    const format = (input) => formatCharacterString(joinSpacedNames(input, names), '');
+    assert.equal(format('糸師 凜'), '糸師凜');
+    assert.equal(format('亞森 糸師　凜 x2、尼奧'), '糸師凜*2、亞森、尼奧');
+    assert.equal(format('2隻糸師 凜 two for all'), '糸師凜*2、Twoforall');
+    assert.equal(format('亞森 尼奧'), '亞森、尼奧');
+    assert.equal(format('大糸師 凜'), '大糸師、凜');
+    assert.equal(joinSpacedNames('糸師 凜', []), '糸師 凜');
+});

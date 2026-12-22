@@ -31,7 +31,8 @@
             .replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xFEE0))
             .replace(/＊/g, '*')
             // 移除開頭誤填的「X抽：」
-            .replace(/^(\d+|[\?？]+)\s*[抽].*?[:：\s]/, '')
+            // 「3抽：亞森」「3抽中 亞森」整段拿掉；「3抽亞森 尼奧」只拿掉「3抽」，亞森要留著
+            .replace(/^(\d+|[?？]+)\s*抽(?:[^:：\s]*[:：]|[中到得出]{0,2}\s+|(?=[^\s,，、;；+]))/, '')
             // 「2 隻」→「2隻」、「* 2」→「*2」、「 x 2」→「 x2」
             .replace(/(\d)\s+([隻體個顆])/g, '$1$2')
             .replace(/([*×])\s+(?=\d)/g, '$1')
@@ -92,6 +93,24 @@
         });
 
         return list.filter((c) => c.count > 0).sort((a, b) => b.count - a.count);
+    }
+
+    // 名冊裡有 100 多個名稱含空白 (例：糸師 凜)，手打或貼上時空白會被當成分隔符號拆成兩隻。
+    // 存檔前先把整個名稱對得上的去掉空白 (和按鈕加入的寫法一樣)；拆開的每一段本身都是角色時不合併。
+    function joinSpacedNames(input, names) {
+        if (typeof input !== 'string' || !/\s/.test(input.trim())) return input;
+        const all = new Set(names);
+        const compact = (s) => s.normalize('NFKC').toLowerCase();
+        const known = new Set([...all].map(compact));
+        return [...all].filter((name) => /\s/.test(name) && !name.split(/\s+/).every((part) => known.has(compact(part))))
+            .sort((a, b) => b.length - a.length)
+            .reduce((text, name) => {
+                const words = name.split(/\s+/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+                // 前面是開頭、分隔符號或「2*」「2隻」，後面是結尾、分隔符號或「*2」「x2」「2隻」
+                const pattern = new RegExp('(^|' + SEP + '|\\d[*×xX隻體個])' + words.join('\\s+')
+                    + '(?=$|' + SEP + '|[*×＊xX]\\s*\\d|\\d+[隻體個])', 'gi');
+                return text.replace(pattern, (match, before) => before + name.replace(/\s+/g, ''));
+            }, input);
     }
 
     // 自動格式化與排序角色字串 (tag 為 orb 時，純數字會自動補上「顆」)
@@ -227,7 +246,7 @@
     }
 
     const api = {
-        getCleanNotes, parseCharacterList, formatCharacterString, countCharacters, rankCharacters,
+        getCleanNotes, parseCharacterList, formatCharacterString, joinSpacedNames, countCharacters, rankCharacters,
         recordedCharactersOf, characterCounts, adjustCharacterCount, renameCharacters, renameOneCharacter, NOT_CHARACTER
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

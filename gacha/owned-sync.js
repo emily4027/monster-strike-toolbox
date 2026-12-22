@@ -192,8 +192,25 @@
         return { data: { ...data, units }, trashed };
     }
 
+    // 紀錄改到別的帳號時，把這筆的持有角色也搬過去。
+    // 同步規則是「缺列時保留」，直接從原帳號拿掉會被別台帶回來：原帳號那隻移到垃圾桶 (可還原)，新帳號建一隻一樣的。
+    // 移到垃圾桶的不再連著這筆紀錄，之後改抽卡紀錄才不會把它還原。
+    function unitsOutside(data, rid, targetId) {
+        return Object.entries(data.units).filter(([accountId]) => accountId !== targetId)
+            .flatMap(([, list]) => list.filter(({ state, from }) => state === 'owned' && from?.rid === rid));
+    }
+    function moveRecordUnits(data, rid, targetId, newId, now) {
+        const moving = new Set(unitsOutside(data, rid, targetId));
+        if (!moving.size) return data;
+        const units = Object.fromEntries(Object.entries(data.units).map(([accountId, list]) => [accountId,
+            list.map((unit) => moving.has(unit) ? { ...unit, from: null, state: 'trashed', updatedAt: now } : unit)]));
+        units[targetId] = [...(units[targetId] || []),
+            ...Array.from(moving, (unit) => ({ ...unit, id: newId('u'), createdAt: now, updatedAt: now }))];
+        return { ...data, units };
+    }
+
     function createOwnedSync({
-        owned, chooseAccount, confirmTrash, confirmRename, lookupCid, newId, now = Date.now, renameName = identity
+        owned, chooseAccount, confirmTrash, confirmMove = () => false, confirmRename, lookupCid, newId, now = Date.now, renameName = identity
     }) {
         const skipped = new Set();
         const byRecord = (records) => new Map(records.map((record) => [String(record.id), counts(record, renameName)]));
@@ -256,8 +273,6 @@
                 const target = mappedAccount(data, newName);
                 const otherTarget = target && target.id !== source?.id;
                 if (!oldNameStillUsed && !targetExists && !otherTarget) rename = accountChange;
-                else if ((targetExists || otherTarget) && [...(index.get(String(id))?.values() || [])]
-                    .some((list) => list.some(({ accountId }) => accountId !== target?.id))) onAccountMove();
                 mapNewAccount = oldNameStillUsed && !targetExists && !target && current.get(String(id))?.size > 0;
             }
 
@@ -357,6 +372,25 @@
                 });
                 checkActive();
                 onSaved(data, true);
+            }
+
+            if (accountChange && !rename) {
+                const rid = String(accountChange.id);
+                const target = mappedAccount(data, accountChange.newName);
+                const outside = unitsOutside(data, rid, target?.id);
+                const move = outside.length && target && await confirmMove({ units: outside, account: target });
+                checkActive();
+                if (move) {
+                    data = await store.update((latest) => {
+                        checkActive();
+                        if (!latest.accounts.some(({ id, state }) => id === target.id && state === 'owned')) {
+                            throw new Error('對應的持有帳號已變更，請再試一次。');
+                        }
+                        return moveRecordUnits(latest, rid, target.id, newId, now());
+                    });
+                    checkActive();
+                    onSaved(data, true);
+                } else if (outside.length) onAccountMove();
             }
             return data;
         }

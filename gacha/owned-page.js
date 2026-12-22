@@ -66,6 +66,9 @@
         const sync = syncApi?.createOwnedSync({
             owned: O, chooseAccount, lookupCid, renameName, confirmRename,
             confirmTrash: (message) => root.confirm(message),
+            confirmMove: ({ units, account }) => root.confirm('這筆紀錄的 ' + units.length + ' 隻持有角色要不要一起搬到「' + account.name + '」？\n'
+                + units.slice(0, 5).map(({ name }) => name).join('、') + (units.length > 5 ? '等' : '')
+                + '\n\n原帳號的會移到垃圾桶（可還原）。已在「果實分配」使用的角色，搬過去後要在新帳號重新選。'),
             newId: (prefix) => O.makeId(prefix, root.crypto.randomUUID())
         });
 

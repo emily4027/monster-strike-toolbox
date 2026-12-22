@@ -15,7 +15,7 @@ async function timeout(extra) {
         main, bar, document: { querySelector: () => main }, $: () => bar, draftOk: true, status: '',
         window: { MSShared: { waitFor: async () => false, recoverLateLogin(check, blocked) { ctx.late += 1; ctx.blocked = blocked; } } }, console: { warn() {} },
         authSettled: false, hasSaveDuringLoad: false, bootContext: null, state: { characters: [] }, late: 0, loads: 0, alerts: 0,
-        setupAuthListener() {}, updateCloudStatus(_, text) { ctx.status = text; }, openOwnedStore() {}, renderAll() {}, updateTitle() {},
+        setupAuthListener() {}, renderAuthUI(user) { ctx.authUI = user; }, updateCloudStatus(_, text) { ctx.status = text; }, openOwnedStore() {}, renderAll() {}, updateTitle() {},
         editRev: 0, lateLocalRev: null, slotSource: 'local',
         useLocalSlotList() { ctx.slotSource = 'local'; }, restoreLastSlot() {}, renderSlotOptions() {},
         loadFromLocalStorage() { ctx.loads += 1; }, customAlert() { ctx.alerts += 1; }, ...extra,

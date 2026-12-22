@@ -2194,6 +2194,7 @@ document.addEventListener('DOMContentLoaded', () => {
             renderSlotOptions();
         }
         openOwnedStore(null);
+        renderAuthUI(null);   // 登入按鈕要出現，才能再試一次
         updateCloudStatus('error', '登入服務沒有回應・僅存本機');
         loadFromLocalStorage();
         renderAll();
@@ -4785,13 +4786,14 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (DOM.loginBtn) {
-            DOM.loginBtn.onclick = async () => {
-                const { GoogleAuthProvider, signInWithPopup } = window.firebaseModules || {};
-                if (!auth || !GoogleAuthProvider) return customAlert('雲端服務尚未載入完成，請稍後再試。');
-                const failed = window.MSShared?.signInWithGoogle
-                    ? await window.MSShared.signInWithGoogle({ auth, GoogleAuthProvider, signInWithPopup }) : '頁面沒有載入完整，請重新整理後再試一次。';
-                if (failed) customAlert(failed, '登入');
-            };
+            window.MSShared?.bindLogin?.({
+                button: DOM.loginBtn,
+                sdk: () => ({ auth: window.firebaseAuth, ...window.firebaseModules }),
+                onWaiting: (text) => updateCloudStatus('saving', text),
+                onError: (text) => customAlert(text, '登入'),
+                saved: () => draftOk && !storageWarned,
+            });
+            if (!window.MSShared?.bindLogin) DOM.loginBtn.onclick = () => customAlert('頁面沒有載入完整，請重新整理後再試一次。', '登入');
         }
     }
 

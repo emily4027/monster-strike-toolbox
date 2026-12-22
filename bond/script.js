@@ -287,9 +287,13 @@ document.addEventListener('DOMContentLoaded', () => {
     function saveToCloud() {
         const revision = authRevision;
         hasPendingCloudSave = false;
-        return withCloudLock(() => saveToCloudLocked(revision));
+        return withCloudLock(async () => {
+            cloudSaving = true;
+            try { return await saveToCloudLocked(revision); } finally { cloudSaving = false; }
+        });
     }
 
+    let cloudSaving = false;   // 正在上傳：這時復原一場，合併會把放回隊伍的羈絆當成雲端刪掉的
     async function saveToCloudLocked(revision) {
         if (revision !== authRevision || !canSaveToCloud()) return;
         const uid = currentUser.uid;
@@ -813,7 +817,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let setupOpen = null, actualPickerOpen = false, scheduleOpen = false, joinOpen = false;
     const DOUBLE_CLICK_MS = 700;   // 連點「打完這場」只記一場
-    let lastPlay = null;           // 剛記的那場 { before, after, at }，給「復原這場」用
+    let lastPlay = null;           // 剛記的那場 { before, after, members, at }，給「復原這場」用
     let finishedMembers = [], lastResult = null, lastPlayed = [];
     const autoRemoved = new Set();   // 全部羈完而自動取消的同行隊友，按「還沒滿」時一起選回來
     const action = (label, onclick, props = {}) => h('button', { type: 'button', class: 'text-action', onclick, ...props }, label);
@@ -987,8 +991,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function undoLastPlay() {
+        if (lastPlay && Date.now() - lastPlay.at < DOUBLE_CLICK_MS) return;   // 連點「打完這場」時版面上移，第二下可能落在這顆
+        if (cloudSaving) { showToast('正在存到雲端，請等一下再按', 'info'); return; }
         const restored = lastPlay && L.undoPlay(data, lastPlay.before, lastPlay.after);
-        if (restored) commit(() => { data = restored; });
+        if (restored) {
+            // 這場羈完被自動取消的隊友勾回來，不然再打一場會漏記
+            playMembers = lastPlay.members;
+            playMembers.forEach((id) => autoRemoved.delete(id));
+            store.set(PLAY_MEMBERS_KEY, JSON.stringify(playMembers));
+            commit(() => { data = restored; });
+        }
         lastPlay = null;
         lastResult = null;
         playNext = null;
@@ -1103,12 +1115,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (lastPlay && Date.now() - lastPlay.at < DOUBLE_CLICK_MS) return;
         const copy = () => JSON.parse(JSON.stringify(data));   // 其他修改會直接改到 data，快照要存副本
         const before = copy();
+        const members = [...memberIds];
         let r;
         commit(() => {
             r = L.recordPlayTogether(data, accountIds, memberIds, t);
             data = r.data;
         });
-        lastPlay = { before, after: copy(), at: Date.now() };
+        lastPlay = { before, after: copy(), members, at: Date.now() };
         playNext = null;
         lastPlayed = accountIds;
         actualPickerOpen = joinOpen = false;

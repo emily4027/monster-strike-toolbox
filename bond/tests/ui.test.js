@@ -364,10 +364,28 @@ test('連點「打完這場」只記一場；「復原這場」回到打之前�
     ui.click('recordPlayBtn');
     assert.deepEqual(structuredClone(ui.context.data.accounts), once);
     ui.click('undoPlayBtn');
+    assert.deepEqual(structuredClone(ui.context.data.accounts), once, '連點的第二下落在復原鈕上不算');
+    ui.clock.step = 1000;
+    ui.context.cloudSaving = true;
+    ui.click('undoPlayBtn');
+    assert.deepEqual(structuredClone(ui.context.data.accounts), once, '正在上傳時先不復原');
+    assert.match(ui.context.message, /請等一下/);
+    ui.context.cloudSaving = false;
+    ui.click('undoPlayBtn');
     assert.deepEqual(structuredClone(ui.context.data.accounts), before);
     assert.equal(ui.get('undoPlayBtn'), undefined);
-    ui.clock.step = 1000;
     ui.click('recordPlayBtn');
     ui.context.commit(() => { ui.context.data.accounts[0].level += 1; });
     assert.equal(ui.get('undoPlayBtn'), undefined);
+});
+
+test('復原讓隊友羈完的那場：自動取消的隊友會勾回來，再打一場不漏記', () => {
+    const ui = screen(fixture(), members);
+    const before = structuredClone(ui.context.data.accounts);
+    for (let i = 0; i < 20 && ui.run('playMembers.length') === members.length; i++) ui.click('recordPlayBtn');
+    assert.ok(ui.run('playMembers.length') < members.length);
+    ui.click('undoPlayBtn');
+    assert.deepEqual([...ui.run('playMembers')], [...members]);
+    assert.ok(ui.get('recordPlayBtn'));
+    assert.equal(ui.context.data.accounts.length, before.length);
 });

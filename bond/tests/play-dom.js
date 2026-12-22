@@ -51,7 +51,7 @@ module.exports = function screen(initial, members, saved = {}) {
     const context = vm.createContext({
         Date: { now: () => clock.now }, L, document, Node: Element, today: () => day, data: initial,
         store: { get: (key) => saved[key], set(key, value) { writes.push(key); saved[key] = value; } },
-        isCloudLoading: false, awaitingAuth: false, currentUser: null, cloudLoadFailed: false, currentAccountId: initial.accounts[0]?.id,
+        isCloudLoading: false, cloudSaving: false, awaitingAuth: false, currentUser: null, cloudLoadFailed: false, currentAccountId: initial.accounts[0]?.id,
         CURRENT_ACCOUNT_KEY: 'current', PLATFORM_ICONS: {},
         showToast(message, type, toast) { Object.assign(context, { message, toast }); },
         commit(mutate) {

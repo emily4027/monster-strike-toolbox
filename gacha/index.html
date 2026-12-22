@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>怪物彈珠抽蛋統計工具</title>
+    <title>抽卡統計－怪物彈珠工具箱</title>
     <!-- 先連線外部資源，縮短開頁時間 -->
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,8 +15,8 @@
     <!-- 外觀（深色／淺色／跟隨系統）：載入樣式前先套用，開頁不閃。由懸浮工具箱選單切換，5 個工具共用 ms.shared.theme -->
     <script>(function () { try { var t = localStorage.getItem('ms.shared.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();</script>
     <!-- 工具組共用風格（由工具箱提供，改一處五個工具一起變） -->
-    <link rel="stylesheet" href="/monster-strike-toolbox/theme.css?v=1.16.0">
-    <link rel="stylesheet" href="style.css?v=1.22.0">
+    <link rel="stylesheet" href="/monster-strike-toolbox/theme.css?v=1.17.0">
+    <link rel="stylesheet" href="style.css?v=1.23.0">
 </head>
 <body class="ms-page ms-has-dock ms-compact">
     <main class="container main-container ms-shell">
@@ -90,7 +90,7 @@
                 <p>按「編輯紀錄」打開表單。只看統計時，直接選帳號、日期或活動類型就能篩選。</p>
                 <ol class="ms-howto-steps">
                     <li>
-                        <p>選日期、活動、帳號，填這次投入幾抽。清單裡沒有的活動或帳號，選「新增」後按旁邊的筆輸入。已選好活動時，按活動旁的筆會進入批次編輯，預設修改這個活動的全部帳號。</p>
+                        <p>選日期、活動、帳號，填這次投入幾抽。清單裡沒有的活動或帳號，選「新增」就能直接輸入名稱。已選好活動時，按活動旁的筆會進入批次編輯，預設修改這個活動的全部帳號。</p>
                         <img src="help/gacha-2-form.webp" width="345" height="249" loading="lazy" alt="紀錄表單：日期、標籤、活動名稱、帳號、投入抽數欄位">
                     </li>
                     <li>
@@ -184,7 +184,10 @@
                     </div>
                     <div class="col-6 col-md-3">
                         <label for="pulls" class="form-label">投入抽數</label>
-                        <input type="number" class="form-control" id="pulls" min="0" required placeholder="例如: 90">
+                        <div class="input-group">
+                            <input type="number" class="form-control" id="pulls" min="0" required placeholder="例如: 90">
+                            <button type="button" class="btn btn-subtle" id="pulls-add-btn" title="加 10 抽" aria-label="加 10 抽">+10</button>
+                        </div>
                     </div>
                     <div class="col-md-6">
                         <label for="notes" class="form-label">獲得角色</label>
@@ -321,6 +324,8 @@
                     <tbody id="history-table-body"></tbody>
                 </table>
             </div>
+            <!-- 手機先列最近的紀錄 -->
+            <button type="button" id="history-more" class="ms-btn" hidden></button>
         </section>
 
         <!-- 4. 資料管理 -->
@@ -346,7 +351,8 @@
                 <input type="file" id="import-events-file-input" accept=".json" style="display: none;">
             </div>
         </details>
-        <footer>
+        <footer class="page-foot">
+            <p>非官方粉絲製作工具，與遊戲官方無關。</p>
             <a href="https://github.com/emily4027/monster-strike-toolbox/tree/main/gacha" target="_blank" rel="noopener" class="github-project-link ms-btn ms-btn-ghost">
                 <i class="bi bi-github"></i> GitHub
             </a>
@@ -528,18 +534,19 @@
 
     <!-- 引入 JavaScript 檔案 -->
     <!-- 工具箱共用檔 (同網域，非 defer：要在 script.js 之前就緒)；讀不到時 script.js 會退回內建做法 -->
-    <script src="/monster-strike-toolbox/shared/shared.js?v=1.16.0"></script>
-    <script src="storage.js?v=1.22.0" defer></script>
-    <script src="sync.js?v=1.22.0" defer></script>
-    <script src="notes.js?v=1.22.0" defer></script>
+    <script src="/monster-strike-toolbox/shared/shared.js?v=1.17.0"></script>
+    <script src="storage.js?v=1.23.0" defer></script>
+    <script src="sync.js?v=1.23.0" defer></script>
+    <script src="notes.js?v=1.23.0" defer></script>
     <!-- 轉蛋資料庫的卡池 (同網域)；讀不到時只是不顯示角色按鈕 -->
     <script src="/monster-strike-gacha-data/pools.js" defer></script>
     <!-- 角色名稱顯示 -->
-    <script src="display.js?v=1.22.0" defer></script>
-    <script src="/monster-strike-toolbox/shared/owned.js?v=1.16.0" defer></script>
-    <script src="owned-sync.js?v=1.22.0" defer></script>
-    <script src="owned-page.js?v=1.22.0" defer></script>
-    <script src="script.js?v=1.22.0" defer></script>
+    <script src="display.js?v=1.23.0" defer></script>
+    <script src="/monster-strike-toolbox/shared/owned.js?v=1.17.0" defer></script>
+    <script src="owned-sync.js?v=1.23.0" defer></script>
+    <script src="undo-delete.js?v=1.23.0" defer></script>
+    <script src="owned-page.js?v=1.23.0" defer></script>
+    <script src="script.js?v=1.23.0" defer></script>
     <!-- 引入 Bootstrap JS (for Modal) -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
 </body>

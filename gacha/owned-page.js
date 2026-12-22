@@ -25,6 +25,8 @@
         let data = null;
         let preview = null;
         const savingEdits = new Map();
+        const undoApi = root.GachaUndoDelete;
+        let writeStamp = 0;   // 最近一次寫入持有清單用的時間，刪除復原靠它認出是哪幾隻
 
         function showNotice(message = '') {
             notice.textContent = message;
@@ -69,7 +71,8 @@
             confirmMove: ({ units, account }) => root.confirm('這筆紀錄的 ' + units.length + ' 隻持有角色要不要一起搬到「' + account.name + '」？\n'
                 + units.slice(0, 5).map(({ name }) => name).join('、') + (units.length > 5 ? '等' : '')
                 + '\n\n原帳號的會移到垃圾桶（可還原）。已在「果實分配」使用的角色，搬過去後要在新帳號重新選。'),
-            newId: (prefix) => O.makeId(prefix, root.crypto.randomUUID())
+            newId: (prefix) => O.makeId(prefix, root.crypto.randomUUID()),
+            now: () => (writeStamp = Date.now())
         });
 
         function cloudStore(context) {
@@ -183,6 +186,8 @@
                 const changes = change();
                 const edited = changes.after.find(({ id }) => id === changes.editedRecordId);
                 const original = changes.before?.find(({ id }) => id === changes.editedRecordId);
+                const { trashLog } = changes;   // 刪除紀錄時記下丟了哪幾隻，給 restoreTrashed 用
+                let dataBefore;
                 const stale = '篩選範圍或資料已變更，請重新確認待加入的紀錄。';
                 const result = await sync.apply(context.store, {
                     ...changes, prepareLookup, confirmedMissing: batch?.missing,
@@ -205,6 +210,8 @@
                         showNotice(changes.cancelEdit(original, edited, showNotice));
                     },
                     onSaved(loaded, changed) {
+                        if (trashLog && !changed) dataBefore = loaded;
+                        else if (trashLog && undoApi) trashLog.trashed = undoApi.trashedBy(dataBefore, loaded, trashLog.rid, writeStamp);
                         setData(loaded);
                         // 第一次回呼是同步流程既有的讀取，尚未寫入。連同部分已加入的隻數一起核對。
                         if (batch && !changed && JSON.stringify(preview?.missing) !== JSON.stringify(batch.missing)) {
@@ -213,6 +220,7 @@
                         if (context.uid && changed) channel?.postMessage(context.key);
                     }
                 });
+                if (trashLog) Object.assign(trashLog, { context, done: true });
                 if (batch && active === context) {
                     const remaining = syncApi.pendingSummary(changes.after, result, renameName);
                     if (remaining.total) notify(`這批還有 ${remaining.records.length} 筆、${remaining.total} 隻角色待加入。`, 'info');
@@ -238,6 +246,24 @@
                     render();
                 });
             });
+        }
+
+        // 復原刪除的紀錄：把那次丟進垃圾桶、之後沒再動過的角色還原。回傳 { restored, skipped }，沒做成回傳 null (已提示)
+        async function restoreTrashed(trashLog) {
+            let outcome = null;
+            await enqueue(async (context, setData, checkActive) => {
+                if (trashLog.context !== context) throw new Error('登入狀態已變更。');
+                let result;
+                const loaded = await context.store.update((latest) => {
+                    checkActive();
+                    result = undoApi.restoreUnits(latest, trashLog.trashed, Date.now());
+                    return result.data;
+                });
+                setData(loaded);
+                if (context.uid) channel?.postMessage(context.key);
+                outcome = { restored: result.restored, skipped: result.skipped };
+            }, '紀錄已復原，但持有角色還在垃圾桶，請到「我的角色」還原。', true);
+            return outcome;
         }
 
         button.addEventListener('click', async () => {
@@ -309,7 +335,7 @@
         }
 
         return {
-            open, commit, refresh, mergeSources,
+            open, commit, refresh, mergeSources, restoreTrashed,
             pendingIds(records, scope) {
                 const summary = data && canUse() && syncApi?.pendingSummary
                     ? syncApi.pendingSummary(records.filter(({ id }) => !savingEdits.has(id)), data, renameName) : null;

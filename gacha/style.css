@@ -150,7 +150,6 @@ body.is-admin .admin-only { display: inline-block !important; }
 .record-editor .input-group > .btn { min-width: 44px; }
 #record-save-result { font-size: var(--ms-fs-base); color: var(--ms-text-muted); }
 #record-save-result.save-error, .cloud-status:has(.status-error) { color: var(--ms-danger-text); }
-.status-error { background: var(--ms-danger); }
 /* 檢視時只突出編輯入口，展開後同一顆按鈕移到表單頂端的狀態列。 */
 body:not(.edit-mode-active) :is(.record-editor, .record-mode-bar h2, #record-save-hint) { display: none; }
 body:not(.edit-mode-active) .record-tools button, .edit-mode-active .overview-title { display: none; }
@@ -256,6 +255,9 @@ body:not(.edit-mode-active) .record-mode-bar { order: 1; }
     font-size: var(--ms-fs-sm);
     padding: 1px 6px;
 }
+.deleted-row > td > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ms-text-muted); }
+.deleted-row .ms-btn { flex: none; font-size: var(--ms-fs-base); }
+#history-more { width: 100%; margin-top: 10px; }
 /* --- 歷史紀錄表格 --- */
 .table-responsive {
     max-height: 60vh;
@@ -328,7 +330,7 @@ tr[data-tag="orb"] { border-left: 3px solid #ffc107; }
 
 /* 次要資訊與對話框 */
 .data-actions .danger-zone { margin-left: auto; order: 1; }
-footer { text-align: right; border-top: 1px solid var(--ms-border); padding-top: 6px; }
+footer { padding-top: 6px; }
 footer .github-project-link { font-size: var(--ms-fs-base); padding-inline: 4px; }
 /* --- 訊息提示框 (Toast) --- */
 #toast-message {
@@ -464,6 +466,8 @@ dialog .modal-body { padding-block: 0; }
         padding: 12px 6px 8px 10px;
         border-top: 1px solid var(--ms-border);
     }
+    .history-table tbody tr.deleted-row { display: block; border-left: 3px solid transparent; }
+    .history-table tbody .deleted-row > td { display: block; }
     .history .history-table tbody tr > td {
         padding: 0;
         min-width: 0;

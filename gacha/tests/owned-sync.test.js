@@ -346,7 +346,7 @@ test('刪光確認最多列五隻角色及總數，並列持有帳號名稱', as
 
 
 function pageFixture(initial, held, { file, fixes, signedIn = false, failLocal = false, failCloud = false,
-    display = require('../display.js'), pickerPools, answer = () => true } = {}) {
+    display = require('../display.js'), pickerPools, narrow = false, tweak = () => {}, answer = () => true } = {}) {
     const fs = require('node:fs');
     const vm = require('node:vm');
     const pools = require('../../../monster-strike-gacha-data/pools.js');
@@ -396,6 +396,7 @@ function pageFixture(initial, held, { file, fixes, signedIn = false, failLocal =
         GachaOwnedSync: require('../owned-sync.js'), GachaNotes: require('../notes.js'),
         GachaStorage: require('../storage.js'),
         GachaSync: require('../sync.js'),
+        GachaUndoDelete: require('../undo-delete.js'),
         localStorage: {
             getItem: (key) => storage.get(key) ?? null,
             setItem(key, value) {
@@ -406,6 +407,10 @@ function pageFixture(initial, held, { file, fixes, signedIn = false, failLocal =
             removeItem: (key) => storage.delete(key)
         },
         doc() { return {}; },
+        async getDoc() {   // 真的 Firestore 讀回來的時間有 toMillis
+            const { lastUpdated } = cloudData;
+            return { exists: () => true, data: () => ({ ...cloudData, lastUpdated: lastUpdated && { toMillis: () => Date.parse(lastUpdated) } }) };
+        },
         async runTransaction(_db, work) {
             if (failCloud) throw new Error('無法同步');
             return work({
@@ -413,7 +418,7 @@ function pageFixture(initial, held, { file, fixes, signedIn = false, failLocal =
                 set(_ref, value) { cloudData = JSON.parse(JSON.stringify(value)); }
             });
         },
-        matchMedia: () => ({ matches: true }), navigator: {}, crypto: { randomUUID: () => 'new' + ++sequence },
+        matchMedia: (query) => ({ matches: query.includes(narrow ? 'max-width' : 'min-width') }), navigator: {}, crypto: { randomUUID: () => 'new' + ++sequence },
         addEventListener(event, listener) { listeners.set(event, listener); },
         removeEventListener(event, listener) { if (listeners.get(event) === listener) listeners.delete(event); },
         setTimeout() {}, clearTimeout() {}, scrollTo() {},
@@ -430,6 +435,7 @@ function pageFixture(initial, held, { file, fixes, signedIn = false, failLocal =
         context.MSOwned = { ...O, createCloudStore: () => ({ ...store, importLocal: store.read }) };
     }
     context.window = context;
+    tweak(context);
     vm.runInContext(fs.readFileSync(require.resolve('../owned-page.js'), 'utf8'), context);
     const script = fs.readFileSync(require.resolve('../script.js'), 'utf8');
     // 保留實際存檔、事件與持有同步，略過無關的登入啟動和畫面渲染。
@@ -670,16 +676,206 @@ test('改統計篩選不會清掉表單已選的活動；下拉選單新的月�
     el('mode-toggle-btn').click();
     el('event-select').options = [];
     page.show();
-    assert.deepEqual(listed(), ['--new--', '2026-12月 乙', '2026-12月 甲', '2026-11月 丙']);
+    assert.deepEqual(listed(), ['', '--new--', '2026-12月 乙', '2026-12月 甲', '2026-11月 丙']);
     el('event-select').value = '2026-12月 甲';
     el('event-select').change();
     el('notes').value = '草稿';
     el('date-filter').value = '2026-11';
     el('event-select').options = [];
     el('date-filter').change();
-    assert.deepEqual(listed(), ['--new--', '2026-12月 甲', '2026-11月 丙']);
+    assert.deepEqual(listed(), ['', '--new--', '2026-12月 甲', '2026-11月 丙']);
     assert.equal(el('event-select').value, '2026-12月 甲');
     assert.equal(el('notes').value, '草稿');
+});
+
+const historyRows = (el) => el('history-table-body').options[0]?.rows || [];
+const undoButton = (el) => el('history-table-body').click({ target: { closest: (s) => s === '#undo-delete-btn' ? {} : null } });
+const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(setImmediate); };
+
+test('刪除後在原位置留一列可復原，紀錄與一起丟掉的角色都回來；拒絕丟角色時角色不動', async () => {
+    for (const trash of [true, false]) {
+        const { page, el, row } = editingPage({ answer: (message) => trash || !message.includes('垃圾桶') });
+        page.enableRender();
+        await page.flush();
+        page.edit(44, '主帳', '亞森*2');
+        await settle();
+        page.closeDialog('apply');
+        await settle();
+        const count = (want) => Object.values(page.held().units).flat().filter(({ state }) => state === want).length;
+        assert.equal(count('owned'), 2);
+        const before = page.writes.at(-1);
+        row(44, '.btn-danger');
+        assert.ok(historyRows(el).some((r) => r.className === 'deleted-row' && r.innerHTML.includes('另一活動（主帳）')));
+        await settle();
+        assert.equal(count('trashed'), trash ? 2 : 0);
+        undoButton(el);
+        await settle();
+        assert.deepEqual(page.writes.at(-1), before);
+        assert.equal(count('owned'), 2);
+        assert.ok(historyRows(el).every((r) => r.className !== 'deleted-row'));
+    }
+});
+
+test('刪除後別的分頁改過資料：按復原不寫入，也收掉復原列', async () => {
+    const { page, el, row } = editingPage();
+    page.enableRender();
+    await page.flush();
+    row(42, '.btn-danger');
+    await settle();
+    const writes = page.writes.length;
+    page.setOtherTabRecords([...page.writes.at(-1).filter(({ id }) => id !== 43), savedRecord('三途', { id: 43, account: '副帳', pulls: 90 })]);
+    undoButton(el);
+    await settle();
+    assert.equal(page.writes.length, writes);
+    assert.match(el('toast-message').textContent, /又改過，沒有復原/);
+    assert.ok(historyRows(el).every((r) => r.className !== 'deleted-row'));
+});
+
+test('已登入：刪除已上傳、別台又改過雲端時不復原；沒改過就寫回雲端', async () => {
+    for (const changed of [true, false]) {
+        const { page, el, row } = editingPage({ signedIn: true });
+        page.enableRender();
+        await page.flush();
+        row(42, '.btn-danger');
+        await settle();
+        await page.upload();
+        assert.deepEqual(page.cloud().records.map(({ id }) => id), [43, 44]);
+        if (changed) page.setCloudRecords([savedRecord('別台', { id: 42 }), ...page.cloud().records]);
+        undoButton(el);
+        await settle();
+        await page.upload();
+        const back = page.cloud().records.find(({ id }) => id === 42);
+        assert.equal(back.notes, changed ? '別台' : '亞森');
+        if (changed) assert.match(el('toast-message').textContent, /沒有復原/);
+    }
+});
+
+test('離線時新增又刪掉、還沒上傳的那筆，不連網也能復原', async () => {
+    let offline = false;
+    const { page, el, row, change } = editingPage({ signedIn: true, tweak(context) {
+        for (const name of ['getDoc', 'runTransaction']) {
+            const original = context[name];
+            context[name] = async (...args) => { if (offline) throw new Error('offline'); return original(...args); };
+        }
+    } });
+    page.enableRender();
+    await page.flush();
+    offline = true;
+    change('event-select', '另一活動');
+    change('account-select', '副帳');
+    el('pulls').value = '7';
+    el('gacha-form').submit({ preventDefault() {} });
+    await settle();
+    await page.upload();
+    const added = page.writes.at(-1).at(-1);
+    row(added.id, '.btn-danger');
+    await settle();
+    await page.upload();
+    assert.ok(!page.writes.at(-1).some(({ id }) => id === added.id));
+    undoButton(el);
+    await settle();
+    assert.deepEqual(page.writes.at(-1).find(({ id }) => id === added.id), added);
+});
+
+test('復原等雲端時又刪了另一筆：後刪的那筆仍可復原', async () => {
+    let gate = null, release;
+    const { page, el, row } = editingPage({ signedIn: true, tweak(context) {
+        const original = context.getDoc;
+        context.getDoc = async (...args) => { if (gate) await gate; return original(...args); };
+    } });
+    page.enableRender();
+    await page.flush();
+    row(42, '.btn-danger');
+    await settle();
+    await page.upload();
+    gate = new Promise((resolve) => { release = resolve; });
+    undoButton(el);
+    await settle();
+    row(44, '.btn-danger');
+    await settle();
+    gate = null;
+    release();
+    await settle();
+    undoButton(el);
+    await settle();
+    assert.ok(page.writes.at(-1).some(({ id }) => id === 44));
+});
+
+test('新增後留下的日期和標籤不帶到別的活動；自己填的日期照留', async () => {
+    const { page, el, change } = editingPage();
+    page.enableRender();
+    page.show();
+    change('event-select', '活動');
+    change('account-select', '副帳');
+    el('date').value = '2026-11-03';
+    el('tag-select').value = 'collab';
+    el('pulls').value = '5';
+    el('gacha-form').submit({ preventDefault() {} });
+    await settle();
+    assert.equal(el('date').value, '2026-11-03');
+    const other = page.writes.at(-1).find(({ event }) => event === '另一活動');
+    change('event-select', '另一活動');
+    assert.equal(el('date').value, other.date);
+    assert.equal(el('tag-select').value, other.tag || 'none');
+    el('date').value = '2026-10-01';
+    change('event-select', '活動');
+    assert.equal(el('date').value, '2026-10-01');
+});
+
+test('手機先列最近 30 筆，按「顯示更多」加倍，改篩選回到 30 筆；電腦全部列出', () => {
+    const list = Array.from({ length: 100 }, (_, i) => savedRecord('', { id: i + 1, event: '活動' + i }));
+    for (const narrow of [true, false]) {
+        const page = pageFixture(list, O.emptyRoster(), { narrow });
+        const el = (id) => page.elements.get(id);
+        page.enableRender();
+        page.show();
+        assert.equal(historyRows(el).length, narrow ? 30 : 100);
+        assert.equal(el('history-more').hidden, !narrow);
+        if (!narrow) continue;
+        assert.equal(el('history-more').textContent, '顯示更多（還有 70 筆）');
+        el('history-more').click();
+        assert.equal(historyRows(el).length, 60);
+        el('history-more').click();
+        assert.equal(historyRows(el).length, 100);
+        assert.equal(el('history-more').hidden, true);
+        el('account-filter').change();
+        assert.equal(historyRows(el).length, 30);
+    }
+});
+
+test('選「新增」就換成輸入框，已填的抽數和角色留著；沒有任何帳號時直接是輸入框', () => {
+    const { page, el, change } = editingPage();
+    assert.notEqual(el('account-input-group').style.display, 'block');
+    el('pulls').value = '30';
+    el('notes').value = '亞森';
+    change('account-select', '--new--');
+    assert.equal(el('account-input-group').style.display, 'block');
+    change('event-select', '--new--');
+    assert.equal(el('event-input-group').style.display, 'block');
+    assert.deepEqual([el('pulls').value, el('notes').value, page.dialogs], ['30', '亞森', 0]);
+    const empty = pageFixture([], O.emptyRoster());
+    empty.elements.get('mode-toggle-btn').click();
+    assert.equal(empty.elements.get('account-input-group').style.display, 'block');
+    assert.equal(empty.dialogs, 0);
+});
+
+test('新增紀錄後活動、日期、標籤留著給下一個帳號用，抽數與角色清空且不算未儲存', () => {
+    const { page, el, change } = editingPage();
+    page.enableRender();
+    page.show();
+    change('event-select', '另一活動');
+    change('account-select', '副帳');
+    el('date').value = '2026-12-05';
+    el('tag-select').value = 'honke';
+    el('pulls-add-btn').click();
+    el('pulls-add-btn').click();
+    el('notes').value = '尼奧';
+    el('gacha-form').submit({ preventDefault() {} });
+    const saved = page.writes.at(-1).at(-1);
+    assert.deepEqual([saved.event, saved.account, saved.pulls], ['另一活動', '副帳', 20]);
+    assert.deepEqual(['event-select', 'date', 'tag-select', 'pulls', 'notes'].map((id) => el(id).value), ['另一活動', '2026-12-05', 'honke', '', '']);
+    el('mode-toggle-btn').click();
+    assert.equal(page.dialogs, 0);
 });
 
 test('刪除其他列保留草稿，改列、刪除本列及取消編輯均先確認，未存才攔截關頁', () => {

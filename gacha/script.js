@@ -26,6 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const { getCleanNotes, formatCharacterString, joinSpacedNames, countCharacters, rankCharacters, renameCharacters,
         recordedCharactersOf, characterCounts, adjustCharacterCount } = window.GachaNotes;
     const { createStore, storagePrefix, syncStampPrefix } = window.GachaStorage;
+    const { rememberDelete, canUndo } = window.GachaUndoDelete || {};   // undo-delete.js 沒載入時不提供復原
     const { createNameDisplay } = window.GachaDisplay || {};   // display.js 沒載入時 (舊快取) 不換名
 
     // =====================================================
@@ -49,6 +50,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // 角色圖鑑的卡池 (活動 → 可以抽到的角色)，同網域；index.html 也從這裡載入 pools.js
     const CHARACTER_POOLS_URL = '/monster-strike-gacha-data/pools.json';
     const CHARACTER_ROSTER_URL = '/monster-strike-gacha-data/characters.json';   // 角色名冊 (名稱顯示用)
+
+    const HISTORY_FIRST_ROWS = 30;                       // 手機的歷史紀錄先列幾筆，按「顯示更多」加倍
 
     const CLOUD_SAVE_DELAY_MS = 300;
     const CLOUD_LOCK_WAIT_MS = 15000;
@@ -90,6 +93,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const accountSelectGroup = accountSelect.closest('.input-group');
     const dateInput = $('date');
     const pullsInput = $('pulls');
+    const pullsAddBtn = $('pulls-add-btn');
     const notesInput = $('notes');
     const submitBtnText = $('submit-btn-text');
     const cancelEditBtn = $('cancel-edit-btn');
@@ -97,6 +101,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const dateFilter = $('date-filter');
     const historyTableTitle = $('history-table-title');
     const saveResult = $('record-save-result');
+    const historyMoreBtn = $('history-more');
+    const narrowScreen = window.matchMedia('(max-width: 767.98px)');   // 和 style.css 的手機版面同一個寬度
 
     // 資料管理按鈕
     const clearButton = $('clear-data');
@@ -147,6 +153,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let saveTimeout = null;
     let hasPendingCloudSave = false;
     const cancelledEdits = new Map();
+    let carried = null;           // 新增後留在表單的 { date, tag }，只給同一個活動用
+    let lastDelete = null;        // 剛刪除、還可以復原的那一筆 (見 undoDelete)
+    let historyLimit = HISTORY_FIRST_ROWS;
     const CANCEL_EDIT_CONFLICT = '這筆紀錄已再次變更，請手動確認抽卡紀錄與持有清單。';
     let userInitiatedLogout = false;   // 在這個分頁按登出鈕：登出完成後才顯示「已登出」提示
     let lastDirtyRetrySig = null;      // 雲端存檔後仍有差異時只補存一次，避免無限重試
@@ -777,7 +786,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 if (!hasPendingCloudSave) {
                     saveResult.hidden = true;
-                    updateCloudStatus('online', '雲端就緒 (已載入)');
+                    updateCloudStatus('online', '已同步雲端');
                 }
             } else if (records.length > 0) {
                 // 使用者回答之前不寫 localStorage 的擁有者
@@ -800,13 +809,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     renderAll();
                     resetFormState();
                     saveResult.hidden = true;
-                    updateCloudStatus('online', '雲端就緒 (尚無資料)');
+                    updateCloudStatus('online', '已同步雲端（尚無紀錄）');
                     showToast('已略過上傳，本機紀錄已清空', 'info');
                 }
             } else {
                 tabState.replaceForCloud(uid, records, [], cloudStamp, false);
                 saveResult.hidden = true;
-                updateCloudStatus('online', '雲端就緒 (尚無資料)');
+                updateCloudStatus('online', '已同步雲端（尚無紀錄）');
             }
             const notices = (dropNote && duplicates ? dropNote + '。' : '') + (detachedBackup ? '這個分頁有還沒上傳的修改，已下載備份。' : '') + duplicates;
             if (notices) showToast(notices, 'info', duplicates ? TOAST_LONG_MS : undefined);
@@ -818,7 +827,7 @@ document.addEventListener('DOMContentLoaded', () => {
             isCloudLoading = false;
             isCloudMode = false;
             console.error('[CLOUD] Load failed:', error);
-            if (saveResult.hidden) updateCloudStatus('error', '雲端載入失敗，暫停同步');
+            if (saveResult.hidden) updateCloudStatus('error', '讀不到雲端，暫停同步');
             else displaySaveStatus('failed');
             showToast('無法載入雲端資料，修改會先存在本機，下次連上時合併。', 'error');
             // 本機還是另一個帳號的紀錄 (有沒上傳的修改才會留到現在)：先備份再清掉，免得接下來的修改混進那個帳號
@@ -847,7 +856,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!isCloudMode) {   // 開頁時沒讀到雲端：再試一次，成功就恢復同步
             isCloudMode = true;
             isCloudLoading = true;
-            updateCloudStatus('saving', '正在從雲端載入...');
+            updateCloudStatus('saving', '正在讀取雲端…');
             return withCloudLock(() => loadFromCloudLocked({ preserveForm: true }));
         }
         if (canRefresh()) return withCloudLock(() => loadFromCloudLocked({ preserveForm: true, background: true }));
@@ -914,7 +923,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     isCloudMode = true;
                     isCloudLoading = true;
-                    updateCloudStatus('saving', '正在從雲端載入...');
+                    updateCloudStatus('saving', '正在讀取雲端…');
                     ownedPage?.open(user);
                     await Promise.all([loadFromCloud(), checkAdminStatus(user)]);
                     renderNames();
@@ -988,7 +997,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             console.error('Firebase SDK not loaded after timeout.');
             lockEditing(false);
-            updateCloudStatus('offline', 'SDK 載入失敗 (離線模式)');
+            updateCloudStatus('error', '登入服務沒有回應・僅存本機');
             window.MSShared?.recoverLateLogin?.(() => window.firebaseAuth, (text) => updateCloudStatus('offline', text));
         }
     }
@@ -1019,14 +1028,14 @@ document.addEventListener('DOMContentLoaded', () => {
         return recordsWriteFailed || !tabState.attached() ? null : records;
     }
 
-    function saveWithOwnedChange(before, changedIds, accountChange, add = true, editedRecordId) {
+    function saveWithOwnedChange(before, changedIds, accountChange, add = true, editedRecordId, trashLog) {
         if (!ownedPage) return saveData();
         const uid = currentUser?.uid;
         const cloudBefore = uid && tabState.baseFor(uid)?.find(({ id }) => id === editedRecordId);
         return ownedPage.commit(saveData, (saved) => ({
             before,
             after: saved.filter(({ id }) => changedIds.has(id)).map((record) => ({ ...record })),
-            add, editedRecordId,
+            add, editedRecordId, trashLog,
             accountChange: accountChange && {
                 ...accountChange,
                 oldNameStillUsed: saved.some(({ account }) => account === accountChange.oldName),
@@ -1273,27 +1282,61 @@ document.addEventListener('DOMContentLoaded', () => {
         const types = TAG_SHARE_ORDER.filter(({ tag }) => tags.includes(tag)).map(({ label }) => label);
         const scope = [account === null ? '全部帳號' : `「${account}」`,
             date === 'all' ? '全部日期' : date.replace('-', '/'), types.join('、') || '全部類型'].join(' · ');
-        lastView = [filteredRecords, scope];
+        lastView = [filteredRecords, scope, (list) => filterRecords(list, account, date, tags)];
         renderTable(...lastView);
         calculateStats(filteredRecords);
         // 刪掉某活動或帳號的最後一筆紀錄時，保留新增草稿正在使用的選項。
         if (!preserveDraft) {
+            const clean = !hasUnsavedInput(formBaseline, readFormValues());
             updateEventFormSelect(filteredRecords, keepEvent);
             if (!editMode) updateAccountFormSelect(sortedAccounts);
+            // 選好的活動或帳號因為最後一筆被刪掉而從選單消失，不算「未儲存的輸入」
+            if (clean) {
+                const { event, account: formAccount } = readFormValues();
+                Object.assign(formBaseline, { event, account: formAccount });
+            }
         }
         updateAccountEditBtnState();
     }
 
-    function renderTable(filteredRecords, scope) {
+    // 剛刪除的那一筆在原本的位置留一列「已刪除／復原」；資料又改過、換帳號就收掉
+    function withDeletedRow(filteredRecords, matches) {
+        if (lastDelete && !canUndo(lastDelete, undoState())) lastDelete = null;
+        if (!lastDelete || !matches([lastDelete.record]).length) return filteredRecords;
+        const next = filteredRecords.findIndex((record) => records.indexOf(record) >= lastDelete.index);
+        const rows = [...filteredRecords];
+        rows.splice(next < 0 ? rows.length : next, 0, lastDelete.record);
+        return rows;
+    }
+
+    function deletedRow({ record, busy }) {
+        const row = document.createElement('tr');
+        row.className = 'deleted-row';
+        row.innerHTML = `
+            <td colspan="6"><div>
+                <span>已刪除：${escapeHtml(getCleanEventName(record.event, record.date))}（${escapeHtml(record.account)}）${record.pulls.toLocaleString()} 抽</span>
+                <button type="button" class="ms-btn ms-btn-sm" id="undo-delete-btn"${busy ? ' disabled' : ''}><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> 復原</button>
+            </div></td>`;
+        return row;
+    }
+
+    function renderTable(filteredRecords, scope, matches) {
+        const rows = withDeletedRow(filteredRecords, matches);
         historyTableTitle.innerHTML = `<i class="bi bi-clock-history" aria-hidden="true"></i> 歷史紀錄 <span>${filteredRecords.length.toLocaleString()} 筆</span>`;
         $('history-scope').textContent = scope;
         $('history-empty').hidden = filteredRecords.length > 0;
         $('history-empty').textContent = records.length ? '沒有符合篩選條件的紀錄。' : '尚無紀錄，按「編輯紀錄」開始記錄抽卡。';
-        $('history-table').parentElement.hidden = !filteredRecords.length;
+        $('history-table').parentElement.hidden = !rows.length;
         const pending = ownedPage?.pendingIds(filteredRecords, scope);
-        const sortedRecords = [...filteredRecords].sort((a, b) => b.date.localeCompare(a.date));
+        const sortedRecords = [...rows].sort((a, b) => b.date.localeCompare(a.date));
+        // 手機一筆占好幾行，全部攤開會有幾十個螢幕長：先列最近的，其餘按「顯示更多」
+        const shown = narrowScreen.matches ? sortedRecords.slice(0, historyLimit) : sortedRecords;
+        const rest = sortedRecords.length - shown.length;
+        historyMoreBtn.hidden = rest === 0;
+        historyMoreBtn.textContent = `顯示更多（還有 ${rest.toLocaleString()} 筆）`;
         const fragment = document.createDocumentFragment();
-        sortedRecords.forEach((record) => {
+        shown.forEach((record) => {
+            if (record === lastDelete?.record) { fragment.appendChild(deletedRow(lastDelete)); return; }
             const row = document.createElement('tr');
             if (record.tag && record.tag !== 'none') row.setAttribute('data-tag', record.tag);
             const cleanEventName = getCleanEventName(record.event, record.date);
@@ -1600,6 +1643,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         eventSelect.innerHTML = '';
         const fragment = document.createDocumentFragment();
+        fragment.appendChild(placeholderOption('-- 選擇活動 --'));
         const newOption = document.createElement('option');
         newOption.value = '--new--';
         newOption.textContent = '-- 新增活動 --';
@@ -1615,7 +1659,15 @@ document.addEventListener('DOMContentLoaded', () => {
         eventSelect.appendChild(fragment);
 
         if (allEventNames.includes(currentEvent)) eventSelect.value = currentEvent;
-        else if (!editMode) eventSelect.value = '--new--';
+        else if (!editMode) eventSelect.value = '';
+    }
+
+    // 選單的第一項只是提示：預設停在「新增」的話，再選一次「新增」瀏覽器不會通知，輸入框就不會出現
+    function placeholderOption(text) {
+        const option = document.createElement('option');
+        option.value = '';
+        option.textContent = text;
+        return option;
     }
 
     function updateAccountFilter(sortedAccounts) {
@@ -1723,6 +1775,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updateAccountFormSelect(sortedAccounts, options = { isEditMode: false }) {
         const currentAccount = accountSelect.value;
+        cancelNewAccount.style.display = sortedAccounts.length ? '' : 'none';   // 還沒有帳號可選，不必退回選單
         accountSelect.innerHTML = '';
         const fragment = document.createDocumentFragment();
         const defaultOption = document.createElement('option');
@@ -1731,6 +1784,7 @@ document.addEventListener('DOMContentLoaded', () => {
             defaultOption.textContent = '-- 全部帳號 (僅編輯) --';
             defaultOption.style.color = 'var(--ms-accent-text)';
         } else {
+            fragment.appendChild(placeholderOption('-- 選擇帳號 --'));
             defaultOption.value = '--new--';
             defaultOption.textContent = '-- 新增帳號 --';
             defaultOption.style.fontStyle = 'italic';
@@ -1746,7 +1800,7 @@ document.addEventListener('DOMContentLoaded', () => {
         accountSelect.appendChild(fragment);
 
         if (hasSelectOption(accountSelect, currentAccount)) accountSelect.value = currentAccount;
-        else if (!options.isEditMode) accountSelect.value = '--new--';
+        else if (!options.isEditMode) accountSelect.value = '';
     }
 
     function updateAccountEditBtnState() {
@@ -1755,7 +1809,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (editMode) {
             editAccountBtn.title = '編輯帳號資訊或新增記錄';
         } else {
-            editAccountBtn.title = (selectedAccount === '--new--') ? '輸入新帳號名稱' : '切換到新增帳號輸入';
+            editAccountBtn.title = (!selectedAccount || selectedAccount === '--new--') ? '輸入新帳號名稱' : '切換到新增帳號輸入';
         }
         editAccountBtn.style.display = 'block';
     }
@@ -1769,14 +1823,26 @@ document.addEventListener('DOMContentLoaded', () => {
         accountInputGroup.style.display = 'none';
         isAddingNewAccount = false;
         editingAccountOriginal = null;
+        if (accountSelect.value === '--new--') accountSelect.value = '';
         updateAccountEditBtnState();
     }
 
-    function showAccountInputUI() {
+    function showAccountInputUI({ focus = true } = {}) {
         accountSelectGroup.style.display = 'none';
         accountInputGroup.style.display = 'block';
         isAddingNewAccount = true;
-        accountInput.focus({ preventScroll: true });
+        if (focus) accountInput.focus({ preventScroll: true });
+        updateAccountEditBtnState();
+    }
+
+    // 新增紀錄時的帳號欄；還沒有任何帳號就直接給輸入框
+    function resetAccountField() {
+        const accounts = getSortedAccountNames();
+        showAccountSelectUI();
+        updateAccountFormSelect(accounts, { isEditMode: false });
+        accountSelect.value = '';
+        accountInput.value = '';
+        if (!accounts.length) showAccountInputUI({ focus: false });
         updateAccountEditBtnState();
     }
 
@@ -1797,6 +1863,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function togglePullFields(enabled) {
         pullsInput.disabled = !enabled;
         notesInput.disabled = !enabled;
+        pullsAddBtn.disabled = !enabled;
         if (enabled) {
             pullsInput.classList.remove('field-disabled');
             notesInput.classList.remove('field-disabled');
@@ -1861,14 +1928,10 @@ document.addEventListener('DOMContentLoaded', () => {
         togglePullFields(true);
         showEventSelectUI();
         updateEventFormSelect(records);
-        eventSelect.value = '--new--';
+        eventSelect.value = '';
         isAddingNewEvent = false;
         handleEventSelectChange();
-        showAccountSelectUI();
-        updateAccountFormSelect(getSortedAccountNames(), { isEditMode: false });
-        accountSelect.value = '--new--';
-        accountInput.value = '';
-        updateAccountEditBtnState();
+        resetAccountField();
         renderCharPicker();
         rememberForm();
     }
@@ -1888,18 +1951,30 @@ document.addEventListener('DOMContentLoaded', () => {
         togglePullFields(true);
         pullsInput.value = '';
         notesInput.value = '';
-        showAccountSelectUI();
-        updateAccountFormSelect(getSortedAccountNames(), { isEditMode: false });
-        accountSelect.value = '--new--';
+        resetAccountField();
         showToast('請輸入新活動資訊', 'info');
-        updateAccountEditBtnState();
         renderCharPicker();
         rememberForm();
     }
 
+    // 活動選單選了「新增活動」：換成輸入框。已經填的帳號、抽數、角色都留著，只清掉上一個活動自動帶入的欄位
+    function startNewEvent() {
+        cancelEditBtn.style.display = 'inline-block';
+        editEventBtn.style.display = 'none';
+        showEventInputUI();
+        eventEndDateInput.value = '';
+        if (dateInput.value === formBaseline.date) dateInput.value = todayStamp();
+        if (tagSelect.value === formBaseline.tag) tagSelect.value = 'none';
+        if (pullsInput.value === formBaseline.pulls) pullsInput.value = '';
+        const { event, date, tag, endDate } = readFormValues();
+        Object.assign(formBaseline, { event, date, tag, endDate, pulls: '' });
+        renderCharPicker();
+        updateFormHint();
+    }
+
     function enterAccountEditMode() {
         const accountName = accountSelect.value;
-        if (accountName === '--new--') {
+        if (!accountName || accountName === '--new--') {
             showAccountInputUI();
             accountInput.value = '';
         } else if (accountName === '--batch--') {
@@ -1989,7 +2064,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // 總是顯示編輯按鈕，讓使用者可以隨時切換到輸入模式修改活動名稱
         editEventBtn.style.display = 'block';
 
-        if (selectedEventName !== '--new--') {
+        if (selectedEventName && selectedEventName !== '--new--') {
             const m = masterEvents.find((e) => e.event === selectedEventName);
             const dateToUse = m ? m.date : '';
             let tagToUse = m ? m.tag : '';
@@ -2000,7 +2075,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (recordWithTag) tagToUse = recordWithTag.tag;
             }
 
+            // 上一場留下來的日期、標籤不帶到別的活動；自己填的照留
+            const past = records.find((r) => r.event === selectedEventName);
             if (dateToUse) dateInput.value = dateToUse;
+            else if (carried && dateInput.value === carried.date) dateInput.value = past?.date || todayStamp();
+            if (!tagToUse && carried && tagSelect.value === carried.tag) tagSelect.value = 'none';
+            carried = null;
             eventEndDateInput.value = (m && m.endDate) || '';
             if (tagToUse) {
                 tagSelect.value = tagToUse;
@@ -2023,7 +2103,6 @@ document.addEventListener('DOMContentLoaded', () => {
             event = normalizeName(eventInput.value);
         } else {
             event = eventSelect.value;
-            if (event === '--new--') { showToast('請點擊"編輯"按鈕來輸入新活動名稱', 'error'); return; }
         }
         const account = isAddingNewAccount ? accountInput.value.trim() : accountSelect.value;
 
@@ -2034,6 +2113,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (account !== '--batch--' && (isNaN(pulls) || pulls < 0)) { showToast('請輸入有效的抽數', 'error'); return; }
 
         const accountUsed = account;
+        const added = !editMode;
+        const fromTable = editingFromTable;
         const before = [];
         const changedIds = new Set();
         let accountChange;
@@ -2111,11 +2192,90 @@ document.addEventListener('DOMContentLoaded', () => {
             showAccountSelectUI();
             accountSelect.value = accountUsed;
         }
+        // 連記幾個帳號時不用再找一次活動：剛新增的活動、日期、標籤留著，只清抽數與角色
+        if (added && hasSelectOption(eventSelect, event)) {
+            eventSelect.value = event;
+            dateInput.value = date;
+            tagSelect.value = tag;
+            carried = { date, tag };
+            eventEndDateInput.value = masterEvents.find((e) => e.event === event)?.endDate || '';
+            checkFreeTagDefault();
+            renderCharPicker();
+        }
         rememberForm();
+        // 手機的清單很長：從某一筆按「修改」進來的，存完回到那一筆
+        if (fromTable && narrowScreen.matches) {
+            tableBody.querySelector(`[data-id="${editedRecordId}"]`)?.closest('tr').scrollIntoView({ block: 'center' });
+        }
+    }
+
+    // ---- 復原刪除 ----
+    const undoState = () => ({ records, uid: currentUser?.uid ?? null, owner: tabState.getOwner(), attached: tabState.attached() });
+    const UNDO_STALE = '刪除之後資料又改過，沒有復原。請自己再記一次。';
+
+    // 把紀錄放回去。成功回傳 null，不能復原時回傳原因；要在雲端鎖裡執行，不和上傳交錯
+    async function restoreDeletedRecord(undo) {
+        const drop = () => { if (lastDelete === undo) lastDelete = null; return UNDO_STALE; };   // 等待時又刪了別筆，那筆的復原列要留著
+        pullFromOtherTabs();
+        if (!canUndo(undo, undoState())) return drop();
+        const { record, uid } = undo;
+        const cloudBefore = uid ? tabState.baseFor(uid)?.find(({ id }) => id === record.id) : undefined;
+        // 刪除已經上傳：先確認別台沒有再改過。刪除後還沒上傳過的 (版本和雲端那份都沒變) 放回去就好，不必連線
+        const notUploaded = sameRecord(cloudBefore, undo.cloudBefore) && sameStamp(tabState.getStamp(), undo.stamp);
+        if (uid && !notUploaded && !sameRecord(cloudBefore, record)) {
+            if (isCloudLoading) return '雲端載入中，請稍後再按一次「復原」。';
+            let stamp;
+            try {
+                const snap = await window.getDoc(getCloudDocRef());
+                stamp = cloudStampOf(snap.exists() ? snap.data() : null);
+            } catch (error) {
+                console.warn('[UNDO] 讀不到雲端', error);
+                return '讀不到雲端，暫時不能復原。連上網路後再按一次「復原」。';
+            }
+            pullFromOtherTabs();
+            if (!canUndo(undo, undoState()) || !sameStamp(stamp, tabState.getStamp())) return drop();
+        }
+        records = [...records];
+        records.splice(undo.index, 0, { ...record });
+        lastDelete = null;
+        // 上傳時再比對一次 (見 sync.js 的 rollbacks)：這段空檔別台又改了同一筆，就保留別台的
+        if (uid) cancelledEdits.set(record.id, { uid, before: record, edited: undefined, cloudBefore, showNotice() {} });
+        if (saveData()) return null;
+        cancelledEdits.delete(record.id);
+        records = records.filter(({ id }) => id !== record.id);
+        lastDelete = undo;
+        return saveResult.textContent;
+    }
+
+    async function undoDelete() {
+        const undo = lastDelete;
+        if (!undo || undo.busy) return;
+        undo.busy = true;
+        renderNames();
+        let problem = '復原失敗，請重新整理後確認資料。';
+        try {
+            await undo.owned;   // 刪除時的持有清單還沒處理完就先等它
+            problem = await withCloudLock(() => restoreDeletedRecord(undo));
+        } catch (error) {
+            console.error('[UNDO]', error);
+        }
+        undo.busy = false;
+        renderAll({ preserveDraft: editingRecordId !== null || hasUnsavedInput(formBaseline, readFormValues()) });
+        if (problem) { showToast(problem, 'error', TOAST_LONG_MS); return; }
+        showRecordResult('紀錄已復原');
+        const { trashLog } = undo;
+        if (ownedPage && !trashLog.done) {
+            showToast('紀錄已復原。刪除時持有清單沒有更新完成，請到「我的角色」確認角色。', 'info', TOAST_LONG_MS);
+        } else if (trashLog.trashed.length) {
+            const result = await ownedPage.restoreTrashed(trashLog);
+            if (result) showToast(`已復原紀錄與 ${result.restored} 隻持有角色`
+                + (result.skipped ? `；另外 ${result.skipped} 隻之後又改過，維持現狀` : ''), 'success', result.skipped ? TOAST_LONG_MS : undefined);
+        }
     }
 
     function handleTableClick(e) {
         if (!globalEditMode) return;
+        if (e.target.closest('#undo-delete-btn')) { undoDelete(); return; }
         const deleteButton = e.target.closest('.btn-danger');
         const editButton = e.target.closest('.btn-warning');
 
@@ -2128,11 +2288,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 const notes = getCleanNotes(target.notes);
                 if (!confirm(`確定要刪除這筆紀錄嗎？\n\n${target.date}　${getCleanEventName(target.event, target.date)}\n${target.account}　${target.pulls} 抽${notes ? `\n${notes}` : ''}`)) return;
                 const before = records.filter((record) => record.id === idToDelete);
+                const index = records.findIndex((record) => record.id === idToDelete);
                 records = records.filter((record) => record.id !== idToDelete);
-                saveWithOwnedChange(before, new Set([idToDelete]), null, false);
+                const deleting = undoState();
+                const cloudBefore = deleting.uid ? tabState.baseFor(deleting.uid)?.find(({ id }) => id === idToDelete) : undefined;
+                const stamp = tabState.getStamp();
+                const trashLog = { rid: idToDelete, trashed: [], done: false };
+                const owned = saveWithOwnedChange(before, new Set([idToDelete]), null, false, undefined, trashLog);
+                const { uid, owner } = undoState();
+                lastDelete = rememberDelete?.({ record: before[0], index, after: records, uid, owner }) || null;
+                if (lastDelete) Object.assign(lastDelete, { owned, trashLog, cloudBefore, stamp });
                 if (deletingCurrent) resetFormState();
                 renderAll({ preserveDraft: !deletingCurrent && hasUnsavedInput(formBaseline, readFormValues()) });
                 showRecordResult('紀錄已刪除');
+                if (lastDelete) $('undo-delete-btn')?.focus({ preventScroll: true });
             };
             if (deletingCurrent) guardForm(remove);
             else remove();
@@ -2372,6 +2541,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // 換活動只會重帶日期與標籤，抽數和角色都留著，不必問要不要放棄。
         // 選活動、帳號與自動帶入的欄位不算「未儲存的輸入」，之後按鉛筆才不會誤報。
         eventSelect.addEventListener('change', () => {
+            if (eventSelect.value === '--new--') return startNewEvent();
             const pullsBefore = pullsInput.value;
             handleEventSelectChange();
             renderCharPicker();
@@ -2385,6 +2555,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         accountSelect.addEventListener('change', () => {
             if (!editMode) {
+                if (accountSelect.value === '--new--') enterAccountEditMode();
                 formBaseline.account = readFormValues().account;
                 return updateAccountEditBtnState();
             }
@@ -2400,6 +2571,8 @@ document.addEventListener('DOMContentLoaded', () => {
             guardForm(() => loadRecordForEdit(target));
         });
         editAccountBtn.addEventListener('click', enterAccountEditMode);
+        // 「未儲存的輸入」由表單的 click 事件接著更新
+        pullsAddBtn.addEventListener('click', () => { pullsInput.value = (parseInt(pullsInput.value, 10) || 0) + 10; });
         cancelNewAccount.addEventListener('click', () => {
             const original = accountSelect.value === '--new--' ? '' : accountSelect.value;
             guardForm(() => {
@@ -2421,13 +2594,25 @@ document.addEventListener('DOMContentLoaded', () => {
             $('mode-toggle-text').textContent = globalEditMode ? '離開編輯' : '編輯紀錄';
             saveResult.hidden = true;
             resetFormState();
+            if (lastDelete) {   // 離開編輯就不再提供復原
+                lastDelete = null;
+                renderNames();
+            }
             layoutColumns();
         }
     }
 
     function bindFilterEvents() {
         $('more-stats').open = window.matchMedia('(min-width: 768px)').matches;
-        const applyFilter = () => renderAll({ keepEvent: true });
+        const applyFilter = () => {
+            historyLimit = HISTORY_FIRST_ROWS;
+            renderAll({ keepEvent: true });
+        };
+        historyMoreBtn.addEventListener('click', () => {
+            historyLimit *= 2;
+            renderNames();
+        });
+        narrowScreen.addEventListener?.('change', renderNames);
         accountFilter.addEventListener('change', applyFilter);
         dateFilter.addEventListener('change', applyFilter);
         document.querySelectorAll('.tag-filter').forEach((checkbox) => {

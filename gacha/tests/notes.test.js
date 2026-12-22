@@ -215,3 +215,8 @@ test('名冊裡含空白的名稱手打時不拆成兩隻，兩個都是角色�
     assert.equal(format('大糸師 凜'), '大糸師、凜');
     assert.equal(joinSpacedNames('糸師 凜', []), '糸師 凜');
 });
+
+test('小數點開頭的名稱不當成數量，存檔不會消失', () => {
+    assert.equal(formatCharacterString('0.2秒的領域展開五條悟'), '0.2秒的領域展開五條悟');
+    assert.equal(formatCharacterString('2亞森'), '亞森*2');
+});

@@ -24,7 +24,6 @@
 .logo-gacha { fill: var(--ms-tool-gacha); }
 .logo-bond { fill: var(--ms-tool-bond); }
 .logo-gacha-data { fill: var(--ms-tool-gacha-data); }
-.ms-page .ms-toolhead .ms-auth-status { font-size: var(--ms-fs-base); }
 .ms-page .ms-toolhead #cloudStatus.is-error { color: var(--ms-danger-text); }
 .ms-page .ms-toolhead .ms-login-btn { border-color: var(--ms-border); background: var(--ms-surface-2); color: var(--ms-text); font-size: var(--ms-fs-base); }
 .ms-page .ms-toolhead .ms-login-btn:hover:not(:disabled) { border-color: var(--ms-border-strong); background: var(--ms-surface); box-shadow: none; }

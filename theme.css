@@ -957,3 +957,25 @@
     outline-offset: 2px;
     box-shadow: none;
 }
+
+/* 先用後登入的詢問視窗（shared.js 的 askLocalData） */
+.ms-login-ask {
+    width: min(440px, 92vw);
+    max-height: 88dvh;
+    padding: 22px;
+    border: 1px solid var(--ms-border);
+    border-radius: var(--ms-r-lg);
+    background: var(--ms-surface);
+    color: var(--ms-text);
+    box-shadow: var(--ms-shadow-lg);
+    overflow-wrap: anywhere;
+}
+.ms-login-ask::backdrop { background: rgba(8, 14, 28, .56); }
+.ms-login-ask h2 { margin: 0 0 8px; font-size: var(--ms-fs-h2); font-weight: 600; }
+.ms-login-ask p { margin: 0 0 14px; }
+.ms-login-ask-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.ms-login-ask-side { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--ms-border); border-radius: var(--ms-r-md, 8px); }
+.ms-login-ask-name { color: var(--ms-text-muted); font-size: .875rem; }
+.ms-login-ask .ms-login-ask-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; height: auto; margin: 0 0 10px; padding: 10px 14px; text-align: left; white-space: normal; }
+.ms-login-ask-choice span { font-size: .875rem; font-weight: 400; }
+.ms-login-ask .ms-login-ask-foot { margin: 4px 0 0; color: var(--ms-text-muted); font-size: .875rem; }

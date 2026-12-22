@@ -401,6 +401,57 @@
         return login;
     }
 
+    // =====================================================
+    // 先用後登入：這台有登入前的資料、雲端也有資料時問要怎麼處理。一定要選一個，按 Esc 不會關掉。
+    // local／cloud：{ count: '12 筆紀錄', note: '最近 2026-12-20' }；first／second：{ value, label, note }
+    // 回傳選到的 value；登入狀態變了、被 cancelLocalDataAsk 收掉時回傳 null (什麼都不要做)。備份由呼叫端在選完後下載
+    // =====================================================
+    let cancelAsk = null;
+    const cancelLocalDataAsk = () => cancelAsk?.();
+    function askLocalData({ local, cloud, first, second, footnote = '' }, doc = root.document) {
+        const el = (tag, className, text) => {
+            const node = doc.createElement(tag);
+            if (className) node.className = className;
+            if (text) node.textContent = text;
+            return node;
+        };
+        const dialog = el('dialog', 'ms-login-ask');
+        dialog.setAttribute('aria-labelledby', 'ms-login-ask-title');
+        const title = el('h2', '', '這台裝置有登入前的資料');
+        title.id = 'ms-login-ask-title';
+        const sides = el('div', 'ms-login-ask-sides');
+        [['這台裝置', local], ['雲端', cloud]].forEach(([name, side]) => {
+            const box = el('div', 'ms-login-ask-side');
+            box.append(el('span', 'ms-login-ask-name', name), el('strong', '', side.count));
+            if (side.note) box.append(el('span', 'ms-login-ask-name', side.note));
+            sides.append(box);
+        });
+        dialog.append(title, el('p', '', '你登入的帳號在雲端也有資料，要怎麼處理？'), sides);
+        cancelLocalDataAsk();
+        return new Promise((resolve) => {
+            let picked = null, cancelled = false;
+            const cancel = cancelAsk = () => { cancelled = true; dialog.close(); };
+            [first, second].forEach((choice, index) => {
+                const button = el('button', 'ms-btn ms-login-ask-choice' + (index ? '' : ' ms-btn-primary'));
+                button.type = 'button';
+                button.append(el('strong', '', choice.label), el('span', '', choice.note));
+                button.addEventListener('click', () => { picked = choice.value; dialog.close(); });
+                dialog.append(button);
+            });
+            dialog.append(el('p', 'ms-login-ask-foot', '不管選哪個，都會先下載備份檔。' + footnote));
+            dialog.addEventListener('cancel', (event) => event.preventDefault());
+            // 瀏覽器連按兩次 Esc 會硬關：沒選就再打開
+            dialog.addEventListener('close', () => {
+                if (picked === null && !cancelled) return dialog.showModal();
+                if (cancelAsk === cancel) cancelAsk = null;
+                dialog.remove();
+                resolve(picked);
+            });
+            doc.body.append(dialog);
+            dialog.showModal();
+        });
+    }
+
     if (root && root.document) {
         ['click', 'input', 'keydown'].forEach((type) => root.addEventListener(type, () => { pageTouched = true; }, { capture: true, once: true }));
         const boot = () => { initToolboxFloat(); initThemeSwitch(); };
@@ -414,7 +465,7 @@
     }
 
     const api = {
-        PATHS, waitFor, readsLiveShared, setLiveShared, loadSharedDoc, recoverLateLogin, loginErrorMessage, signInWithGoogle, signOutOfGoogle, bindLogin, TOOLS_URL, escapeHtml,
+        PATHS, waitFor, readsLiveShared, setLiveShared, loadSharedDoc, recoverLateLogin, loginErrorMessage, signInWithGoogle, signOutOfGoogle, bindLogin, askLocalData, cancelLocalDataAsk, TOOLS_URL, escapeHtml,
         filterValidTools, buildToolboxMenuHtml, renderToolboxMenu, loadToolboxMenu,
         initToolboxFloat,
         THEME_KEY, normalizeTheme, getThemePref, applyTheme, setThemePref, buildThemeSwitchHtml, initThemeSwitch,

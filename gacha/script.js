@@ -985,18 +985,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
 
-            loginBtn.onclick = async () => {
-                const { firebaseAuth: auth, GoogleAuthProvider, signInWithPopup } = window;
-                const failed = window.MSShared?.signInWithGoogle
-                    ? await window.MSShared.signInWithGoogle({ auth, GoogleAuthProvider, signInWithPopup }) : '頁面沒有載入完整，請重新整理後再試一次。';
-                if (failed) showToast(failed, 'error', TOAST_LONG_MS);
-            };
-
         } else if (retries < 50) {
             setTimeout(() => initFirebaseAuth(retries + 1), 100);
         } else {
             console.error('Firebase SDK not loaded after timeout.');
             lockEditing(false);
+            renderAuthUI(null);   // 登入按鈕要出現，才能再試一次
             updateCloudStatus('error', '登入服務沒有回應・僅存本機');
             window.MSShared?.recoverLateLogin?.(() => window.firebaseAuth, (text) => updateCloudStatus('offline', text));
         }
@@ -2877,6 +2871,14 @@ document.addEventListener('DOMContentLoaded', () => {
         loadRecords();
         updateAdminButtonsState();   // 雲端活動清單讀到之前先停用管理員寫入
         lockEditing(true);
+        window.MSShared?.bindLogin?.({
+            button: loginBtn,
+            sdk: () => ({ auth: window.firebaseAuth, GoogleAuthProvider: window.GoogleAuthProvider, signInWithPopup: window.signInWithPopup }),
+            onWaiting: (text) => showToast(text, 'info'),
+            onError: (text) => showToast(text, 'error', TOAST_LONG_MS),
+            saved: () => !storageWarned,
+        });
+        if (!window.MSShared?.bindLogin) loginBtn.onclick = () => showToast('頁面沒有載入完整，請重新整理後再試一次。', 'error', TOAST_LONG_MS);
         initFirebaseAuth();
         loadToolboxMenu();
 

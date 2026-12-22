@@ -14,7 +14,7 @@ function start(sdk) {
         form: {}, importButton: {}, clearButton: {}, document: { querySelector: (s) => (nodes[s] = nodes[s] || {}) },
         setTimeout: (fn, ms) => timers.push([fn, ms]), currentUser: null, saveResult: {}, USER_CACHE_KEY: 'u', ownedPage: null,
         sessionStorage: { removeItem() {} }, renderAuthUI() {}, setAdminMode() {}, updateCloudStatus() {},
-        logoutBtn: { addEventListener() {} }, loginBtn: {}, leftoverOwner: () => null,
+        logoutBtn: { addEventListener() {} }, loginBtn: {}, leftoverOwner: () => null, sync: { detach() {} }, lastDirtyRetrySig: null,
     };
     vm.runInNewContext(code + '\nlockEditing(true); initFirebaseAuth();', ctx);
     const locked = () => [ctx.form, nodes['.history'], ctx.importButton, ctx.clearButton].map((el) => el.inert);

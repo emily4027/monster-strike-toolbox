@@ -435,6 +435,15 @@ function pageFixture(initial, held, { file, fixes, signedIn = false, failLocal =
         context.MSOwned = { ...O, createCloudStore: () => ({ ...store, importLocal: store.read }) };
     }
     context.window = context;
+    vm.runInContext(fs.readFileSync(require.resolve('../../shared/sync-doc.js'), 'utf8'), context);
+    // 真的存檔流程；只有登入時的第一次載入略過 (初始狀態由下面直接放好)
+    const { create } = context.MSSync;
+    let loaded = false;
+    context.MSSync = { create: (tool) => create({ ...tool, load(ctx) {
+        if (loaded) return tool.load(ctx);
+        loaded = true;
+        ctx.ready();
+    } }) };
     tweak(context);
     vm.runInContext(fs.readFileSync(require.resolve('../owned-page.js'), 'utf8'), context);
     const script = fs.readFileSync(require.resolve('../script.js'), 'utf8');
@@ -450,8 +459,8 @@ function pageFixture(initial, held, { file, fixes, signedIn = false, failLocal =
         updateCloudStatus = () => {};
         if (window.signedIn) {
             currentUser = { uid: '測試' };
-            isCloudMode = true;
             tabState.replaceForCloud(currentUser.uid, records, records, { version: 1, updatedAt: null }, false);
+            sync.attach(currentUser.uid);
         }
         ownedPage.open(currentUser);
         bindDataEvents();
@@ -472,7 +481,7 @@ function pageFixture(initial, held, { file, fixes, signedIn = false, failLocal =
             },
             flush: () => ownedPage.refresh(),
             pending: () => [...ownedPage.pendingIds(records, '全部帳號')],
-            upload: saveToCloud,
+            upload: () => sync.flush(),
             edit(id, name, notes) {
                 const record = records.find((row) => row.id === id);
                 globalEditMode = editMode = isAddingNewAccount = true;

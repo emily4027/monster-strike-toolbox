@@ -842,6 +842,9 @@
     //   少換人 (scheduleGames)、先送走快羈完的隊友 (pickToFree，同行 3 位時平均少約 1～2 場)
     // 取場數少的，一樣就取換人少的
     function planToFinish(data, accountIds, memberIds, today, last = []) {
+        const MAX = 200;   // 正常最多幾十場；設定很極端時不逐場模擬，直接用公式
+        const plain = planPlayTogether(data, accountIds, memberIds, today, last);
+        if (plain.total > MAX) return { total: plain.total, steps: plain.steps };
         const keep = simulatePlay(data, accountIds, memberIds, today, last, false);
         const free = simulatePlay(data, accountIds, memberIds, today, last, true);
         const { total, steps } = free.total < keep.total || (free.total === keep.total && free.swaps < keep.swaps) ? free : keep;
@@ -878,7 +881,7 @@
         let total = 0;
         let swaps = 0;
         let prev = last;
-        for (; total < 200; total++) {
+        while (total < 1000) {   // 保險，不會真的打到
             members = members.filter((id) => !doneToday(id));
             const plan = members.length ? planPlayTogether(d, accountIds, members, today, prev) : { total: 0 };
             if (!plan.total) break;
@@ -892,6 +895,7 @@
             const same = steps.length && steps[steps.length - 1].accountIds.join() === next.join();
             if (same) steps[steps.length - 1].games++;
             else steps.push({ accountIds: next, games: 1 });
+            total++;
             swaps += next.filter((id) => !prev.includes(id)).length;
             prev = next;
         }

@@ -501,6 +501,10 @@ test('預計場數：照建議逐場打，實際不會多於預計；3 位同行
         saved[n] += old.total - games;
     }
     assert.equal(saved[1], 0);
+    // 極端設定：場數破百也不能停在上限
+    const big = L.normalizeData({ settings: { ...settings, staminaPerGame: 1 }, roster: [player('X', 'X', { level: 1500 })], accounts: ['A', 'B', 'C', 'D'].map((id) => account(id)) }, TODAY).data;
+    const ids = ['A', 'B', 'C', 'D'];
+    assert.equal(L.planToFinish(big, ids, ['X'], TODAY).total, L.planPlayTogether(big, ids, ['X'], TODAY).total);
     assert.ok(saved[3] > 20, `同行 3 位要真的變少 (${saved})`);
 });
 

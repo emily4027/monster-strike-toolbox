@@ -642,6 +642,14 @@ test('重新登入套用刪光前下載雲端備份，同一份存檔時不重�
     assert.equal(page.downloads.length, 1);
 });
 
+test('載入備份的摘要：略過的與等級看不懂的都算到，含文字數字與舊格式名單', () => {
+    const raw = { accounts: [{ id: 'a', name: 'A', level: '500' }, { id: 'b', name: 'B', level: 800 }, null],
+        roster: [{ id: 'p', name: '舊格式', level: '高' }, { id: 'q', members: [{ id: 'm', name: '新', level: 700 }, { id: 'n', name: '壞', level: 0 }] }] };
+    const next = S.sanitizeLocalData(raw);
+    assert.deepEqual(S.importSummary(raw, next), { accounts: 2, members: 3, skipped: 1, badLevels: 3 });
+    assert.equal(next.accounts[0].level, 1);
+});
+
 test('登出按鈕已下載待同步的刪光備份，登入觀察器不重複下載', async () => {
     const w = world(fixture('a'));
     const page = await browserTab(w);

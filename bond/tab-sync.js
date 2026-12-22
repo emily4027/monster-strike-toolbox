@@ -24,13 +24,14 @@
     function importSummary(raw, next) {
         const list = (value) => (Array.isArray(value) ? value : []);
         const members = (roster) => list(roster).reduce((n, p) => n + (Array.isArray(p?.members) ? p.members.length : 1), 0);
-        const badLevel = (row) => !!row && typeof row === 'object' && L.parseLevel(row.level) === null;
+        // 和 sanitizeData 同一條規則：不是範圍內的整數 (含文字的 "500") 都會變成 1
+        const badLevel = (row) => !!row && typeof row === 'object' && !(Number.isInteger(row.level) && row.level >= L.LEVEL_MIN && row.level <= L.LEVEL_MAX);
         return {
             accounts: next.accounts.length,
             members: members(next.roster),
             skipped: Math.max(0, list(raw.accounts).length - next.accounts.length) + Math.max(0, members(raw.roster) - members(next.roster)),
             badLevels: list(raw.accounts).filter(badLevel).length
-                + list(raw.roster).flatMap((p) => list(p?.members)).filter(badLevel).length,
+                + list(raw.roster).flatMap((p) => (Array.isArray(p?.members) ? p.members : [p])).filter(badLevel).length,
         };
     }
 

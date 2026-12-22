@@ -38,4 +38,4 @@
 - 加欄位：讀到不認得的欄位一律原樣保留（各工具的清洗、合併都已這樣做），先上線會保留的版本，之後才開始寫新欄位。
 - 抽卡 `notes` 的解析規則有三份，要一起改：`gacha/notes.js`、`fruit-assign/script.js`（parseGachaCharacters）、gacha-data `js/catalog.js`。
 - `gacha/notes.js`、`gacha/owned-sync.js` 雖在抽卡資料夾，果實分配與「我的角色」也會載入：改這兩檔要跑 fruit-assign 與 gacha-data 的測試，並更新兩邊的 `?v=`。
-- 備份檔目前是各工具各自的 JSON，沒有工具名與格式版本；持有清單的備份只能下載、還沒有頁面能載回（第 4 批處理）。
+- 全部備份檔（toolbox 1.18.0，`backup.js`）：`{ format: 'ms-toolbox-backup', formatVersion: 1, exportedAt, data: { gacha, accounts, units: { 帳號 id: 文件 }, slots, saves: { 存檔 id: 文件 }, bond } }`，內容就是上表的文件去掉 `version`、`lastUpdated`。改到上表任何格式時要一起看 `backup.js` 的檢查與合併；格式不相容才把 `formatVersion` 加 1。各工具頁自己的單一備份仍是原本的 JSON。

@@ -150,6 +150,7 @@ python -m http.server 8001     # 開 http://127.0.0.1:8001/monster-strike-toolbo
 .
 ├── index.html      # 入口首頁（頂列、頁首卡、登入區、Firebase SDK 載入）
 ├── help.html       # 使用說明頁
+├── backup.js       # 首頁「備份與還原全部工具」
 ├── style.css       # 首頁與說明頁的樣式（共用外觀在 theme.css）
 ├── tools.js        # 工具清單（名稱、說明、網址、圖示、代表色、直達頁面）
 ├── script.js       # 產生入口、顯示登入狀態（不碰畫面的函式可在 Node 測試）

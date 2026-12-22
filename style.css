@@ -134,6 +134,18 @@
 .disclosure > summary { min-height: 48px; font-size: var(--ms-fs-base); }
 .disclosure > summary i { font-size: var(--ms-fs-xs); transition: transform .15s; }
 
+/* 備份與還原全部工具（backup.js） */
+.backup-body .ms-btn { min-height: 44px; }
+.backup-plan { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--ms-border); border-radius: 12px; background: var(--ms-surface); }
+.backup-info { color: var(--ms-text); font-weight: 600; overflow-wrap: anywhere; }
+.backup-row { display: grid; grid-template-columns: 1fr 9.5em; column-gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--ms-border); }
+.backup-row label { color: var(--ms-text); font-weight: 600; }
+.backup-row .backup-count { grid-row: 2; font-size: var(--ms-fs-sm); }
+.backup-row select { grid-column: 2; grid-row: 1 / span 2; width: 100%; min-height: 44px; padding: 0 10px; }
+.backup-plan > p:not(.backup-info) { margin: 8px 0 12px; font-size: var(--ms-fs-sm); }
+.backup-status { min-height: 1.6em; margin-top: 10px !important; color: var(--ms-text); }
+.backup-status.is-error { color: var(--ms-danger-text); }
+
 /* 工具清單讀不到時的提示（script.js 控制顯示） */
 .tools-empty { margin: 0; padding: 20px 16px; border: 1px dashed var(--ms-border-strong); border-radius: 16px; color: var(--ms-text-muted); font-size: var(--ms-fs-base); text-align: center; }
 .tool-emoji { font-size: var(--ms-fs-xl); line-height: 1; }

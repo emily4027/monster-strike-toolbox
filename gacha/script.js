@@ -884,6 +884,9 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!(await waitForFirebaseServices())) throw new Error('Firebase not ready');
             const snap = await window.getDoc(window.doc(window.db, ...adminPath(user.uid)));
             setAdminMode(snap.exists());
+            window.MSShared?.setLiveShared?.(snap.exists());
+            // 開頁時讀的是發布的檔案：管理員要用雲端最新的清單，才能修改
+            if (snap.exists() && !masterEventsReady) refreshMasterEventsFromCloud();
         } catch (error) {
             console.warn('[ADMIN] 無法確認管理員身分，視為一般使用者。', error);
             setAdminMode(false);
@@ -1177,6 +1180,27 @@ document.addEventListener('DOMContentLoaded', () => {
             renderAll();
         } catch (error) {
             console.warn('無法載入活動清單 (events.json):', error);
+        }
+    }
+
+    // 一般人用每天發布三次的檔案，省 Firestore 流量；管理員，或檔案讀不到時才讀雲端
+    async function openMasterEvents() {
+        const shared = window.MSShared;
+        if (!shared?.loadSharedDoc || shared.readsLiveShared()) return refreshMasterEventsFromCloud();
+        try {
+            const data = await shared.loadSharedDoc('events', () => { throw new Error('改用一般的雲端讀取'); });
+            const list = Array.isArray(data?.events) ? data.events.filter(isValidEvent) : [];
+            if (!list.length) throw new Error('發布的活動清單是空的');
+            await waitForFirebaseServices();   // 套用舊名稱會改到紀錄，和以前一樣等登入服務就緒（或逾時）
+            if (masterEventsReady) return true;   // 管理員的雲端清單已先讀到
+            masterEvents = dedupeMasterEvents(list.map(normalizeMasterEvent));
+            GachaStorage.writeEventsCache(store, masterEvents);
+            dateFilterDirty = true;
+            normalizeAllRecords();
+            renderAll();
+            return true;
+        } catch (error) {
+            return refreshMasterEventsFromCloud();
         }
     }
 
@@ -2341,6 +2365,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // 管理員在角色圖鑑做的名稱修正 (shared/characters)：
         //   紀錄裡寫錯的名稱改成正確名稱 (normalizeAllRecords，有改到時照常存檔、同步雲端)，「之前記過」也用修正後的名稱
         try {
+            // 這份會改到使用者的紀錄，一定直接讀雲端：發布的檔案可能還留著管理員已取消的改名
             if (!lib.readNameFixes || !(await waitForFirebaseServices())) return;
             const snap = await window.getDoc(window.doc(window.db, ...sharedCharactersPath()));
             characterNameFixes = lib.readNameFixes(snap.exists() ? snap.data() : null);
@@ -2892,8 +2917,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         updateAccountEditBtnState();
 
-        // 雲端活動清單 (有資料時取代 events.json)，不阻塞畫面
-        refreshMasterEventsFromCloud();
+        // 活動清單 (有資料時取代 events.json)，不阻塞畫面
+        openMasterEvents();
         characterPoolsLoad = loadCharacterPools();
         rosterLoad = loadNameDisplay();
         if (!cachedEvents) loadStaticEvents();

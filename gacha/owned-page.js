@@ -77,31 +77,12 @@
 
         function cloudStore(context) {
             const { uid, key } = context;
-            const appId = root.envAppId || 'default-app-id';
-            const paths = root.MSShared?.PATHS;
-            const ref = (name) => {
-                const path = name === 'accounts' ? paths?.ownedAccounts?.(appId, uid) : paths?.ownedUnits?.(appId, uid, name);
-                return root.doc(root.db, ...(path || ['artifacts', appId, 'users', uid, 'owned_data',
-                    name === 'accounts' ? 'owned_accounts' : 'owned_units_' + name]));
-            };
             const checkAuth = () => {
                 if (active !== context || root.firebaseAuth.currentUser?.uid !== uid) throw new Error('登入狀態已變更。');
             };
-            const transact = (work) => root.runTransaction(root.db, async (transaction) => {
-                checkAuth();
-                const result = await work({
-                    async get(name) {
-                        const snapshot = await transaction.get(ref(name));
-                        checkAuth();
-                        return snapshot.exists() ? snapshot.data() : null;
-                    },
-                    set(name, value) {
-                        checkAuth();
-                        transaction.set(ref(name), value);
-                    }
-                });
-                checkAuth();
-                return result;
+            const transact = O.firestoreTransact({
+                db: root.db, doc: root.doc, runTransaction: root.runTransaction,
+                appId: root.envAppId || 'default-app-id', uid, check: checkAuth
             });
             return O.createCloudStore({
                 localStore, storage, locks, key, uid, transact,

@@ -48,11 +48,11 @@ test('晚到的提示不蓋掉「請下載備份」', async () => {
 });
 
 test('本機存檔只在已確認未登入時顯示未登入，逾時或登入後讀取失敗保留離線提示', () => {
-    const save = part('    function saveLocalChanges()', '    function scheduleSave(');
+    const save = part('    function saveLocalChanges()', '    // 等儲存完成，網路沒回應時');
     for (const [authEpoch, currentUser, expected] of [
         [0, null, '僅存本機'], [1, null, '未登入・僅存本機'], [1, { uid: 'a' }, '僅存本機'],
     ]) {
-        const ctx = { authEpoch, currentUser, isCloudMode: false, currentSlot: 'A', editRev: 1,
+        const ctx = { authEpoch, currentUser, currentSlot: 'A', editRev: 1,
             saveToLocalStorage() {}, updateCloudStatus(_, text) { ctx.status = text; } };
         vm.runInNewContext(save + '\nsaveLocalChanges();', ctx);
         assert.equal(ctx.status, expected);

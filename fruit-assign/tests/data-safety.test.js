@@ -144,7 +144,7 @@ test('補寫註記：只補同一個存檔、還在主力的；切到別的存�
         const sent = [];
         const ctx = { pendingTagJobs: 0, tagFailed: new Map([['u', 'A']]), currentSlot, state: { units }, ownedUnits: new Map([['u', {}]]),
             refreshOwnedStore: async () => {}, editDisabled: () => false, expectedCharacterTag: () => '同族', editOwnedTags: async (changes) => sent.push(...changes) };
-        await vm.runInNewContext(part('    async function retryFailedTags(', '    function renameDrawRecord(') + '\nretryFailedTags();', ctx);
+        await vm.runInNewContext(part('    // 沒寫成、現在能補的註記', '    // 切回視窗、網路恢復') + '\nretryFailedTags();', ctx);
         assert.equal(ctx.tagFailed.size, 1);
         return sent.length;
     };
@@ -155,7 +155,7 @@ test('切回視窗：雲端較新、這裡沒有未存修改才換；其他情�
     const run = (over = {}, { sameBase = true, doc = { version: 3, recordName: '新' }, modal = false } = {}) => {
         const applied = [];
         const base = { slot: 's1', version: 2 };
-        const ctx = { slotDocBase: base, currentSlot: 's1', currentUser: { uid: 'u' }, slotAttempts: [1], savePromise: null, saveBlocked: false, isCloudLoading: false,
+        const ctx = { slotDocBase: base, currentSlot: 's1', currentUser: { uid: 'u' }, slotAttempts: [1], sync: { saving: () => false }, saveBlocked: false, isCloudLoading: () => false,
             cloudReadFailed: null, slotOpBusy: false, ownedBusy: false, migrationBusy: false, cloudActive: () => true, hasUnsaved: () => false,
             document: { querySelector: () => (modal ? {} : null) }, rememberSlotDoc() {}, cacheCloudData() {}, applyData: (data) => applied.push(data), renderAll() {},
             updateCloudStatus() {}, getSelectedSlotText: () => '', base: sameBase ? base : {}, doc, ...over };
@@ -164,7 +164,7 @@ test('切回視窗：雲端較新、這裡沒有未存修改才換；其他情�
     };
     assert.equal(run(), 1);
     assert.equal(run({ hasUnsaved: () => true }), 0);
-    assert.equal(run({ savePromise: {} }), 0);
+    assert.equal(run({ sync: { saving: () => true } }), 0);
     assert.equal(run({}, { sameBase: false }), 0, '讀取期間自己存過檔');
     assert.equal(run({}, { modal: true }), 0);
     assert.equal(run({ cloudReadFailed: { kind: 'slot' } }), 0, '讀不到雲端時由重試處理');
@@ -179,11 +179,11 @@ test('刪除存檔：換了存檔或讀不到雲端就中止；別的裝置改�
         const deleted = [], alerts = [], backups = [], saved = [];
         const ctx = { slotList: ['default', 's2'], currentSlot: 's2', getSelectedSlotText: () => '存檔2', editContext: () => ctx.currentSlot + '|1',
             customConfirm: async () => { if (++asked === switchAt) ctx.currentSlot = 'default'; return true; }, customAlert: (text) => alerts.push(text),
-            cloudActive: () => true, saveBlocked: false, savePromise: null, cancelPendingSave() {}, currentUser: { uid: 'u' },
-            window: { firebaseModules: { deleteDoc: async (ref) => deleted.push(ref), getDoc: async () => {
+            cloudActive: () => true, authEpoch: 1, saveBlocked: false, sync: { run: async (task) => task(), touch() {} }, waitForSave: (promise) => promise, currentUser: { uid: 'u' },
+            window: { firebaseModules: { deleteDoc: async (ref) => deleted.push(ref) } }, readDoc: async () => {
                 if (cloud === 'fail') throw new Error('offline');
                 return { exists: () => true, data: () => ({ version: cloud === 'same' ? 1 : cloud === 'newer' ? 2 : Math.min(++reads + 1, 3), from: 'cloud' }) };
-            } } },
+            },
             currentBase: () => ({ version: 1 }), ownedSlot: { isNewer: () => false }, hasUnsaved: () => false, pickFields: (d) => d, backupSlotData: (d) => d, console: { error() {} }, getCloudDocRef: (uid, id) => id,
             draftStore: { removeSlot() {} }, sessionStorage: { removeItem() {} }, getDataCacheKey: () => '', cloudSlotNames: {}, clearLocalSlotData() {},
             store: { set() {} }, readLocalSlotList: () => [], readJson: () => ({}), LOCAL_SLOT_LIST_KEY: '', LOCAL_SLOT_NAMES_KEY: '',

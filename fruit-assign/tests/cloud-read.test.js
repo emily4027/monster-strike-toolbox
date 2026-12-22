@@ -14,13 +14,11 @@ const part = (a, b) => {
 const holdCode = part('    // CLOUD_READ_BEGIN', '    // CLOUD_READ_END');
 
 function screen(over = {}) {
-    const ctx = { cloudReadFailed: null, isCloudLoading: false, editRev: 3, savedRev: 1, slotAttempts: [1], draftOk: true, bootContext: {}, currentSlot: 's1',
+    const ctx = { cloudReadFailed: null, isCloudLoading: () => false, editRev: 3, savedRev: 1, slotAttempts: [1], draftOk: true, bootContext: {}, currentSlot: 's1',
         slotDocBase: { slot: 's1', exists: true, version: 2 }, cloudSlotListSynced: true, dataOwnerUid: 'u', hasSaveDuringLoad: false, currentUser: { uid: 'u' },
         slotOpBusy: false, ownedBusy: false, migrationBusy: false, authEpoch: 1, shown: '畫面', cached: null, drafts: [], calls: [], console: { warn() {} },
-        detachSave() {}, rescueUnsaved() {}, readCachedSlotData: () => ctx.cached, clearMemoryData: () => { ctx.shown = ''; }, applyData: (data) => { ctx.shown = data; },
-        draftStore: { list: () => ctx.drafts }, updateCloudStatus() {}, renderOwnedControls() {}, renderAll: () => ctx.calls.push('render'),
-        refreshOwnedStore: () => ctx.calls.push('roster'), handleUserLogin: async (user, epoch) => ctx.calls.push(`login ${user.uid} ${epoch}`),
-        loadCloudSlot: async (id) => { ctx.calls.push('slot ' + id); return true; }, ...over };
+        sync: { reload: async () => { ctx.calls.push('reload'); } }, rescueUnsaved() {}, readCachedSlotData: () => ctx.cached, clearMemoryData: () => { ctx.shown = ''; }, applyData: (data) => { ctx.shown = data; },
+        draftStore: { list: () => ctx.drafts }, updateCloudStatus() {}, renderOwnedControls() {}, ...over };
     vm.runInNewContext(holdCode + '\nthis.cloudReadNotice = cloudReadNotice;', ctx);
     return ctx;
 }
@@ -49,15 +47,14 @@ test('畫面不是這個帳號或這個存檔的：換成上次讀到的內容�
     assert.equal(broken.cloudReadFailed.empty, true);
 });
 
-test('重試：登入失敗重跑登入流程，切換失敗只重讀那個存檔；忙碌中不重複', async () => {
-    const login = screen({ cloudReadFailed: { kind: 'login' } });
-    await login.retryCloudRead();
-    assert.deepEqual(login.calls, ['login u 2', 'roster']);
-    const one = screen({ cloudReadFailed: { kind: 'slot' } });
-    await one.retryCloudRead();
-    assert.deepEqual(one.calls, ['slot s1', 'render', 'roster']);
-    assert.equal(one.slotOpBusy, false);
-    for (const over of [{ cloudReadFailed: null }, { isCloudLoading: true }, { slotOpBusy: true }, { currentUser: null }]) {
+// 重跑登入流程或只重讀那個存檔，由 loadFromCloud 決定，見 cloud-return.test.js
+test('重試：交給共用流程重讀；忙碌中不重複', async () => {
+    for (const kind of ['login', 'slot']) {
+        const ctx = screen({ cloudReadFailed: { kind } });
+        await ctx.retryCloudRead();
+        assert.deepEqual(ctx.calls, ['reload']);
+    }
+    for (const over of [{ cloudReadFailed: null }, { isCloudLoading: () => true }, { slotOpBusy: true }, { currentUser: null }]) {
         const idle = screen({ cloudReadFailed: { kind: 'login' }, ...over });
         await idle.retryCloudRead();
         assert.deepEqual(idle.calls, []);
@@ -66,32 +63,35 @@ test('重試：登入失敗重跑登入流程，切換失敗只重讀那個存�
 
 test('讀不到時：修改不存、不寫草稿、不送雲端，也不拿畫面上的名稱改存檔清單', async () => {
     const failed = { cloudReadFailed: { kind: 'login' }, newerBlocked: () => false };
-    const save = { ...failed, editRev: 0, bootContext: null, writeCurrentDraft: assert.fail, scheduleSave: assert.fail, saveLocalChanges: assert.fail };
+    const save = { ...failed, editRev: 0, bootContext: null, writeCurrentDraft: assert.fail, sync: { touch: assert.fail }, saveLocalChanges: assert.fail };
     vm.runInNewContext(part('    function saveData()', '    function saveLocalChanges()') + '\nsaveData();', save);
     assert.equal(save.editRev, 0);
-    const send = { ...failed, cancelPendingSave() {}, cloudActive: () => true, saveBlocked: false, isCloudLoading: false, bootContext: null, hasUnsaved: () => true, writeToCloud: assert.fail };
-    assert.equal(await vm.runInNewContext(part('    async function doSave()', '    // 切換存檔 / 新增存檔 / 登出前') + '\ndoSave();', send), 'idle');
-    for (const over of [failed, { cloudReadFailed: null, isCloudLoading: true }]) {
+    // 不送雲端由共用流程保證 (沒載入完成不存檔)，見 cloud-return.test.js「讀不到時」
+    for (const over of [{ ...failed, isCloudLoading: () => false }, { cloudReadFailed: null, isCloudLoading: () => true }]) {
         const ctx = { ...over, state: { recordName: '' }, DOM: {}, currentSlot: 's1', getSlotNameCache: assert.fail, setSlotNameCache: assert.fail, renderSlotOptions() {} };
         vm.runInNewContext(part('    function updateTitle()', '    function renderAll()') + '\nupdateTitle();', ctx);
     }
 });
 
-test('讀取某個存檔：成功就解鎖並記住版本；失敗就保留畫面；期間換帳號就停手', async () => {
-    const run = async (getDoc, over = {}) => {
+test('讀取某個存檔：成功就解鎖並記住版本；失敗就保留畫面並丟出讓流程重試；期間換帳號或換存檔就停手', async () => {
+    const run = async (read, over = {}) => {
         const log = [];
-        const ctx = { log, cloudReadFailed: { kind: 'slot' }, currentUser: { uid: 'u' }, authEpoch: 1, window: { firebaseModules: { getDoc: () => getDoc(ctx) } },
+        const ctx = { log, cloudReadFailed: { kind: 'slot' }, currentSlot: 's2', loadTarget: 'slot', gone: false, takeSlotDraft: () => null, readDoc: () => read(ctx),
             getCloudDocRef: (uid, id) => id, rememberSlotDoc: (id, data) => log.push(`base ${id} ${data?.version}`), applyData: (data) => log.push('apply ' + data.version),
-            cacheCloudData() {}, updateCloudStatus() {}, getSelectedSlotText: () => '', console: { error() {} }, holdCloudScreen: (kind, uid) => log.push(`hold ${kind} ${uid}`), ...over };
-        const ok = await vm.runInNewContext(part('    async function loadCloudSlot(', '    // 切換存檔：先確認目前的修改已存好') + "\nloadCloudSlot('s2');", ctx);
-        return { ok, log, ctx };
+            cacheCloudData() {}, updateCloudStatus() {}, getSelectedSlotText: () => '', console: { error() {} },
+            failLoad: (error, { kind, uid, broken }) => { log.push(`hold ${kind} ${uid} ${broken}`); return error; }, ...over };
+        ctx.job = { uid: 'u', stale: () => ctx.gone, ready: () => log.push('ready') };
+        const error = await vm.runInNewContext(part('    async function loadCloudSlot(', '    // 切換存檔：先確認目前的修改已存好') + '\nloadCloudSlot(job);', ctx).then(() => null, (e) => e.message);
+        return { error, log, ctx };
     };
     const good = await run(async () => ({ exists: () => true, data: () => ({ version: 5 }) }));
-    assert.deepEqual([good.ok, good.log, good.ctx.cloudReadFailed, good.ctx.isCloudLoading], [true, ['base s2 5', 'apply 5'], null, false]);
+    assert.deepEqual([good.error, good.log, good.ctx.cloudReadFailed], [null, ['base s2 5', 'apply 5', 'ready'], null]);
     const bad = await run(async () => { throw new Error('unavailable'); });
-    assert.deepEqual([bad.ok, bad.log, bad.ctx.isCloudLoading], [true, ['hold slot u'], false]);
-    const moved = await run(async (ctx) => { ctx.authEpoch++; throw new Error('x'); });
-    assert.deepEqual([moved.ok, moved.log], [false, []]);
+    assert.deepEqual([bad.error, bad.log], ['unavailable', ['hold slot u false']]);
+    const broken = await run(async () => ({ exists: () => true, data: () => ({}) }), { applyData() { throw new Error('壞掉'); } });
+    assert.equal(broken.log.at(-1), 'hold slot u true');
+    const moved = await run(async (ctx) => { ctx.gone = true; throw new Error('x'); });
+    assert.deepEqual([moved.error, moved.log], [null, []]);
 });
 
 test('備份的帳號綁在哪個存檔：目前存檔不讀雲端，其他存檔找得到，沒綁過是空的', async () => {

@@ -1,4 +1,9 @@
 document.addEventListener('DOMContentLoaded', () => {
+    if (!window.MSSync) {
+        document.getElementById('cloudStatus').style.display = 'flex';
+        document.getElementById('cloudStatusText').textContent = '網頁沒有載入完整，請重新整理';
+        return;
+    }
 
     // =====================================================
     // 檔案結構
@@ -302,8 +307,16 @@ document.addEventListener('DOMContentLoaded', () => {
     let db = null;
     let auth = null;
     let currentUser = null;
-    let isCloudMode = false;
-    let isCloudLoading = false;   // 讀取雲端資料期間不寫入雲端，避免舊資料覆蓋雲端
+    // 雲端存檔流程 (延遲存檔、同時只做一件、失敗重試、換帳號或換存檔後作廢) 在 shared/sync-doc.js。
+    // 一次只管「目前這個存檔」：登入、切換存檔時重新 attach，之前的讀寫回來都不採用；清單沒寫成也由它重試
+    const sync = window.MSSync.create({
+        load: loadFromCloud, save: saveToCloud, loadFailed: () => showReadFailure(), delayMs: 1000,
+        recheckMs: Infinity,   // 多久看一次雲端由 recheckCloud 決定 (要連持有清單一起看)
+    });
+    const isCloudLoading = () => sync.state() === 'loading';   // 讀取雲端資料期間不能改，避免舊資料覆蓋雲端
+    let loadTarget = 'login';        // 下次載入要做的：'login' 清單＋草稿＋存檔 | 'slot' 只讀目前存檔 | 'new' 剛新增、不用讀
+    let showReadFailure = () => {};  // 這次載入失敗時怎麼顯示 (流程轉成 failed 後才呼叫)
+    let loginTail = Promise.resolve();   // 登入載入完成後，在背景接著處理的其他存檔草稿
     let cloudReadFailed = null;   // 讀不到雲端：{ kind: 'login' | 'slot', empty: 沒有上次的內容可顯示, draft: 這台裝置有未上傳的修改 }。有值時畫面唯讀
     let hasSaveDuringLoad = false;   // 載入期間做的修改 (資料會被載入的內容取代，載完要提醒使用者)
     let envAppId = 'default-app-id';
@@ -311,12 +324,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // 儲存狀態：editRev 每次修改 +1，savedRev 是已確定存好 (或已處理掉) 的版次，editRev > savedRev 就是有未存的修改
     let editRev = 0;
     let savedRev = 0;
-    let saveTimeout = null;          // 修改後的 debounce 計時
-    let retryTimer = null;           // 儲存失敗後的自動重試計時
-    let retryStep = 0;               // 自動重試的退避階段
-    let savePromise = null;          // 進行中的儲存 (同時只會有一個 transaction)
     let slotEpoch = 0;               // 每次切換存檔 +1，切走又切回時，切走前送出的儲存不算目前這份
-    let saveBlocked = false;         // 刪除存檔等流程期間，擋住自動存檔 (含重試、網路恢復)
+    let saveBlocked = false;         // 刪除存檔等流程期間，擋住這個存檔的上傳 (含重試、網路恢復)
     let slotAttempts = [];           // 目前存檔這份修改「送出過但不確定成功與否」的版本
     let draftOk = true;              // 最近一次草稿是否寫成功 (沒寫成功時，關頁前要攔)
     let authEpoch = 0;               // 每次登入狀態變化 +1，過期的非同步流程要停手
@@ -375,6 +384,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let slotSource = 'local';             // 'local' | 'cloud'：目前 slotList 的來源
     let cloudSlotNames = {};              // 雲端清單中的存檔名稱
     let cloudSlotListSynced = false;      // 已和雲端清單同步完成，之後的變更才寫回雲端
+    let slotListDirty = false;            // 雲端清單有變更還沒寫成
 
     // 所有存檔資料 (欄位見 DATA_FIELDS)
     let state = createDefaultState();
@@ -386,6 +396,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let upgradeRevision = 0;
     let ownedStorageError = '';
     let lateLocalRev = null;        // 登入服務太久沒回報、改用本機存檔時的 editRev
+    let editedBeforeLogin = false;  // 那之後、登入成功之前改過本機存檔 (讀到雲端後要說明)
     let pendingTagJobs = 0;         // 已放開畫面、還在背景更新的註記
     const tagFailed = new Map();     // 註記沒更新成功的角色 → 當時的存檔 (補寫要用那個存檔的分配算)
     let tagNotice = '';
@@ -621,6 +632,27 @@ document.addEventListener('DOMContentLoaded', () => {
         return doc(db, ...fruitSlotListPath(uid));
     };
 
+    // 讀雲端：一直沒回應就當作失敗
+    const readDoc = (ref) => window.MSSync.withTimeout(window.firebaseModules.getDoc(ref));
+
+    // 雲端交易：讀取一直沒回應就放棄，之後就算通了也不能再寫；已經送出的可能寫成功了，一定要等到結果。
+    // stale() 為 true (登出、換帳號、換存檔) 時還沒送出的一律不寫
+    function transact(stale, body) {
+        let expired = false, sent = false;
+        const check = () => { if (expired || stale()) throw new Error('登入狀態或存檔已變更，或等太久'); };
+        return window.MSSync.withTimeout(window.firebaseModules.runTransaction(db, async (tx) => {
+            sent = false;   // 交易重跑：上一次沒寫成功
+            check();
+            const result = await body({
+                async get(ref) { const snap = await tx.get(ref); check(); return snap; },
+                set: (...args) => tx.set(...args)
+            });
+            check();
+            sent = true;
+            return result;
+        }), () => (expired = !sent));
+    }
+
     // 雲端資料快取 (每個存檔槽位分開存，避免重新整理後套用到別的存檔)
     const getDataCacheKey = (uid, slot = currentSlot) => `${DATA_CACHE_PREFIX}${uid}_${slot}`;
     const cacheCloudData = (uid, data, slot = currentSlot) => safeSessionSet(getDataCacheKey(uid, slot), JSON.stringify(data));
@@ -645,18 +677,16 @@ document.addEventListener('DOMContentLoaded', () => {
         return base;
     }
 
-    const cloudActive = () => !!(isCloudMode && currentUser && db);
+    const cloudActive = () => !!(currentUser && db);
     const hasUnsaved = () => editRev > savedRev;
     const saveEpoch = () => `${authEpoch}.${slotEpoch}`;
-    const isCurrentContext = (uid, slot, epoch) => !!currentUser && currentUser.uid === uid && currentSlot === slot && saveEpoch() === epoch;
     const ownerUid = () => (bootContext ? bootContext.uid : (currentUser ? currentUser.uid : null));
 
     // ---- 草稿 (登入後沒存成功的修改，先留一份在這台裝置) ----
     const UNSAVED_MSG = '儲存失敗，修改已保留在這台裝置，連線後自動補存';
     const NO_DRAFT_MSG = '儲存失敗，且這台裝置也無法保留修改，請先「下載備份」保存資料';
-    const SAVE_DEBOUNCE_MS = 1000;
+    const RESET_WAIT_MS = 60000;     // 全部初始化等前一次儲存結束的上限：只是慢就等，不能誤報失敗
     const SAVE_WAIT_MS = 15000;      // 切換 / 登出 / 刪除前等儲存回應的上限
-    const RETRY_DELAYS = [5000, 15000, 30000, 60000];   // 儲存失敗後自動重試的間隔，最後一個重複使用
 
     // 把目前存檔的內容寫成草稿。登入確認前 (bootContext) 用快取 / 草稿帶來的版本資訊，登入後用目前的雲端基底
     function writeCurrentDraft() {
@@ -691,7 +721,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 放棄目前存檔未存的修改 (已另外下載備份，或存檔本身要刪除 / 初始化)
     function discardUnsaved() {
-        cancelPendingSave();
         savedRev = editRev;
         slotAttempts = [];
         draftOk = true;
@@ -700,8 +729,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // 送出前記下這次的版本：回應遺失 (關頁、斷線) 時雲端其實可能已寫入，之後靠它認出是自己寫的
-    function recordAttempt(uid, slot, epoch, attempts) {
-        if (isCurrentContext(uid, slot, epoch)) {
+    function recordAttempt({ uid, stale }, slot, attempts) {
+        if (!stale()) {
             slotAttempts = attempts;
             writeCurrentDraft();
             return;
@@ -713,17 +742,16 @@ document.addEventListener('DOMContentLoaded', () => {
     // 寫入雲端前先比對版本；雲端被其他裝置改過時不寫入，回傳 conflict
     // (完整覆寫雲端文件，不使用 merge，避免已刪除 / 改名的舊資料殘留在雲端)
     // 只負責寫入與回報，成功後的記錄 (版本基底、快取、草稿) 由呼叫端依當下狀態處理
-    async function writeToCloud({ recordAttempts = true } = {}) {
-        const { runTransaction } = window.firebaseModules;
-        const uid = currentUser.uid;
+    // ctx：sync-doc.js 給的 { uid, stale() }
+    async function writeToCloud(ctx, { recordAttempts = true } = {}) {
+        const { uid } = ctx;
         const slot = currentSlot;
-        const epoch = saveEpoch();
         const ref = getCloudDocRef(uid, slot);
         const base = currentBase();
         const mine = pickData();
         const knownAttempts = slotAttempts;   // 以送出前已記下的版本判斷；transaction 重跑時不能把上一輪自己的嘗試算進去
 
-        const result = await runTransaction(db, async (tx) => {
+        const result = await transact(ctx.stale, async (tx) => {
             const snap = await tx.get(ref);
             const cloudData = snap.exists() ? snap.data() : null;
             if (!isKnownVersion(snapVersion(snap), base, knownAttempts)) {
@@ -733,19 +761,18 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             const dataToSave = { ...mine, version: nextVersion(snap), lastUpdated: new Date() };
             if (recordAttempts) {
-                recordAttempt(uid, slot, epoch, appendAttempt(knownAttempts, { version: dataToSave.version, stamp: dataToSave.lastUpdated.getTime() }));
+                recordAttempt(ctx, slot, appendAttempt(knownAttempts, { version: dataToSave.version, stamp: dataToSave.lastUpdated.getTime() }));
             }
             await setSlotDocument(tx, ref, dataToSave, snap.exists(), uid, slot);
             return { conflict: false, saved: dataToSave };
         });
 
         if (result.conflict) return { conflict: true, slot, cloudData: result.cloudData, mine };
-        return { conflict: false, uid, slot, epoch, saved: result.saved };
+        return { conflict: false, slot, saved: result.saved };
     }
 
-    // 寫入成功後記住新的版本與快取；寫完時已換帳號 / 換存檔就什麼都不動
-    function commitWriteResult({ uid, slot, epoch, saved }) {
-        if (!isCurrentContext(uid, slot, epoch)) return;
+    // 寫入成功後記住新的版本與快取 (呼叫端先確認沒有換帳號、換存檔)
+    function commitWriteResult(uid, { slot, saved }) {
         rememberSlotDoc(slot, saved);
         slotAttempts = [];
         cacheCloudData(uid, saved, slot);
@@ -775,8 +802,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 存檔衝突：先把這台剛才的版本下載成備份，再重新載入雲端的最新資料
     function handleSaveConflict({ slot, cloudData, mine }, { backup = true, message } = {}) {
-        cancelPendingSave();
-        retryStep = 0;
         const isCurrent = slot === currentSlot;
         if (backup) {
             const myData = isCurrent ? pickData() : mine;   // 包含存檔送出後才做的修改
@@ -808,23 +833,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 切回視窗時讀到的存檔比畫面新、這台又沒有未存的修改：直接換成最新的，不必等第一次修改才發生衝突。
     // base：開始讀之前的版本。讀取期間這台自己存過檔，讀到的就可能是舊的，不能套用；版本號也一定要更大
+    // 回傳 false：雲端有較新的，但現在不能換，下次切回來要再看一次
     function adoptNewerSlot(slots, base) {
-        if (!cloudActive() || cloudReadFailed || base !== slotDocBase || base.slot !== currentSlot) return;
-        if (hasUnsaved() || savePromise || saveBlocked || isCloudLoading || slotOpBusy || ownedBusy || migrationBusy) return;
-        if (document.querySelector('.modal.show')) return;   // 正在操作視窗，下次切回來再換
+        if (!cloudActive() || cloudReadFailed || base !== slotDocBase || base.slot !== currentSlot) return true;
         const latest = slots.find(({ id }) => id === currentSlot)?.doc;
-        if (!latest || !((latest.version || 0) > (base.version || 0))) return;
+        if (!latest || !((latest.version || 0) > (base.version || 0))) return true;
+        if (hasUnsaved() || sync.saving() || saveBlocked || isCloudLoading() || slotOpBusy || ownedBusy || migrationBusy) return false;
+        if (document.querySelector('.modal.show')) return false;   // 正在操作視窗
         rememberSlotDoc(currentSlot, latest);
         slotAttempts = [];
         cacheCloudData(currentUser.uid, latest);
         applyData(latest);
         renderAll();
         updateCloudStatus('online', `其他裝置改過，已換成最新資料 (${getSelectedSlotText()})`);
+        return true;
     }
 
     // ---- 儲存狀態機 ----
-    //   saveData()：每次修改呼叫。雲端模式下先同步寫草稿，再排 debounce 存檔。
-    //   performSave()：單飛，把目前的修改送到雲端；失敗時保持「有未存」並自動重試 (5s→15s→30s→60s)。
+    //   saveData()：每次修改呼叫。雲端模式下先同步寫草稿，再請 sync 等一下存。
+    //   saveToCloud()：sync 呼叫，把目前的修改和還沒寫成的清單送到雲端；丟出錯誤＝失敗，sync 會自動重試 (5s→15s→30s→60s)。
     //   ensureSaved()：切換存檔 / 登出前確認修改已存好，失敗時讓使用者選擇。
     function saveData() {
         if (newerBlocked()) return;   // 畫面是空的，存回去會蓋掉較新格式的存檔
@@ -836,7 +863,7 @@ document.addEventListener('DOMContentLoaded', () => {
             updateCloudStatus(draftOk ? 'offline' : 'error', draftOk ? '尚未確認登入，修改已保留在這台裝置，確認後自動上傳' : NO_DRAFT_MSG);
             return;
         }
-        if (!authSettled || isCloudLoading) {
+        if (!authSettled || isCloudLoading()) {
             // 畫面上是空的 / 即將被載入的資料取代，這時存起來會蓋掉真正的資料：不存，載完提醒使用者
             hasSaveDuringLoad = true;
             return;
@@ -845,7 +872,7 @@ document.addEventListener('DOMContentLoaded', () => {
             editRev++;
             writeCurrentDraft();
             if (!draftOk) updateCloudStatus('error', NO_DRAFT_MSG);
-            if (!saveBlocked) scheduleSave();
+            if (!saveBlocked) sync.touch();
             return;
         }
         editRev++;
@@ -864,90 +891,64 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         // 登入服務逾時也會存本機，收到未登入回報後才顯示未登入。
-        if (!isCloudMode) updateCloudStatus('offline', authEpoch > 0 && !currentUser ? '未登入・僅存本機' : '僅存本機');
-    }
-
-    function scheduleSave(delay = SAVE_DEBOUNCE_MS) {
-        clearTimeout(saveTimeout);
-        saveTimeout = setTimeout(() => { performSave(); }, delay);
-    }
-
-    function scheduleRetry() {
-        clearTimeout(retryTimer);
-        const delay = RETRY_DELAYS[Math.min(retryStep, RETRY_DELAYS.length - 1)];
-        retryStep++;
-        retryTimer = setTimeout(() => { performSave(); }, delay);
-    }
-
-    function cancelPendingSave() {
-        clearTimeout(saveTimeout);
-        clearTimeout(retryTimer);
-    }
-
-    // 換帳號 / 換存檔：放掉前一份還沒回應的儲存，不讓它卡住新的
-    function detachSave() {
-        cancelPendingSave();
-        savePromise = null;
-        retryStep = 0;
+        updateCloudStatus('offline', authEpoch > 0 && !currentUser ? '未登入・僅存本機' : '僅存本機');
     }
 
     // 等儲存完成，網路沒回應時最多等 SAVE_WAIT_MS；回傳是否等到
-    const waitForSave = (promise) => Promise.race([
+    const waitForSave = (promise, ms = SAVE_WAIT_MS) => Promise.race([
         promise.then(() => true),
-        new Promise((resolve) => setTimeout(() => resolve(false), SAVE_WAIT_MS))
+        new Promise((resolve) => setTimeout(() => resolve(false), ms))
     ]);
 
-    // 單飛：同時只有一個 transaction；進行中又被呼叫就等同一個結果 (新修改在完成後會再排一次)
-    function performSave() {
-        if (savePromise) return savePromise;
-        const promise = doSave().catch((e) => {
-            console.error('[CLOUD] 儲存流程錯誤', e);
-            return 'failed';
-        }).finally(() => {
-            if (savePromise === promise) savePromise = null;   // 等待期間換帳號 / 換存檔時，現在的儲存另有一個
-        });
-        savePromise = promise;
-        return promise;
+    // sync 呼叫：把還沒上傳的修改寫上雲端。兩件互不影響，都做完才回報失敗
+    async function saveToCloud(ctx) {
+        let failure = null;
+        if (hasUnsaved() && !saveBlocked && !bootContext && !newerBlocked()) {
+            try { await saveSlot(ctx); } catch (e) { failure = e; }
+        }
+        if (slotListDirty && cloudSlotListSynced && !ctx.stale()) {
+            try {
+                for (let i = 0; i < 3 && slotListDirty && !ctx.stale(); i++) await writeSlotListToCloud();   // 寫的過程中又改了就再寫
+                if (!ctx.stale() && !slotListDirty && !hasUnsaved()) updateCloudStatus('online', `已同步雲端 (${getSelectedSlotText()})`);
+            } catch (e) {
+                if (!ctx.stale()) {
+                    console.error('[CLOUD] 存檔清單同步失敗', e);
+                    if (!failure) updateCloudStatus('error', '存檔清單同步失敗');
+                    failure = failure || e;
+                }
+            }
+        }
+        if (failure) throw failure;
+        if (slotListDirty && !ctx.stale()) sync.touch();
     }
 
-    // 回傳 'saved' | 'conflict' | 'failed' | 'stale' | 'idle'
-    async function doSave() {
-        cancelPendingSave();
-        if (!cloudActive() || saveBlocked || isCloudLoading || bootContext || cloudReadFailed || newerBlocked()) return 'idle';
-        if (!hasUnsaved()) return 'saved';
-
+    async function saveSlot(ctx) {
         const rev = editRev;
-        const { uid } = currentUser;
+        const { uid } = ctx;
         const slot = currentSlot;
-        const epoch = saveEpoch();
         updateCloudStatus('saving', `儲存中… (${getSelectedSlotText(slot)})`);
 
         let result;
         try {
-            result = await writeToCloud();
+            result = await writeToCloud(ctx);
         } catch (e) {
             console.error('[CLOUD] 雲端儲存失敗', e);
-            if (!isCurrentContext(uid, slot, epoch)) return 'stale';   // 已登出 / 換帳號 / 換存檔：草稿留著，不重試
+            if (ctx.stale()) return;   // 已登出 / 換帳號 / 換存檔：草稿留著，不重試
             updateCloudStatus('error', draftOk ? UNSAVED_MSG : NO_DRAFT_MSG);
-            scheduleRetry();
-            return 'failed';
+            throw e;
         }
 
-        if (!isCurrentContext(uid, slot, epoch)) {
+        if (ctx.stale()) {
             // 存檔完成時情境已變：成功就只刪「這次存的那一版」草稿，不碰畫面、快取與版本基底
             if (!result.conflict) {
                 const draft = draftStore.list(uid).find((d) => d.pageId === pageId && d.slot === slot);
                 if (draft && draft.rev === rev) draftStore.remove(draft.key);
             }
-            return 'stale';
+            return;
         }
-        if (result.conflict) {
-            handleSaveConflict(result);
-            return 'conflict';
-        }
+        if (result.conflict) return handleSaveConflict(result);
 
-        commitWriteResult(result);
-        retryStep = 0;
+        commitWriteResult(uid, result);
         savedRev = Math.max(savedRev, rev);
         if (editRev === rev) {
             removeMyDrafts(uid, slot);
@@ -955,9 +956,8 @@ document.addEventListener('DOMContentLoaded', () => {
             updateCloudStatus('online', `已同步雲端 (${getSelectedSlotText()})`);
         } else {
             writeCurrentDraft();   // 存的過程中又有修改：用新的版本基底重寫草稿，完成後再排一次
-            scheduleSave();
+            sync.touch();
         }
-        return 'saved';
     }
 
     // 切換存檔 / 新增存檔 / 登出前：確認目前的修改已存好。
@@ -967,10 +967,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const local = !cloudActive() && !bootContext;
             if (local && hasUnsaved()) saveLocalChanges();
             for (let i = 0; i < 3; i++) {
-                if (savePromise && !(await waitForSave(savePromise))) break;
                 if (!hasUnsaved()) return 'saved';   // 沒有未存；等待期間資料換了 (衝突處理、登出) 也當作已處理
                 if (!cloudActive()) break;
-                if (!(await waitForSave(performSave()))) break;
+                if (!(await waitForSave(sync.flush()))) break;
             }
             if (!hasUnsaved()) return 'saved';
 
@@ -1006,7 +1005,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 登入狀態還沒確認 / 載入中：不能動存檔 (切換、新增、刪除、載入備份)
     function blockedByAuth() {
-        if (authSettled && !isCloudLoading) return false;
+        if (authSettled && !isCloudLoading()) return false;
         customAlert('正在確認登入狀態，請稍候。');
         return true;
     }
@@ -1023,7 +1022,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // 否則看起來像資料不見，改的東西也會在恢復連線後消失。
     // 還沒上傳的修改留在草稿，重試成功後走一般登入流程的版本比對，不會蓋掉雲端較新的資料。
     function holdCloudScreen(kind, uid, broken = false) {
-        detachSave();
         rescueUnsaved();
         savedRev = editRev;
         slotAttempts = [];
@@ -1050,7 +1048,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const cloudReadNotice = () => {
-        if (isCloudLoading) return '正在重新讀取雲端存檔，讀到之前先不能修改。';
+        if (isCloudLoading()) return '正在重新讀取雲端存檔，讀到之前先不能修改。';
         if (cloudReadFailed.broken) return '這個存檔的內容有問題，無法顯示。為了不蓋掉雲端的資料，先不能修改；其他存檔不受影響，可以直接切換過去。';
         return '暫時讀不到雲端存檔。你的資料沒有不見，'
             + (cloudReadFailed.empty ? '只是現在顯示不出來。' : '畫面是上次的內容，讀到之前先不能修改。')
@@ -1058,43 +1056,23 @@ document.addEventListener('DOMContentLoaded', () => {
             + (cloudReadFailed.draft ? '這台裝置上還沒上傳的修改也有留著，讀到雲端後會接著處理。' : '');
     };
 
-    // 重試：登入時失敗就整段登入流程重跑 (清單、草稿、存檔)；切換存檔時失敗只重讀那個存檔
+    // 按「重試」：登入時失敗就整段登入載入重跑 (清單、草稿、存檔)；切換存檔時失敗只重讀那個存檔 (見 loadFromCloud)
     async function retryCloudRead() {
-        if (!cloudReadFailed || !currentUser || isCloudLoading || slotOpBusy || ownedBusy || migrationBusy) return;
-        if (cloudReadFailed.kind === 'slot') {
-            slotOpBusy = true;
-            try {
-                updateCloudStatus('saving', '正在讀取雲端…');
-                const loading = loadCloudSlot(currentSlot);
-                renderOwnedControls();
-                if (await loading) renderAll();
-            } finally {
-                slotOpBusy = false;
-            }
-            refreshOwnedStore();
-            return;
-        }
-        const epoch = ++authEpoch;
-        const loading = handleUserLogin(currentUser, epoch);
+        if (!cloudReadFailed || !currentUser || isCloudLoading() || slotOpBusy || ownedBusy || migrationBusy) return;
+        updateCloudStatus('saving', '正在讀取雲端…');
+        const loading = sync.reload();
         renderOwnedControls();
         await loading;
-        if (epoch === authEpoch) refreshOwnedStore();
     }
     // CLOUD_READ_END
 
     function bindLifecycleEvents() {
-        // 網路恢復：立刻補存
-        window.addEventListener('online', () => {
-            if (cloudReadFailed) { retryCloudRead(); return; }
-            if (tagFailed.size) retryFailedTags();
-            if (cloudActive() && hasUnsaved() && !saveBlocked && !isCloudLoading) {
-                retryStep = 0;
-                performSave();
-            }
-        });
+        // 網路恢復、切回視窗：立刻重試沒做成的
+        window.addEventListener('online', recheckCloud);
+        window.addEventListener('focus', recheckCloud);
         // 分頁切到背景 / 關閉：有未存的修改就立刻送一次 (盡力而為，不依賴它；保底是草稿)
         const flushOnLeave = () => {
-            if (cloudActive() && hasUnsaved() && !saveBlocked && !isCloudLoading && !bootContext) performSave();
+            if (cloudActive() && hasUnsaved() && !saveBlocked) sync.flush();
         };
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushOnLeave(); });
         window.addEventListener('pagehide', flushOnLeave);
@@ -1169,7 +1147,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 復原：from = undoStack, to = redoStack；重做相反
     function stepHistory(from, to) {
-        if (from.length === 0 || isCloudLoading || editDisabled()) return;
+        if (from.length === 0 || isCloudLoading() || editDisabled()) return;
         recordHistory();   // 先收進還沒 commit 的變動 (例如剛改的存檔名稱)
         if (from.length === 0) return;
         to.push(snapshotState());
@@ -1204,6 +1182,7 @@ document.addEventListener('DOMContentLoaded', () => {
         slotList = readLocalSlotList();
         cloudSlotNames = {};
         cloudSlotListSynced = false;
+        slotListDirty = false;
     }
 
     function useCloudSlotList(ids, names) {
@@ -1266,14 +1245,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const sameSlotList = (a, b) => JSON.stringify(a.ids) === JSON.stringify(b.ids) && JSON.stringify(a.names) === JSON.stringify(b.names);
 
+    // 清單屬於帳號：送出後切換存檔照樣算數，登入狀態變了才作廢
     async function writeSlotListToCloud() {
-        const { runTransaction } = window.firebaseModules;
+        const epoch = authEpoch;
+        const stale = () => epoch !== authEpoch;
         const ref = getSlotListDocRef(currentUser.uid);
         const base = slotListBase;
         const mine = { ids: [...slotList], names: { ...cloudSlotNames } };
         cacheCloudSlotList();
 
-        const result = await runTransaction(db, async (tx) => {
+        const result = await transact(stale, async (tx) => {
             const snap = await tx.get(ref);
             const cloud = parseSlotListDoc(snap.exists() ? snap.data() : null);
             // 雲端沒被其他裝置改過 (或清單已不存在) 就直接寫入這台的清單，否則合併
@@ -1284,42 +1265,48 @@ document.addEventListener('DOMContentLoaded', () => {
             return { merged, version, stamp: lastUpdated.getTime() };
         });
 
+        if (stale()) return;
+        if (slotListBase !== base) return;   // 期間新增存檔已換成更新的清單：這次的結果是舊的，再合併寫一次
         const { merged } = result;
         slotListBase = { exists: true, version: result.version, stamp: result.stamp, ...merged };
-        if (sameSlotList(merged, mine)) return;
+        // 寫的過程中這台又改了清單：把新的修改疊到寫好的那份上，再寫一次
+        const now = { ids: [...slotList], names: { ...cloudSlotNames } };
+        slotListDirty = !sameSlotList(now, mine);
+        const next = slotListDirty ? mergeSlotLists(mine, now, merged) : merged;
+        if (sameSlotList(next, now)) return;
 
         // 合併進了其他裝置的修改：更新畫面上的清單
-        slotList = [...merged.ids];
-        cloudSlotNames = { ...merged.names };
+        slotList = [...next.ids];
+        cloudSlotNames = { ...next.names };
         cacheCloudSlotList();
         renderSlotOptions();
         customAlert(`${CONFLICT_PREFIX}已自動合併兩邊的存檔清單修改。`, '雲端資料已更新');
     }
 
-    // 存檔清單有變動時呼叫：雲端清單寫回雲端，本機清單寫入 localStorage
+    // 存檔清單有變動時呼叫：雲端清單寫回雲端，本機清單寫入 localStorage。
+    // 回傳這次有沒有寫成；雲端沒寫成的會跟著存檔流程自動重試
     async function persistSlotList() {
         if (slotSource !== 'cloud') {
             return store.set(LOCAL_SLOT_LIST_KEY, JSON.stringify(slotList));
         }
         cacheCloudSlotList();
-        if (!(isCloudMode && currentUser && db && cloudSlotListSynced)) return true;
-        try {
-            await writeSlotListToCloud();
-            return true;
-        } catch (e) {
-            console.error('[CLOUD] 存檔清單同步失敗', e);
-            updateCloudStatus('error', '存檔清單同步失敗');
-            return false;
+        if (!(cloudActive() && cloudSlotListSynced)) return true;
+        slotListDirty = true;
+        const epoch = authEpoch;
+        for (let i = 0; i < 3; i++) {
+            const slot = currentSlot;
+            await sync.flush();
+            if (epoch !== authEpoch) return false;
+            if (!slotListDirty || slot === currentSlot) break;   // 等待時切換了存檔、還沒輪到清單：再等一次
         }
+        return !slotListDirty;
     }
 
     // 登入時同步存檔清單：雲端還沒有清單就上傳本機清單，已有清單則以雲端為準
-    // epoch 過期 (期間登入狀態又變了) 就停手並回傳 false，不能把甲的清單或資料寫到乙
-    async function syncSlotListOnLogin(uid, epoch) {
-        const { getDoc } = window.firebaseModules;
-        const isStale = () => epoch !== authEpoch;
+    // 過期 (期間登入狀態又變了) 就停手並回傳 false，不能把甲的清單或資料寫到乙
+    async function syncSlotListOnLogin(uid, isStale) {
         const localNames = readJson(LOCAL_SLOT_NAMES_KEY, {});
-        const snap = await getDoc(getSlotListDocRef(uid));
+        const snap = await readDoc(getSlotListDocRef(uid));
         if (isStale()) return false;
         const cloudSlots = snap.exists() && Array.isArray(snap.data().slots)
             ? snap.data().slots.filter((s) => s && typeof s.id === 'string')
@@ -1373,7 +1360,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // 兩台裝置同時第一次登入時不會互相覆蓋。回傳 true 代表有寫入
     async function uploadSlotIfAbsent(uid, id, addName) {
         const context = ownedContext;
-        const { runTransaction } = window.firebaseModules;
         const ref = getCloudDocRef(uid, id);
         const data = readLocalSlotData(id);
         let localRoster;
@@ -1384,7 +1370,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 console.warn('[OWNED] 無法讀取本機角色對應', error);
             }
         }
-        const { created, updatedList } = await runTransaction(db, async (tx) => {
+        const { created, updatedList } = await transact(() => context !== ownedContext, async (tx) => {
             const saved = await tx.get(ref);
             const savedData = saved.exists() ? saved.data() : data;
             const needsBinding = ownedSlot.isOwned(savedData) && (!saved.exists() || addName !== undefined);
@@ -1417,12 +1403,11 @@ document.addEventListener('DOMContentLoaded', () => {
         return created;
     }
 
-    async function loadOwnedLocalIntoCloud(uid, id, epoch) {
-        const isCurrent = () => epoch === authEpoch && currentSlot === id;
+    async function loadOwnedLocalIntoCloud(uid, id, isStale) {
         try {
             await uploadSlotIfAbsent(uid, id);
-            const snap = await window.firebaseModules.getDoc(getCloudDocRef(uid, id));
-            if (!isCurrent()) return;
+            const snap = await readDoc(getCloudDocRef(uid, id));
+            if (isStale()) return;
             if (!snap.exists()) throw new Error('找不到剛上傳的雲端存檔。');
             const data = snap.data();
             rememberSlotDoc(id, data);
@@ -1430,7 +1415,7 @@ document.addEventListener('DOMContentLoaded', () => {
             cacheCloudData(uid, data);
             updateCloudStatus('online', `已同步雲端 (${getSelectedSlotText()})`);
         } catch (error) {
-            if (!isCurrent()) return;
+            if (isStale()) return;
             ownedStorageError = '無法載入到雲端，已保留本機存檔。' + error.message;
             updateCloudStatus('error', '上傳失敗，目前顯示本機存檔');
         }
@@ -1461,7 +1446,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const local = readLocalSlotData('default');
             if (!characterCount(local)) return false;
-            const snap = await window.firebaseModules.getDoc(getCloudDocRef(uid, 'default'));
+            const snap = await readDoc(getCloudDocRef(uid, 'default'));
             if (!snap.exists() || sameData(local, snap.data())) return false;
             return ownedSlot.isOwned(local) && local.ownedAccountId === snap.data().ownedAccountId ? 'sameAccount' : 'differs';
         } catch (error) {
@@ -1539,23 +1524,85 @@ document.addEventListener('DOMContentLoaded', () => {
             + (kept ? `其中 ${kept} 個已在雲端，保留雲端版本。` : ''));
     }
 
-    // 從雲端讀取某個存檔並套用到畫面；讀不到就保留上次的內容並停止編輯。回傳 false 代表期間登入狀態變了
-    async function loadCloudSlot(slot) {
-        isCloudLoading = true;
-        hasSaveDuringLoad = false;
-        const uid = currentUser.uid;
-        const epoch = authEpoch;
+    // sync 呼叫：登入、切換存檔、讀不到之後的重試。套用完成才呼叫 ctx.ready()，失敗就丟出錯誤 (sync 會自動重試)
+    async function loadFromCloud(ctx) {
+        const recovering = !!cloudReadFailed;
+        await (loadTarget === 'login' ? loadAfterLogin(ctx) : loadCloudSlot(ctx));
+        if (ctx.stale() || sync.state() !== 'ready') return;
+        loadTarget = 'slot';
+        if (slotListDirty) sync.touch();
+        if (!recovering) return;
+        renderAll();
+        loginTail.then(() => { if (!ctx.stale()) retryFailedTags(); });
+    }
+
+    // 載入失敗：保留上次的內容並停止編輯。背景重試又失敗、畫面沒動過就不重畫
+    function failLoad(error, { kind, uid, broken, moved = false }) {
+        const show = () => {
+            holdCloudScreen(kind, uid, broken);
+            renderAll();
+            if (!hasSaveDuringLoad) return;
+            hasSaveDuringLoad = false;
+            customAlert('載入完成前做的修改沒有保存，讀到雲端存檔後請重新操作。');
+        };
+        if (isCloudLoading()) showReadFailure = show;
+        else if (broken || moved) show();
+        else if (kind === 'login') cloudSlotListSynced = false;
+        // 看不懂的內容重讀也不會好：不自動重試，回到視窗或按「重試」才再讀
+        return broken ? Object.assign(new Error('存檔內容無法顯示', { cause: error }), { code: 'invalid-argument' }) : error;
+    }
+
+    // 切換過去的存檔，這頁可能還留著登入時沒補存成的草稿：不先接回來，下一次修改就會把它蓋掉。
+    // 雲端沒被別人動過就回傳草稿讓呼叫端套用；動過就下載備份，回傳 null
+    function takeSlotDraft(uid, slot, cloudData) {
+        const drafts = draftStore.list(uid).filter((d) => d.slot === slot && isMyDraft(d) && !ownedSlot.isNewer(d.data));
+        const { chosen, rest } = pickNewest(drafts);
+        if (!chosen) return null;
+        const decision = decideDraft(chosen, cloudData, compareOptions);
+        const backups = [...(decision === 'conflict' ? [chosen] : []), ...restNeedingBackup(rest, chosen, cloudData)];
+        if (backups.length) {
+            downloadDraftBackups(backups.map((d) => ({ slot, data: d.data })));
+            customAlert(`${CONFLICT_PREFIX}這個存檔有 ${backups.length} 份尚未上傳的修改無法直接套用，已下載成一個備份檔（檔名含「衝突備份」）。`, '雲端資料已更新');
+        }
+        (decision === 'apply' ? rest : drafts).forEach((d) => draftStore.remove(d.key));
+        return decision === 'apply' ? chosen : null;
+    }
+
+    // 從雲端讀取目前存檔並套用到畫面；讀不到就保留上次的內容並停止編輯
+    async function loadCloudSlot(ctx) {
+        const { uid, stale } = ctx;
+        const slot = currentSlot;
+        const opened = () => { cloudReadFailed = null; ctx.ready(); };
         let slotBroken = false;
         try {
-            const { getDoc } = window.firebaseModules;
-            const docSnap = await getDoc(getCloudDocRef(uid, slot));
-            if (epoch !== authEpoch) return false;
-            isCloudLoading = false;
-            cloudReadFailed = null;
-            rememberSlotDoc(slot, docSnap.exists() ? docSnap.data() : null);
+            if (loadTarget === 'new') {
+                rememberSlotDoc(slot, null);
+                updateCloudStatus('online', `新存檔: ${getSelectedSlotText()}`);
+                return opened();
+            }
+            const docSnap = await readDoc(getCloudDocRef(uid, slot));
+            if (stale()) return;
 
+            const cloudData = docSnap.exists() ? docSnap.data() : null;
+            const draft = takeSlotDraft(uid, slot, cloudData);
+            if (draft) {
+                rememberSlotDoc(slot, cloudData);
+                applyData(draft.data);
+                opened();
+                slotAttempts = [...draft.attempts];
+                if (cloudData) cacheCloudData(uid, cloudData);
+                editRev++;
+                if (draft.pageId !== pageId) {   // 先寫成自己的草稿成功才刪舊的
+                    if (writeCurrentDraft()) draftStore.remove(draft.key);
+                    else adoptedDraftKeys.set(draft.key, { uid, slot });
+                }
+                updateCloudStatus('saving', `補存上次未上傳的修改 (${getSelectedSlotText()})...`);
+                sync.touch();
+                return;
+            }
             if (docSnap.exists()) {
-                const data = docSnap.data();
+                const data = cloudData;
+                rememberSlotDoc(slot, data);
                 slotBroken = true;   // applyData 丟錯：讀得到，但內容看不懂
                 applyData(data);
                 slotBroken = false;
@@ -1563,40 +1610,39 @@ document.addEventListener('DOMContentLoaded', () => {
                 updateCloudStatus('online', `已同步雲端 (${getSelectedSlotText()})`);
             } else {
                 // 該槽位尚無雲端資料，嘗試讀取本地
+                rememberSlotDoc(slot, null);
                 loadFromLocalStorage();
                 if (ownedSlot.isOwned(state)) {
-                    isCloudLoading = true;
-                    await loadOwnedLocalIntoCloud(uid, slot, epoch);
-                    if (epoch !== authEpoch) return false;
-                    isCloudLoading = false;
+                    await loadOwnedLocalIntoCloud(uid, slot, stale);
+                    if (stale()) return;
                 } else updateCloudStatus('online', `新存檔: ${getSelectedSlotText()}`);
             }
+            opened();
         } catch (e) {
-            if (epoch !== authEpoch) return false;
-            isCloudLoading = false;
+            if (stale()) return;
             console.error('[CLOUD] 切換讀取失敗', e);
-            holdCloudScreen('slot', uid, slotBroken);
+            throw failLoad(e, { kind: 'slot', uid, broken: slotBroken });
         }
-        return true;
     }
 
     // 切換存檔：先確認目前的修改已存好 (失敗時讓使用者選擇)，再載入新存檔
     // 回傳 true 代表已切換；false 代表取消 (下拉選單還原)。呼叫端要先取得 slotOpBusy
     // isNew：剛產生的識別字，雲端一定還沒有內容，不用讀
     async function changeSlotCore(newSlot, { skipSave = false, isNew = false } = {}) {
+        const epoch = authEpoch;
         // 1. 先儲存當前進度 (等進行中的存檔、再送未存的；刪除存檔後切換時不再存回被刪除的存檔)
         if (skipSave) {
             discardUnsaved();
         } else {
             const outcome = await ensureSaved('切換存檔');
-            if (outcome === 'cancelled') {
+            // 等待期間換了帳號：不能在新帳號底下切換 (會打斷它的載入)
+            if (outcome === 'cancelled' || epoch !== authEpoch) {
                 DOM.saveSlotSelect.value = currentSlot;
                 return false;
             }
             if (outcome === 'discard') discardUnsaved();   // 已下載備份：清掉草稿與未存標記
         }
 
-        detachSave();
         slotEpoch++;
         closeSlotModals();
         updateCloudStatus('saving', '切換存檔中...');
@@ -1611,11 +1657,11 @@ document.addEventListener('DOMContentLoaded', () => {
         slotAttempts = [];
 
         // 3. 重新載入資料
-        if (cloudActive() && isNew) {
-            rememberSlotDoc(newSlot, null);
-            updateCloudStatus('online', `新存檔: ${getSelectedSlotText()}`);
-        } else if (cloudActive()) {
-            if (!(await loadCloudSlot(newSlot))) return true;   // 載入期間登入狀態變了：交給登入 / 登出流程
+        if (cloudActive()) {
+            hasSaveDuringLoad = false;
+            loadTarget = isNew ? 'new' : 'slot';
+            await sync.attach(currentUser.uid);
+            if (epoch !== authEpoch) return true;   // 載入期間登入狀態變了：交給登入 / 登出流程
         } else {
             loadFromLocalStorage();
         }
@@ -1717,7 +1763,7 @@ document.addEventListener('DOMContentLoaded', () => {
             refreshUpgradeButton();
             if (saveBlocked) {   // 任何中途離開的路徑都要解除，並把還沒存的修改排回存檔
                 saveBlocked = false;
-                if (hasUnsaved()) scheduleSave();
+                if (hasUnsaved()) sync.touch();
             }
         }
     }
@@ -1743,6 +1789,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         const useCloud = cloudActive();
+        const epoch = authEpoch;
 
         // 登入時要再確認一次，才會連雲端資料一起刪除；按取消則完全不刪
         if (useCloud) {
@@ -1755,13 +1802,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // 先擋住自動存檔 (含失敗重試、網路恢復)，等進行中的存檔結束再刪，避免刪除後又被寫回雲端
             saveBlocked = true;
-            cancelPendingSave();
-            if (savePromise && !(await waitForSave(savePromise))) {
+            if (!(await waitForSave(sync.run(async () => true)))) {
                 return customAlert('刪除失敗：上一次儲存還沒有回應，請檢查網路後再試一次。存檔沒有被刪除。');
             }
             if (changed() || !cloudActive()) return;   // 等待期間登入狀態變了
             const { uid } = currentUser;
-            const { getDoc, deleteDoc } = window.firebaseModules;
+            const { deleteDoc } = window.firebaseModules;
             const base = currentBase();
             // 別的裝置可能剛改過：重讀雲端，備份要是真正被刪掉的那一份；讀不到就不刪。
             // 版本和上次看到的不同就再問一次，問完重讀，直到沒有再變
@@ -1769,7 +1815,7 @@ document.addEventListener('DOMContentLoaded', () => {
             let seen = base.version || 0;
             for (;;) {
                 try {
-                    const snap = await getDoc(getCloudDocRef(uid, deletedSlot));
+                    const snap = await readDoc(getCloudDocRef(uid, deletedSlot));
                     latest = snap.exists() ? snap.data() : null;
                 } catch (e) {
                     console.error('[CLOUD] 刪除前讀取雲端存檔失敗', e);
@@ -1790,11 +1836,13 @@ document.addEventListener('DOMContentLoaded', () => {
             } catch (e) {
                 console.error('[CLOUD] 刪除雲端存檔失敗', e);
                 saveBlocked = false;
-                if (hasUnsaved()) scheduleSave();   // 沒刪成：未存的修改照常排存檔
+                if (hasUnsaved()) sync.touch();   // 沒刪成：未存的修改照常排存檔
                 return customAlert('刪除失敗：無法刪除雲端資料，請檢查網路後再試一次。存檔沒有被刪除。');
             }
             // 該存檔的所有草稿 (含別的分頁留下的) 一併移除，避免之後有人把它存回雲端而復活
             draftStore.removeSlot(uid, deletedSlot);
+            // 刪除途中換了帳號：清單和本機資料現在是別人的，不能接著動
+            if (epoch !== authEpoch) return customAlert(`已刪除「${slotName}」的資料。期間登入狀態變了，存檔清單上可能仍會看到這個（已清空的）存檔。`);
             sessionStorage.removeItem(getDataCacheKey(uid, deletedSlot));
             delete cloudSlotNames[deletedSlot];
         } else saveBackup();
@@ -1808,6 +1856,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         slotList = slotList.filter((id) => id !== deletedSlot);
         const listSaved = await persistSlotList();
+        if (epoch !== authEpoch) return customAlert(`已刪除「${slotName}」的資料。期間登入狀態變了，存檔清單上可能仍會看到這個（已清空的）存檔。`);
 
         await changeSlotCore('default', { skipSave: true });
         customAlert(listSaved
@@ -1866,10 +1915,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // 其他存檔的草稿：在雲端 transaction 裡判斷能不能套用，可以就直接寫入 (version + 1)
-    async function resumeDraftOnCloud(uid, slot, draft) {
-        const { runTransaction } = window.firebaseModules;
+    async function resumeDraftOnCloud(uid, slot, draft, isStale) {
         const ref = getCloudDocRef(uid, slot);
-        return runTransaction(db, async (tx) => {
+        return transact(isStale, async (tx) => {
             const snap = await tx.get(ref);
             const cloudData = snap.exists() ? snap.data() : null;
             const decision = decideDraft(draft, cloudData, compareOptions);
@@ -1886,6 +1934,10 @@ document.addEventListener('DOMContentLoaded', () => {
         for (const [slot, group] of groups) {
             if (isStale()) return;
             const { chosen, rest } = pickNewest(group);
+            // 等雲端時使用者已經切到這個存檔 (草稿由 takeSlotDraft 接手，可能也存好了)：這裡就不再處理
+            const taken = () => slot === currentSlot
+                || !draftStore.list(uid).some((d) => d.key === chosen.key && d.savedAt === chosen.savedAt && d.rev === chosen.rev);
+            if (taken()) continue;
 
             // 在離線時新增、還沒進雲端清單的存檔：先把存檔加回清單再補存
             if (chosen.base && chosen.base.exists === false && !slotList.includes(slot)) {
@@ -1900,11 +1952,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             let outcome;
             try {
-                outcome = await resumeDraftOnCloud(uid, slot, chosen);
+                outcome = await resumeDraftOnCloud(uid, slot, chosen, () => isStale() || taken());
             } catch (e) {
                 console.error('[CLOUD] 其他存檔的草稿補存失敗', slot, e);
                 continue;   // 草稿留著，下次登入再試
             }
+            if (outcome.decision === 'conflict' && taken()) continue;
             const cloudAfter = outcome.decision === 'apply' ? chosen.data : outcome.cloudData;
             if (outcome.decision === 'conflict') backups.push(chosen);
             else if (outcome.decision === 'apply') notices.push(`其他存檔【${slotLabelOf(slot)}】`);
@@ -2008,12 +2061,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 換帳號 (含「快取是甲、實際登入是乙」)：畫面上甲的資料與快取先清掉，甲的草稿留在本機不動
     function releaseOtherAccount(oldUid) {
-        detachSave();
+        sync.detach();
         rescueUnsaved();
         clearMemoryData();
         clearCloudDataCache();
         currentUser = null;
-        isCloudMode = false;
         cloudReadFailed = null;
         bootContext = null;
         dataOwnerUid = null;
@@ -2032,31 +2084,35 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // epoch 過期 (載入期間登入狀態又變了) 就停手，不能把甲的清單或資料寫到乙
-    async function handleUserLogin(user, epoch) {
+    async function handleUserLogin(user) {
         const uid = user.uid;
-        const isStale = () => epoch !== authEpoch;
         settleAuth();
-        const localRev = lateLocalRev;
-        const editedLocally = localRev !== null && editRev > localRev;
+        editedBeforeLogin = lateLocalRev !== null && editRev > lateLocalRev;
         lateLocalRev = null;
 
         const previousUid = dataOwnerUid || (currentUser ? currentUser.uid : null);
         if (previousUid && previousUid !== uid) releaseOtherAccount(previousUid);
 
         currentUser = user;
-        isCloudMode = true;
-        isCloudLoading = true;
         openOwnedStore(user, { refresh: false });
-
-        let slotBroken = false;
         // 若已有資料 (來自 sessionStorage 快取)，不顯示 Loading
-        if (state.characters.length === 0 || cloudReadFailed) updateCloudStatus('saving', '正在讀取雲端…');
+        if (state.characters.length === 0) updateCloudStatus('saving', '正在讀取雲端…');
+        loadTarget = 'login';
+        loginTail = Promise.resolve();
+        await sync.attach(uid);
+        await loginTail;
+    }
 
+    // 登入後的第一次載入：存檔清單 → 目前存檔 → 草稿。過期 (載入期間登入狀態又變了) 就停手，不能把甲的清單或資料寫到乙
+    async function loadAfterLogin(ctx) {
+        const { uid, stale: isStale } = ctx;
+        const epoch = authEpoch;
+        const slotBefore = currentSlot;
+        const opened = () => { cloudReadFailed = null; ctx.ready(); };
+        let slotBroken = false;
         try {
             // 先同步存檔清單 (可能會切換 currentSlot)，再讀取目前存檔的資料
-            const slotBefore = currentSlot;
-            if (!(await syncSlotListOnLogin(uid, epoch))) return;
+            if (!(await syncSlotListOnLogin(uid, isStale))) return;
             if (currentSlot !== slotBefore) {
                 rescueUnsaved();
                 savedRev = editRev;
@@ -2066,13 +2122,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 dataOwnerUid = null;   // 畫面已清空，讀取失敗時不能當成上次的內容
             }
 
-            const { getDoc } = window.firebaseModules;
-            const docSnap = await getDoc(getCloudDocRef(uid));
+            const docSnap = await readDoc(getCloudDocRef(uid));
             if (isStale()) return;
             const drafts = await collectDrafts(uid);
             if (isStale()) return;
 
-            // ---- 以下到 isCloudLoading = false 之間不能有 await，避免漏掉新寫入的草稿 ----
+            // ---- 以下到 opened() 之間不能有 await，避免漏掉新寫入的草稿 ----
             const cloudData = docSnap.exists() ? docSnap.data() : null;
             rememberSlotDoc(currentSlot, cloudData);
             slotAttempts = [];
@@ -2091,13 +2146,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 backups.push(...restNeedingBackup(rest, chosen, cloudData));
                 removable = [...group];
             }
-            isCloudLoading = false;
-            cloudReadFailed = null;
 
             let retainedEdits = false;   // 載入期間的修改還留在畫面上 (沒被取代)
             if (decision === 'apply') {
                 // 草稿的基底是雲端現在的版本 (或雲端是這份草稿自己送出的)：套用草稿並補存
                 applyData(chosen.data);
+                opened();
                 slotAttempts = [...chosen.attempts];
                 editRev++;
                 if (cloudData) cacheCloudData(uid, cloudData);
@@ -2113,12 +2167,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 updateCloudStatus('saving', `補存上次未上傳的修改 (${getSelectedSlotText()})...`);
                 renderAll();
                 notices.push('目前存檔');
-                scheduleSave(200);
+                sync.touch();
             } else if (cloudData) {
                 // 以雲端資料為準 (載入期間的編輯會被雲端資料取代)
                 slotBroken = true;   // applyData 丟錯：雲端讀得到，只是這個存檔的內容看不懂
                 applyData(cloudData);
                 slotBroken = false;
+                opened();
                 cacheCloudData(uid, cloudData);
                 updateCloudStatus('online', `已同步雲端 (${getSelectedSlotText()})`);
                 renderAll();
@@ -2126,16 +2181,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 // 雲端無資料：把瀏覽器本地資料備份上雲端 (與切換存檔時相同，改用本機資料)
                 loadFromLocalStorage();
                 if (ownedSlot.isOwned(state)) {
-                    isCloudLoading = true;
-                    await loadOwnedLocalIntoCloud(uid, currentSlot, epoch);
+                    await loadOwnedLocalIntoCloud(uid, currentSlot, isStale);
                     if (isStale()) return;
-                    isCloudLoading = false;
-                } else if (!ownedStorageError) {
-                    saveData();
-                    customAlert(`已自動將您原本在瀏覽器的資料備份至雲端帳號 (${user.uid})。`);
+                    opened();
+                } else {
+                    opened();
+                    if (!ownedStorageError) {
+                        saveData();
+                        customAlert(`已自動將您原本在瀏覽器的資料備份至雲端帳號 (${uid})。`);
+                    }
                 }
                 renderAll();
             } else {
+                opened();
                 updateTitle();
                 updateCloudStatus('online', '已同步雲端 (新存檔)');
                 renderAll();
@@ -2146,7 +2204,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
             dataOwnerUid = uid;
+            // 剩下的在背景做：不擋目前存檔的儲存；切換存檔也照樣做完，登入狀態變了才停
+            loginTail = finishLogin({ uid, drafts, backups, removable, notices, retainedEdits, hasCloudData: !!cloudData, isStale: () => epoch !== authEpoch });
+        } catch (e) {
+            if (isStale()) return;
+            console.error('[CLOUD] 讀取雲端資料錯誤', e);
+            // 只有這個存檔壞掉時，仍可切到別的存檔
+            throw failLoad(e, { kind: slotBroken ? 'slot' : 'login', uid, broken: slotBroken, moved: currentSlot !== slotBefore });
+        }
+    }
 
+    async function finishLogin({ uid, drafts, backups, removable, notices, retainedEdits, hasCloudData, isStale }) {
+        try {
             // 其他存檔的草稿 (離線時改了別的存檔，或別的分頁留下的)
             const others = groupBySlot(drafts.filter((d) => d.slot !== currentSlot));
             await resumeOtherSlotDrafts(uid, others, { backups, removable, notices, isStale });
@@ -2165,25 +2234,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (now && now.savedAt === d.savedAt && now.rev === d.rev) draftStore.remove(d.key);
             });
 
-            if (editedLocally && cloudData) {
+            if (editedBeforeLogin && hasCloudData) {
                 customAlert('登入比較慢，確認登入前做的修改存在這台電腦的本機存檔（登出後看得到），現在顯示的是雲端存檔。');
             }
+            editedBeforeLogin = false;
             if (notices.length > 0) customAlert(`上次有尚未上傳的修改，已恢復並補存：${notices.join('、')}。`);
             if (!retainedEdits && hasSaveDuringLoad) {
                 hasSaveDuringLoad = false;
                 customAlert('載入完成前做的修改沒有保存（畫面已換成載入的資料），請重新操作。');
             }
         } catch (e) {
-            if (isStale()) return;
-            isCloudLoading = false;
-            console.error('[CLOUD] 讀取雲端資料錯誤', e);
-            if (editedLocally) lateLocalRev = localRev;   // 重試成功後才提示本機另有修改
-            holdCloudScreen(slotBroken ? 'slot' : 'login', uid, slotBroken);   // 只有這個存檔壞掉時，仍可切到別的存檔
-            renderAll();
-            if (hasSaveDuringLoad) {
-                hasSaveDuringLoad = false;
-                customAlert('載入完成前做的修改沒有保存，讀到雲端存檔後請重新操作。');
-            }
+            console.error('[DRAFT] 處理上次未上傳的修改失敗，草稿都還留著', e);
         }
     }
 
@@ -2198,7 +2259,8 @@ document.addEventListener('DOMContentLoaded', () => {
     function handleUserLogout() {
         settleAuth();
         lateLocalRev = null;
-        detachSave();
+        editedBeforeLogin = false;
+        sync.detach();
         const owner = ownerUid() || dataOwnerUid;
         if (owner && !(logoutIntent && logoutIntent.discard)) {
             // 不是在這頁選擇放棄 (例如其他分頁登出)：有未存的修改就留在本機 (綁帳號，畫面看不到，同帳號再登入自動補存)
@@ -2207,8 +2269,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
         currentUser = null;
-        isCloudMode = false;
-        isCloudLoading = false;
         cloudReadFailed = null;
         bootContext = null;
         dataOwnerUid = null;
@@ -2250,7 +2310,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const userData = { uid: user.uid, displayName: user.displayName, photoURL: user.photoURL };
                 safeSessionSet(USER_CACHE_KEY, JSON.stringify(userData));
                 renderAuthUI(userData);
-                await handleUserLogin(user, epoch);
+                await handleUserLogin(user);
             } else {
                 sessionStorage.removeItem(USER_CACHE_KEY);
                 renderAuthUI(null);
@@ -2961,9 +3021,9 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadGachaRecords({ backup = false } = {}) {
         let list;
         let source;
-        if (isCloudMode && currentUser && db) {
-            const { doc, getDoc } = window.firebaseModules;
-            const snap = await getDoc(doc(db, ...gachaRecordsPath(currentUser.uid)));
+        if (cloudActive()) {
+            const { doc } = window.firebaseModules;
+            const snap = await readDoc(doc(db, ...gachaRecordsPath(currentUser.uid)));
             list = snap.exists() ? snap.data().records : [];
             source = '抽卡統計的雲端紀錄（已登入）';
         } else {
@@ -3487,13 +3547,12 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadOtherSlotAccounts() {
         const result = new Map();
         const others = slotList.filter((id) => id !== currentSlot);
-        const useCloud = isCloudMode && currentUser && db;
+        const useCloud = cloudActive();
         await Promise.all(others.map(async (id) => {
             let account = '';
             try {
                 if (useCloud) {
-                    const { getDoc } = window.firebaseModules;
-                    const snap = await getDoc(getCloudDocRef(currentUser.uid, id));
+                    const snap = await readDoc(getCloudDocRef(currentUser.uid, id));
                     account = snap.exists() ? snap.data().gachaAccount : '';
                 } else {
                     account = readJson(localKeyFor(id, 'gachaAccount'), '');
@@ -3598,7 +3657,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const renamed = new Map();
         const manual = [];
         const failed = [];
-        const loggedIn = isCloudMode && currentUser && db;
+        const loggedIn = cloudActive();
 
         for (const [oldName, newName] of wanted) {
             if (!loggedIn) {
@@ -3867,7 +3926,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (DOM.mainTitle) DOM.mainTitle.textContent = name;
 
         // 畫面不是雲端現在的內容 (讀取中、讀不到)：不能拿它的名稱改存檔清單，會把雲端的名稱洗掉
-        if (cloudReadFailed || isCloudLoading) return renderSlotOptions();
+        if (cloudReadFailed || isCloudLoading()) return renderSlotOptions();
 
         const cache = getSlotNameCache();
         if (state.recordName && state.recordName.trim() !== '') cache[currentSlot] = state.recordName;
@@ -4816,6 +4875,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 // 登出前先確保未儲存的變更已送出 (登出後畫面會換回本機資料)；失敗時由使用者決定
                 const outcome = await ensureSaved('登出');
                 if (outcome === 'cancelled') return;
+                if (slotListDirty) await waitForSave(sync.flush());   // 還沒寫成的存檔名稱、清單再送一次
                 const discard = outcome === 'discard';
                 const discardRev = editRev;
 
@@ -5007,13 +5067,12 @@ document.addEventListener('DOMContentLoaded', () => {
     async function readOwnedSlots(context) {
         checkOwnedContext(context);
         const cloud = context.uid && slotSource === 'cloud';
-        const getDoc = window.firebaseModules?.getDoc;
-        const listSnap = cloud ? await getDoc(getSlotListDocRef(context.uid)) : null;
+        const listSnap = cloud ? await readDoc(getSlotListDocRef(context.uid)) : null;
         if (cloud && !listSnap.exists()) throw new Error('找不到雲端存檔清單。');
         const list = cloud ? parseSlotListDoc(listSnap.data()) : { ids: readLocalSlotList(), names: getSlotNameCache() };
         const ids = [...new Set(['default', ...list.ids])];
         return Promise.all(ids.map(async (id) => {
-            const snap = cloud ? await getDoc(getCloudDocRef(context.uid, id)) : null;
+            const snap = cloud ? await readDoc(getCloudDocRef(context.uid, id)) : null;
             const data = cloud ? (snap.exists() ? pickFields(snap.data()) : createDefaultState()) : readLocalSlotData(id, { raw: true });
             if (ownedSlot.isNewer(data)) throw new Error(ownedSlot.NEWER_FORMAT);
             const name = list.names[id] || slotLabelOf(id);
@@ -5050,7 +5109,7 @@ document.addEventListener('DOMContentLoaded', () => {
             await readOwnedRoster(context);
             if (render) renderAll();
             if (ownedSlot.isOwned(state) && DOM.sortCharacterBy.value === 'gacha_date_desc') await refreshOwnedDates(context);
-            await refreshUpgradeButton(context);
+            if (await refreshUpgradeButton(context)) context.readAt = Date.now();
         }).catch((error) => {
             if (context !== ownedContext) return;
             context.error = '無法讀取持有清單：' + error.message;
@@ -5072,18 +5131,21 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function refreshUpgradeButton(context = ownedContext) {
-        if (!context || !authSettled || isCloudLoading) return;
+        if (!context || !authSettled || isCloudLoading()) return false;
         const button = $('ownedUpgradeBtn');
-        if (cloudReadFailed) { button.hidden = true; return; }
+        if (cloudReadFailed) { button.hidden = true; return false; }
         const base = slotDocBase;
         try {
             const slots = await readOwnedSlots(context);
-            if (context === ownedContext) adoptNewerSlot(slots, base);
-            if (context === ownedContext) button.hidden = !slots.some(({ data }) => window.MSOwnedMigrate.needsMigration(data));
+            if (context !== ownedContext) return false;
+            const settled = adoptNewerSlot(slots, base);
+            button.hidden = !slots.some(({ data }) => window.MSOwnedMigrate.needsMigration(data));
+            return settled;
         } catch (error) {
-            if (context !== ownedContext) return;
+            if (context !== ownedContext) return false;
             button.hidden = ownedSlot.isOwned(state);
             console.warn('[OWNED] 無法檢查存檔版本', error);
+            return false;
         }
     }
 
@@ -5094,7 +5156,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (state.ownedMigrationDeferred) return '此存檔保留為舊版唯讀。可從「升級到持有角色清單」重新選擇帳號。';
         if (!ownedSlot.isOwned(state)) return '';
         if (ownedContext?.error) return ownedContext.error + ' 已暫停編輯。';
-        if (!ownedContext?.roster || isCloudLoading) return '正在確認持有帳號，暫停編輯。';
+        if (!ownedContext?.roster || isCloudLoading()) return '正在確認持有帳號，暫停編輯。';
         if ((ownedContext.uid && slotSource !== 'cloud') || !ownedAccount()) {
             return '目前的持有清單找不到此存檔綁定的帳號，已暫停編輯。請確認登入狀態或在持有清單還原帳號。';
         }
@@ -5146,7 +5208,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const account = ownedAccount();
             tip = '';
             if (ownedStorageError || ownedContext?.error || cloudReadFailed) { mode = 'error'; text = '無法確認'; }
-            else if (!ownedContext?.roster || isCloudLoading) { mode = 'pending'; text = '確認中…'; }
+            else if (!ownedContext?.roster || isCloudLoading()) { mode = 'pending'; text = '確認中…'; }
             else if ((ownedContext.uid && slotSource !== 'cloud') || !account) { mode = 'missing'; text = '找不到帳號'; }
             else { mode = 'bound'; text = account.name; tip = `這個存檔的角色來自持有清單的帳號「${account.name}」`; }
         }
@@ -5183,7 +5245,7 @@ document.addEventListener('DOMContentLoaded', () => {
         $('workbar').hidden = nothing;
         const retry = $('retryCloudBtn');
         retry.hidden = !cloudReadFailed;
-        retry.disabled = isCloudLoading;
+        retry.disabled = isCloudLoading();
         renderSlotBinding();
         const selectors = [
             '#guideImportBtn', '#storagePickBtn', '#stockSummary button',
@@ -5232,8 +5294,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const id = `slot_${Date.now()}_${crypto.randomUUID().slice(0, 4)}`;
         if (context.uid) {
             const { uid } = context;
-            const { runTransaction } = window.firebaseModules;
-            const result = await runTransaction(db, async (tx) => {
+            const result = await transact(() => context !== ownedContext, async (tx) => {
                 const { snap, list, slots } = await cloudBindings(tx, uid);
                 const ref = getCloudDocRef(uid, id);
                 const target = await tx.get(ref);
@@ -5478,15 +5539,29 @@ document.addEventListener('DOMContentLoaded', () => {
         if (changes.length) editOwnedTags(changes);
     }
 
-    // 斷線時沒寫成的註記：網路恢復或切回視窗時補寫
+    // 沒寫成、現在能補的註記。只補這個存檔的主力：別的存檔、已移出主力的，用這裡的分配算會刪掉註記；切回那個存檔再補
+    const failedTagsHere = () => [...tagFailed].filter(([id, slot]) => slot === currentSlot && state.units.includes(id) && ownedUnits.has(id))
+        .map(([id]) => id);
+
+    // 斷線時沒寫成的註記：網路恢復或切回視窗時，重讀後補寫
     async function retryFailedTags() {
         await refreshOwnedStore();
         if (!tagFailed.size || pendingTagJobs || editDisabled()) return;
-        // 只補這個存檔的主力：別的存檔、已移出主力的，用這裡的分配算會刪掉註記；切回那個存檔再補
-        const changes = [...tagFailed].filter(([id, slot]) => slot === currentSlot && state.units.includes(id) && ownedUnits.has(id))
-            .map(([id]) => id)
+        const changes = failedTagsHere()
             .map((name) => ({ name, tag: expectedCharacterTag(name) })).filter(({ tag }) => tag !== null);
         if (changes.length) await editOwnedTags(changes);
+    }
+
+    // 切回視窗、網路恢復：沒做成的讀寫馬上重試；持有清單和各存檔 60 秒內讀過就不重讀，
+    // 除非上次沒讀完、有較新的內容還沒換上，或有註記要補寫 (要用最新的分配算)。未登入時讀的是本機，不限制
+    const RECHECK_MS = 60000;
+    function recheckCloud() {
+        sync.recheck();
+        const context = ownedContext;
+        if (!context || cloudReadFailed || isCloudLoading() || context.checking) return;
+        if (context.uid && context.readAt && Date.now() - context.readAt < RECHECK_MS && !failedTagsHere().length) return;
+        context.checking = true;
+        retryFailedTags().finally(() => { context.checking = false; });
     }
 
     function renameDrawRecord(records, from, name, renameName) {
@@ -6035,8 +6110,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function readSlotBackup(slot) {
         if (slot === currentSlot && !cloudReadFailed) return pickData({ backup: true });
         if (cloudActive()) {
-            const { getDoc } = window.firebaseModules;
-            const snap = await getDoc(getCloudDocRef(currentUser.uid, slot));
+            const snap = await readDoc(getCloudDocRef(currentUser.uid, slot));
             if (snap.exists() && ownedSlot.isNewer(snap.data())) throw new Error(ownedSlot.NEWER_FORMAT);
             if (snap.exists()) return backupSlotData(pickFields(snap.data()));
         }
@@ -6569,9 +6643,39 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // 全部初始化：以空資料覆蓋雲端的目前存檔。做完前不能切換存檔，不然會作廢、雲端沒清掉。
+    // 登入狀態變了回傳 undefined
+    async function clearCloudSlot() {
+        const epoch = authEpoch;
+        slotOpBusy = true;
+        try {
+            // 清空前未存的修改作廢：刪掉草稿，等進行中的儲存結束後再覆蓋雲端
+            discardUnsaved();
+            let started = false, gaveUp = false;
+            const job = sync.run(async (ctx) => {
+                if (gaveUp) return null;
+                started = true;
+                const result = await writeToCloud(ctx, { recordAttempts: false });
+                if (!result.conflict && !ctx.stale()) commitWriteResult(ctx.uid, result);
+                return result;
+            });
+            job.catch(() => {});   // 不等了之後才失敗的不用再報
+            for (let waited = 0; !(await waitForSave(job, 1000)); waited += 1000) {
+                if (epoch !== authEpoch) { gaveUp = true; return undefined; }   // 換帳號、登出：馬上放開，不影響新的畫面
+                if (!started && waited >= RESET_WAIT_MS) {
+                    gaveUp = true;
+                    throw new Error('上一次儲存還沒有回應');
+                }
+            }
+            return await job;
+        } finally {
+            slotOpBusy = false;
+        }
+    }
+
     function bindResetAllEvent() {
         $('resetAllData').onclick = async () => {
-            if (editDisabled() || blockedByAuth()) return;
+            if (editDisabled() || blockedByAuth() || slotOpBusy) return;
             const slotName = getSelectedSlotText();
             if (!(await confirmEdit(`確定要初始化【${slotName}】嗎？\n這個存檔的角色、果實分配與鳥籠會全部清空，無法復原。清空前會自動下載一份備份。`, '全部初始化', { danger: true }))) return;
             downloadJson(pickData({ backup: true }), `${slotName}_初始化前備份_${dateStamp(true)}.json`);
@@ -6586,21 +6690,20 @@ document.addEventListener('DOMContentLoaded', () => {
             clearLocalSlotData(currentSlot);
             clearMemoryData();
 
+            // 雲端模式：以空資料覆蓋雲端文件。要在清掉名稱之前排進去，才不用等清單寫完
+            const clearing = cloudActive() ? clearCloudSlot() : null;
+
             // 清除該槽位的名稱快取
             const cache = getSlotNameCache();
             delete cache[currentSlot];
             setSlotNameCache(cache);
             renderSlotOptions();
 
-            // 雲端模式：以空資料覆蓋雲端文件
             let cloudFailed = false;
-            if (isCloudMode && currentUser && db) {
-                // 清空前未存的修改作廢：取消排定的儲存、刪掉草稿，等進行中的儲存結束後再以空資料覆蓋雲端
-                discardUnsaved();
-                if (savePromise) await waitForSave(savePromise);
+            if (clearing) {
                 try {
-                    const result = await writeToCloud({ recordAttempts: false });
-                    if (!result.conflict) commitWriteResult(result);
+                    const result = await clearing;
+                    if (!result) return;   // 等待期間登入狀態變了：畫面已換成別的
                     if (result.conflict) {
                         // 其他裝置剛改過：不清空雲端，改為載入最新資料讓使用者確認
                         return handleSaveConflict(result, {
@@ -6697,7 +6800,6 @@ document.addEventListener('DOMContentLoaded', () => {
         bindGachaImportEvents();
         bindNameDisplay();
         $('ownedUpgradeBtn').onclick = openOwnedMigration;
-        window.addEventListener('focus', () => { if (cloudReadFailed) retryCloudRead(); else retryFailedTags(); });
         window.addEventListener('storage', ({ key }) => {
             if (key === O?.LOCAL_KEY && !ownedContext?.uid) refreshOwnedStore();
             if (!currentUser && key?.startsWith('ms.fruit.') && key.endsWith(OWNED_SLOT_KEY)) {

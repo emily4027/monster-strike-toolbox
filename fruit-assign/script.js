@@ -4882,11 +4882,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function getOwnedDocRef(uid, name) {
-        const { doc } = window.firebaseModules;
-        const paths = sharedPaths();
-        const path = name === 'accounts' ? paths?.ownedAccounts?.(envAppId, uid) : paths?.ownedUnits?.(envAppId, uid, name);
-        return doc(db, ...(path || ['artifacts', envAppId, 'users', uid, 'owned_data',
-            name === 'accounts' ? 'owned_accounts' : 'owned_units_' + name]));
+        return window.firebaseModules.doc(db, ...O.cloudPath(envAppId, uid, name));
     }
 
     async function readCloudOwnedRoster(tx, uid, accountId) {
@@ -4901,25 +4897,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function cloudOwnedStore(context, beforeTransaction) {
         const { uid, key } = context;
-        const { runTransaction } = window.firebaseModules;
-        const ref = (name) => getOwnedDocRef(uid, name);
-        const transact = (work) => runTransaction(db, async (tx) => {
-            checkOwnedContext(context);
-            const finish = await beforeTransaction?.(tx);
-            const result = await work({
-                async get(name) {
-                    const snap = await tx.get(ref(name));
-                    checkOwnedContext(context);
-                    return snap.exists() ? snap.data() : null;
-                },
-                set(name, data) {
-                    checkOwnedContext(context);
-                    tx.set(ref(name), data);
-                }
-            });
-            checkOwnedContext(context);
-            finish?.();
-            return result;
+        const { doc, runTransaction } = window.firebaseModules;
+        const transact = O.firestoreTransact({
+            db, doc, runTransaction, appId: envAppId, uid, check: () => checkOwnedContext(context), before: beforeTransaction
         });
         return O.createCloudStore({
             localStore: localOwnedStore, storage: ownedStorage, locks: navigator.locks, key, uid, transact,

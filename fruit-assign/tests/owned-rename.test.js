@@ -47,9 +47,10 @@ function fixture({ cloud = false, failKey, displayName } = {}) {
     const context = { uid: cloud ? '使用者' : null, key: '["測試","使用者"]' };
     const sandbox = vm.createContext({
         O, localStorage, localOwnedStore, ownedStorage: localStorage, GACHA_LOCAL_KEY: 'gachaRecords', navigator: {},
-        gachaCloudRef: () => 'gachaRecords', getOwnedDocRef: (_uid, name) => name,
+        gachaCloudRef: () => 'gachaRecords', envAppId: '測試',
         db: {}, checkOwnedContext() {}, sameContent, nextVersion: (snap) => snap.data().version + 1,
         window: { GachaNotes, CharacterPools, firebaseModules: {
+            doc: (_db, ...path) => path.at(-1).replace(/^owned_units_/, '').replace('owned_accounts', 'accounts'),
             async runTransaction(_db, work) {
                 // 第一次試算後模擬另一分頁寫入，再從新版重新讀取。
                 for (const retry of [true, false]) {

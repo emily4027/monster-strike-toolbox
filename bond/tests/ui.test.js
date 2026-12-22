@@ -191,7 +191,7 @@ test('登入後讀不到雲端：說資料還在並給重試，不顯示新手�
     const data = fixture();
     data.accounts = [];
     const ui = screen(data, []);
-    ui.run('currentUser = { uid: "u" }; cloudLoadFailed = true; renderPlay()');
+    ui.run('currentUser = { uid: "u" }; syncState = "failed"; renderPlay()');
     assert.match(ui.get('playSection').label, /暫時讀不到雲端資料.*沒有不見/);
     assert.equal(ui.get('firstAccount'), undefined);
     ui.context.retryCloudLoad = () => { ui.context.retried = true; };
@@ -253,9 +253,9 @@ test('載入中不顯示首次使用，無帳號仍保留名單，沒有其他�
     assert.match(ui.get('rosterSection').label, /隊友甲/);
     assert.ok(ui.get('firstAccount'));
     assert.equal(ui.get('recordPlayBtn'), undefined);
-    ui.run('isCloudLoading = true; renderPlay()');
+    ui.run('syncState = "loading"; renderPlay()');
     assert.equal(ui.get('playSection').label, '正在載入羈絆資料');
-    ui.run('isCloudLoading = false; data.accounts.push(L.makeAccount({ name: "新帳號", level: 100 })); data.roster = []; fixCurrentAccount(); render()');
+    ui.run('syncState = "ready"; data.accounts.push(L.makeAccount({ name: "新帳號", level: 100 })); data.roster = []; fixCurrentAccount(); render()');
     assert.equal(ui.get('accountsSection').hidden, false);
     assert.ok(ui.get('firstPlayer'));
     assert.match(ui.get('accountPanel').label, /目前沒有羈絆隊友/);
@@ -327,32 +327,6 @@ test('在別的頁面登出後才打開：清掉已上傳過的別人資料，�
         await auth(user);
         assert.equal(ui.context.cleared, expected, `${owner} ${dirty} ${user && user.uid}`);
     }
-});
-
-test('回到分頁：別台改過才重新載入，有沒上傳的修改或剛查過就不查', async () => {
-    const source = readFileSync(require.resolve('../script.js'), 'utf8');
-    const from = source.indexOf('const CLOUD_CHECK_GAP');
-    const code = source.slice(from, source.indexOf('// 網路恢復後重試載入', from));
-    const make = ({ dirty = false, version = 2, editing = null } = {}) => {
-        const log = { reads: 0, loads: 0 };
-        const check = new Function('L', 'log', 'dirty', 'version', 'editing', `
-            const currentUser = { uid: 'u' }, isCloudMode = true, isCloudLoading = false, hasPendingCloudSave = false, authRevision = 0, data = {};
-            const tabState = { isDirty: () => dirty, getStamp: () => ({ version: 1, updatedAt: null }) };
-            const cloudRef = () => null, loadFromCloud = async () => { log.loads++; };
-            const document = { querySelector: () => editing };
-            const window = { getDoc: async () => { log.reads++; return { exists: () => true, data: () => ({ version }) }; } };
-            ${code}; return checkCloudUpdate;`)(L, log, dirty, version, editing);
-        return { log, check };
-    };
-    const changed = make();
-    await changed.check(); await changed.check();
-    assert.deepEqual(changed.log, { reads: 1, loads: 1 });
-    const same = make({ version: 1 }); await same.check();
-    assert.deepEqual(same.log, { reads: 1, loads: 0 });
-    const dirty = make({ dirty: true }); await dirty.check();
-    assert.deepEqual(dirty.log, { reads: 0, loads: 0 });
-    const editing = make({ editing: {} }); await editing.check();
-    assert.deepEqual(editing.log, { reads: 0, loads: 0 });
 });
 
 test('連點「打完這場」只記一場；「復原這場」回到打之前，之後又改過就不提供', () => {

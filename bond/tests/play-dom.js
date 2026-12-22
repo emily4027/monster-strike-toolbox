@@ -51,7 +51,9 @@ module.exports = function screen(initial, members, saved = {}) {
     const context = vm.createContext({
         Date: { now: () => clock.now }, L, document, Node: Element, today: () => day, data: initial,
         store: { get: (key) => saved[key], set(key, value) { writes.push(key); saved[key] = value; } },
-        isCloudLoading: false, cloudSaving: false, awaitingAuth: false, currentUser: null, cloudLoadFailed: false, currentAccountId: initial.accounts[0]?.id,
+        // 存檔流程 (shared/sync-doc.js) 的狀態：測試直接改 syncState / cloudSaving
+        syncState: 'off', cloudSaving: false, sync: { state: () => context.syncState, saving: () => context.cloudSaving },
+        awaitingAuth: false, currentUser: null, currentAccountId: initial.accounts[0]?.id,
         CURRENT_ACCOUNT_KEY: 'current', PLATFORM_ICONS: {},
         showToast(message, type, toast) { Object.assign(context, { message, toast }); },
         commit(mutate) {
@@ -66,10 +68,10 @@ module.exports = function screen(initial, members, saved = {}) {
         let callback;
         Object.assign(context, {
             window: { firebaseAuth: {}, onAuthStateChanged(_, fn) { callback = fn; } },
-            currentUser: null, awaitingAuth: true, authRevision: 0, clearTimeout, saveTimer: null,
+            currentUser: null, awaitingAuth: true,
             USER_CACHE_KEY: 'user', renderAuthUI() {}, updateCloudStatus() {},
             tabState: { getOwner: () => null, isDirty: () => false }, clearLocalCopy(uid) { context.cleared = uid; },
-            loadFromCloud() { context.isCloudLoading = false; run('render()'); },
+            sync: { ...context.sync, detach() { context.syncState = 'off'; }, attach() { context.syncState = 'ready'; run('render()'); } },
         });
         await run(part('const waitForFirebase =', 'function fixCurrentAccount()') + '\ninitFirebaseAuth()');
         return callback;

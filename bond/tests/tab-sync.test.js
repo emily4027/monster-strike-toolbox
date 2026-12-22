@@ -500,9 +500,10 @@ test('沒有未上傳標記或分頁編輯時，不會拿舊的本機內容合�
 async function browserTab(w, getDoc) {
     const { readFileSync } = require('node:fs');
     const { join } = require('node:path');
-    const { runInNewContext } = require('node:vm');
+    const { createContext, runInContext } = require('node:vm');
     const downloads = [], elements = new Map(), events = new Map(), timers = new Map(), locks = [];
-    let auth, timer = 0, saves = 0;
+    let auth, timer = 0, saves = 0, editing = null;
+    const clock = { now: Date.now() };
     class Element {
         constructor() {
             this.listeners = new Map();
@@ -542,12 +543,15 @@ async function browserTab(w, getDoc) {
             });
         },
     };
-    runInNewContext(readFileSync(join(__dirname, '../script.js'), 'utf8'), {
+    if (w.ask) window.MSShared = { PATHS: require('../../shared/shared.js').PATHS, askLocalData: w.ask };
+    const context = createContext({
         window, localStorage: storage, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
         document: Object.assign(new Element(), {
             getElementById: element, createElement: () => new Element(), createTextNode: (value) => value,
             addEventListener: (name, handler) => events.set(name, handler),
+            querySelector: () => editing,
         }),
+        Date: class extends Date { static now() { return clock.now; } },
         console: { warn() {}, error() {} }, Node: Element, URL, Blob, AbortSignal, queueMicrotask,
         navigator: { locks: { request: (name, options, task) => { locks.push(name); return task(); } } },
         setTimeout: (fn) => { timers.set(++timer, fn); return timer; },
@@ -555,16 +559,23 @@ async function browserTab(w, getDoc) {
         setInterval() {},
         confirm: (message) => { (w.confirmed || []).push(message); return true; },
     });
+    // 存檔流程用同一組假的計時器與鎖
+    runInContext(readFileSync(join(__dirname, '../../shared/sync-doc.js'), 'utf8'), context);
+    window.MSSync = context.MSSync;
+    runInContext(readFileSync(join(__dirname, '../script.js'), 'utf8'), context);
     events.get('DOMContentLoaded')();
     await Promise.resolve();
     return {
-        downloads, locks, element,
+        downloads, locks, element, clock,
+        setEditing: (on) => { editing = on ? {} : null; },
+        returnToTab: () => events.get('visibilitychange')(),
         signIn: (uid) => auth(uid ? { uid } : null),
         storageEvent: (key) => events.get('storage')({ key, newValue: w.store.get(key), storageArea: storage }),
         get saves() { return saves; },
         async flushSave() {
-            for (const [id, fn] of timers) {
-                if (fn.name !== 'saveToCloud') continue;
+            // 存檔由流程層 (shared/sync-doc.js) 的 syncNow 排程；只跑呼叫當下已排好的 (失敗後新排的重試不在這次跑)
+            for (const [id, fn] of [...timers]) {
+                if (fn.name !== 'syncNow' || !timers.has(id)) continue;
                 timers.delete(id);
                 await fn();
             }
@@ -640,6 +651,97 @@ test('重新登入套用刪光前下載雲端備份，同一份存檔時不重�
     assert.deepEqual(ids(w.cloud), []);
     assert.equal(w.cloud.roster.length, 1);
     assert.equal(page.downloads.length, 1);
+});
+
+// 原本在 ui.test.js 用切出來的 checkCloudUpdate 測；檢查改由流程層排程後，改用整頁跑同樣五種情況
+test('回到分頁：別台改過才重新載入，有沒上傳的修改、編輯視窗開著或剛查過就不查', async () => {
+    const open = async () => {
+        const w = world(fixture('a'));
+        const log = { reads: 0 };
+        const page = await browserTab(w, (_, doc) => { log.reads++; return Promise.resolve(doc()); });
+        await page.signIn('u');
+        log.reads = 0;
+        page.clock.now += 61 * 1000;
+        const otherDevice = (level) => { w.cloud = cloudDoc({ ...fixture('a'), accounts: [account('a', level)] }, w.cloud.version + 1); };
+        const back = async () => { page.returnToTab(); for (let i = 0; i < 20; i++) await Promise.resolve(); };
+        const shown = () => levels(JSON.parse(w.store.get(keys.data)));
+        return { w, log, page, otherDevice, back, shown };
+    };
+    const changed = await open();
+    changed.otherDevice(300);
+    await changed.back();
+    assert.deepEqual([changed.log.reads, changed.shown()], [1, [300]], '別台改過：讀一次並換成新內容');
+    changed.otherDevice(400);
+    await changed.back();
+    assert.deepEqual([changed.log.reads, changed.shown()], [1, [300]], '剛查過：不再讀');
+    changed.page.clock.now += 61 * 1000;
+    await changed.back();
+    assert.deepEqual([changed.log.reads, changed.shown()], [2, [400]], '隔夠久再回來：會再查');
+
+    const same = await open();
+    await same.back();
+    assert.equal(same.log.reads, 1);
+    assert.equal(same.page.element('toastText').textContent, '已載入雲端資料', '雲端沒變：不重新載入，不會再跳一次提示');
+    same.page.element('toastText').textContent = '';
+    same.page.clock.now += 61 * 1000;
+    await same.back();
+    assert.deepEqual([same.log.reads, same.page.element('toastText').textContent], [2, '']);
+
+    const dirty = await open();
+    dirty.w.failSave = true;
+    const input = dirty.page.element('globalStaminaPerGame');
+    input.value = 90;
+    input.listeners.get('change')({ target: input });
+    await dirty.page.flushSave();
+    dirty.otherDevice(300);
+    await dirty.back();
+    assert.deepEqual([dirty.log.reads, dirty.shown()], [0, [100]], '有沒上傳的修改：不讀 (存檔那一步會合併)');
+
+    const editing = await open();
+    editing.page.setEditing(true);
+    editing.otherDevice(300);
+    await editing.back();
+    assert.deepEqual([editing.log.reads, editing.shown()], [0, [100]], '編輯視窗開著：不讀');
+});
+
+test('存檔失敗後自動重試：不用再改一次或重新整理就會補傳', async () => {
+    const w = world(fixture('a'));
+    const page = await browserTab(w);
+    await page.signIn('u');
+    w.failSave = true;
+    const input = page.element('globalStaminaPerGame');
+    input.value = 90;
+    input.listeners.get('change')({ target: input });
+    await page.flushSave();
+    assert.equal(page.element('cloudStatusText').textContent, '儲存失敗，修改先存在本機');
+    assert.equal(w.cloud.settings.staminaPerGame, 60);
+    w.failSave = false;
+    await page.flushSave();   // 流程層排的重試
+    assert.equal(w.cloud.settings.staminaPerGame, 90);
+    assert.equal(page.element('cloudStatusText').textContent, '已同步雲端');
+    await page.flushSave();
+    assert.equal(page.saves, 2, '成功後不再重送');
+});
+
+test('讀不到雲端後自動重試：連上就載入，並補傳這段期間的修改', async () => {
+    const w = world(fixture('a'));
+    tab(w).login();
+    let offline = true, reads = 0;
+    const page = await browserTab(w, (_, doc) => { reads++; return offline ? Promise.reject(new Error('離線')) : Promise.resolve(doc()); });
+    await page.signIn('u');
+    assert.equal(page.element('cloudStatusText').textContent, '讀不到雲端，修改先存在本機');
+    const input = page.element('globalStaminaPerGame');
+    input.value = 90;
+    input.listeners.get('change')({ target: input });
+    page.element('toastText').textContent = '';
+    await page.flushSave();   // 背景重試：還是讀不到，不再跳一次錯誤
+    assert.deepEqual([reads, page.saves, page.element('toastText').textContent], [2, 0, '']);
+    w.cloud = cloudDoc({ ...fixture('a'), accounts: [account('a', 300)] }, 2);   // 這段期間別台也改了
+    offline = false;
+    await page.flushSave();   // 背景重試：讀到了
+    await page.flushSave();   // 載入後排的存檔
+    assert.deepEqual([levels(w.cloud), w.cloud.settings.staminaPerGame], [[300], 90]);
+    assert.equal(page.element('cloudStatusText').textContent, '已同步雲端');
 });
 
 test('載入備份的摘要：略過的與等級看不懂的都算到，含文字數字與舊格式名單', () => {
@@ -902,4 +1004,71 @@ test('持有角色清單的備份 (有 accounts、units，沒有 roster) 不能�
     assert.equal(S.sanitizeLocalData({ accounts: [{ id: 'a', name: '大號' }], units: { a: [] } }), null);
     assert.ok(S.sanitizeLocalData({ accounts: [account('a')] }));
     assert.ok(S.sanitizeLocalData({ accounts: [account('a')], roster: [], units: {} }));
+});
+
+test('先用後登入、雲端也有：問要用哪一份，沒留下的那份先下載；回答前不寫雲端', async () => {
+    for (const answer of ['cloud', 'local']) {
+        const w = world(fixture('a'));
+        w.store.set(keys.data, JSON.stringify(fixture('b')));
+        w.store.set(keys.unsynced, '1');
+        const asked = [];
+        let page;
+        w.ask = async (sides) => { asked.push(sides); await page.flushSave(); assert.equal(page.saves, 0, '回答前不寫雲端'); return answer; };
+        page = await browserTab(w);
+        await page.signIn('u');
+        await page.flushSave();
+        assert.equal(asked.length, 1);
+        assert.deepEqual([asked[0].local.count, asked[0].cloud.count], ['1 個帳號', '1 個帳號']);
+        const want = answer === 'local' ? ['b'] : ['a'];
+        assert.deepEqual([ids(JSON.parse(w.store.get(keys.data))), ids(w.cloud)], [want, want]);
+        assert.equal(page.downloads.length, 1);
+        assert.match(page.downloads[0], answer === 'local' ? /cloud_backup/ : /local_backup/);
+    }
+});
+
+test('先用後登入：回答前換了帳號就什麼都不動；這台沒資料或內容一樣就不問', async () => {
+    const w = world(fixture('a'));
+    w.store.set(keys.data, JSON.stringify(fixture('b')));
+    w.store.set(keys.unsynced, '1');
+    let page, asked = 0;
+    w.ask = async () => { asked++; if (asked === 1) page.signIn(null); return 'local'; };
+    page = await browserTab(w);
+    await page.signIn('u');
+    await page.flushSave();
+    assert.equal(asked, 1);
+    assert.deepEqual([ids(w.cloud), ids(JSON.parse(w.store.get(keys.data))), page.saves], [['a'], ['b'], 0]);   // 登出本來就會替沒上傳的修改多下載一份備份
+    for (const local of [L.emptyData(), fixture('a')]) {
+        const same = world(fixture('a'));
+        same.store.set(keys.data, JSON.stringify(local));
+        same.store.set(keys.unsynced, '1');
+        same.ask = async () => assert.fail('不該問');
+        await (await browserTab(same)).signIn('u');
+        assert.deepEqual(ids(same.cloud), ['a']);
+    }
+});
+
+test('先用後登入：等待回答期間別台改了雲端，就拿最新的再問一次，備份與取代都以最新的為準', async () => {
+    const w = world(fixture('a'));
+    w.store.set(keys.data, JSON.stringify(fixture('b')));
+    w.store.set(keys.unsynced, '1');
+    let asked = 0;
+    w.ask = async () => { if (++asked === 1) w.cloud = cloudDoc(fixture('a', 'c'), 2); return 'local'; };
+    const page = await browserTab(w);
+    await page.signIn('u');
+    await page.flushSave();
+    assert.equal(asked, 2);
+    assert.deepEqual(ids(w.cloud), ['b']);
+    assert.equal(page.downloads.length, 1);
+});
+
+test('先用後登入：這台只有隊友、沒有帳號時不問，用雲端並備份這台的', async () => {
+    const w = world(fixture('a'));
+    w.store.set(keys.data, JSON.stringify(withRoster()));
+    w.store.set(keys.unsynced, '1');
+    w.ask = async () => assert.fail('不該問');
+    const page = await browserTab(w);
+    await page.signIn('u');
+    await page.flushSave();
+    assert.deepEqual([ids(w.cloud), ids(JSON.parse(w.store.get(keys.data)))], [['a'], ['a']]);
+    assert.match(page.downloads[0], /local_backup/);
 });

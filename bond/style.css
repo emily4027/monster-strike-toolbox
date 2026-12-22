@@ -127,6 +127,8 @@
 .totals strong { display: block; font-size: 32px; color: var(--ms-accent-text); line-height: 1.2; }
 .play-next { border-top: 1px solid var(--ms-result-line); padding-top: 12px; }
 .play-next strong { font-weight: 600; }
+/* 都羈完了：「選其他隊友」是下一步，做成實心按鈕；查看只是文字連結 */
+.finished-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; margin-top: 10px; }
 .play-next-pills { font-size: 26px; font-weight: 700; margin: 4px 0; }
 .acc-plus { color: var(--ms-text-muted); margin: 0 8px; }
 .acc-pill { color: var(--ms-text); }
@@ -160,15 +162,15 @@
 }
 .play-pick { flex-direction: column; align-items: stretch; }
 .play-pick-row { margin: 6px 0; }
-/* 同行隊友：格子表，一格一位玩家（社群帳號）。左欄名字、右欄他的遊戲帳號，固定同一橫排；放不下時帳號鈕縮窄、字在鈕內換行，不換排也不用左右滑 */
+/* 同行隊友：格子表，一格一位玩家（社群帳號）。左欄名字、右欄他的遊戲帳號；鈕寬跟著名字，整排都放不下時才縮窄、字在鈕內換行 */
 .play-pick { gap: 0; }
 .play-person { flex-wrap: nowrap; align-items: stretch; padding-right: 12px; border: 1px solid var(--ms-border); border-top-width: 0; overflow: hidden; }
 .play-person:first-child { margin-top: 8px; border-top-width: 1px; border-radius: var(--ms-r-md) var(--ms-r-md) 0 0; }
 .play-person:last-child { border-radius: 0 0 var(--ms-r-md) var(--ms-r-md); }
 .play-person:only-child { border-radius: var(--ms-r-md); }
 .play-person > strong { flex: 0 0 8em; display: flex; align-items: center; margin-right: 4px; padding: 8px 12px; background: var(--ms-surface-2); border-right: 1px solid var(--ms-border); line-height: 1.35; text-wrap: balance; }
-/* 帳號鈕平分右欄、最寬只到自己的字寬：短的維持原寬，長的才縮窄換行 */
-.play-person > .play-chip { flex: 1 1 0; max-width: max-content; display: flex; align-items: center; margin-block: 8px; line-height: 1.35; text-align: start; text-wrap: balance; }
+/* 帳號鈕的寬度就是自己的字寬 */
+.play-person > .play-chip { flex: 0 1 auto; display: flex; align-items: center; margin-block: 8px; line-height: 1.35; text-align: start; text-wrap: balance; }
 .play-chip, .account-tab {
     background: var(--ms-surface);
     color: var(--ms-text);
@@ -224,17 +226,31 @@
 .step-who .acc-pill { display: inline-block; vertical-align: top; }
 .step-who small { color: var(--ms-text-muted); font-size: var(--ms-fs-base); font-weight: 400; }
 .step-who strong { padding: 1px 9px; background: var(--ms-surface); border: 1px solid var(--ms-result-line); border-radius: 999px; color: var(--ms-accent-text); font-size: var(--ms-fs-sm); font-weight: 600; }
-.play-table { table-layout: fixed; width: 100%; }
+/* 場次表：外框、直線、標題列與帳號欄底色把每格分開；「還要上場」是重點，整欄淡底色 */
+.play-table { table-layout: fixed; width: 100%; border-collapse: separate; border-spacing: 0; }
 .play-table caption { caption-side: top; padding: 0 0 8px; color: var(--ms-text); text-align: start; }
 .play-table caption strong, .sched-head strong { font-size: var(--ms-fs-h3); font-weight: 600; }
-.play-table :is(td, th) { border-top: 1px solid var(--ms-border); padding: 10px; vertical-align: middle; }
+.play-table :is(td, th) { border: 0 solid var(--ms-border-strong); border-width: 0 1px 1px 0; padding: 10px 14px; vertical-align: middle; }
+.play-table tr > :first-child { border-left-width: 1px; }
+.play-table thead th { border-top-width: 1px; }
+.play-table thead th, .play-table tbody th { background: var(--ms-surface-2); }
+.play-table tr > :last-child { background: var(--ms-result-bg); }
+.play-table thead th:first-child { border-top-left-radius: var(--ms-r-md); }
+.play-table thead th:last-child { border-top-right-radius: var(--ms-r-md); }
+.play-table tbody tr:last-child > :first-child { border-bottom-left-radius: var(--ms-r-md); }
+.play-table tbody tr:last-child > :last-child { border-bottom-right-radius: var(--ms-r-md); }
 .play-table th:first-child { width: 10em; }
 .play-table th:last-child { width: 7.5em; }
 .play-table small, .play-mobile-list small { display: block; color: var(--ms-text-muted); font-size: var(--ms-fs-sm); }
 .row-need { color: var(--ms-accent-text); font-weight: 700; }
 .sched-legend { margin-top: 8px; }
 .sched-legend b { color: var(--ms-text); font-weight: 600; }
-.play-mobile-list > div { padding: 10px 0; border-bottom: 1px solid var(--ms-border); }
+.play-mobile-list > .sched-head { padding: 10px 0 0; }
+/* 手機：一個帳號一張小卡，標題列放帳號與還要上場 */
+.play-mobile-list > :not(.sched-head) { margin-top: 10px; border: 1px solid var(--ms-border-strong); border-radius: var(--ms-r-md); overflow: hidden; }
+.play-mobile-list > :not(.sched-head) > .split { padding: 8px 12px; }
+.play-mobile-list > :not(.sched-head) > .split:first-child { background: var(--ms-result-bg); }
+.play-mobile-list > :not(.sched-head) > .split:not(:first-child) { border-top: 1px solid var(--ms-border); }
 .play-mobile-list .split > :last-child { margin-left: auto; text-align: end; }
 .play-mobile-list { display: none; }
 
@@ -348,19 +364,11 @@
        那幾行出現或消失時按鈕不動，結果訊息接在按鈕下面。「查看」鈕的點擊範圍不變，只是不再把那一行撐高 */
     .play-confirm { margin-top: 0; min-height: calc(var(--ms-control-h) + 48px); display: flex; flex-direction: column; justify-content: flex-end; }
     .play-confirm:has(#joinList[hidden]) #joinToggle { margin-block: -8px; }
-    /* 同行隊友（電腦）：一位玩家一張小卡、兩張一排。開頭那行說明字佔第一列，第一張卡從第二列起 */
-    .play-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
-    /* 卡片內：名字欄跨整張卡的高度；帳號鈕排在中間那一列（同一位玩家的鈕等高、平分右邊寬度、最寬到自己的字寬）。
-       同一列兩張卡等高時，多出來的高度由上下兩列 1fr 吸收，鈕不會被隔壁較高的卡撐高 */
-    .play-pick > .play-person {
-        display: grid; grid-template: 1fr auto 1fr / calc(8em + 4px); grid-auto-flow: column; grid-auto-columns: minmax(0, max-content);
-        row-gap: 0; border-top-width: 1px; border-radius: var(--ms-r-md);
-    }
-    .play-pick > .play-person:first-child { grid-column-start: 1; margin-top: 0; }
-    .play-pick > .play-person > strong { grid-row: 1 / -1; }
-    .play-pick > .play-person > .play-chip { grid-row: 2; }
-    /* 同一位玩家帳號 4 個以上時，小卡改佔整排，避免半欄太窄把帳號鈕擠壞 */
-    .play-pick > .play-person:has(> .play-chip:nth-of-type(4)) { grid-column: 1 / -1; }
+    /* 同行隊友（電腦）：一位玩家一張小卡，寬度跟著帳號名字的長短，放得下就並排、放不下整張換到下一排，名字不折行。
+       說明字是沒有標籤的文字，用 ::before 佔滿一排把它和小卡隔開 */
+    .play-pick { flex-flow: row wrap; gap: 8px 12px; }
+    .play-pick::before { content: ""; order: 1; flex: 0 0 100%; margin-top: -8px; }
+    .play-pick > .play-person { order: 2; flex: 1 1 auto; max-width: 100%; margin-top: 0; border-top-width: 1px; border-radius: var(--ms-r-md); }
     /* 已選到的玩家：名字欄跟著變色，一眼找得到 */
     .play-person:has(.play-chip[aria-pressed="true"]) > strong { background: var(--ms-result-bg); }
     .roster-groups:has(> :nth-child(2)) { grid-template-columns: minmax(0, 36fr) minmax(0, 64fr); }
@@ -387,10 +395,10 @@
     .play-next { padding-top: 8px; }
     .play-next-pills { font-size: var(--ms-fs-xl); margin: 2px 0; line-height: 1.3; }
     .play-plan .roster-head { margin-top: 6px; column-gap: 8px; }
-    /* 同行隊友（手機）：名字改成每格上方的標題列，下面一排是他的遊戲帳號；鈕最窄 5.8em（放得下 4 位數等級），再擠（320 寬＋3 個帳號）才在格內折成兩排 */
+    /* 同行隊友（手機）：名字改成每格上方的標題列，下面一排是他的遊戲帳號；一排放不下就整顆換到下一排，名字不折行 */
     .play-person { flex-wrap: wrap; gap: 0 8px; padding: 0 10px 7px; }
     .play-person > strong { flex: 0 0 calc(100% + 20px); margin: 0 -10px; padding: 3px 10px; border-right: 0; border-bottom: 1px solid var(--ms-border); font-size: var(--ms-fs-base); }
-    .play-person > .play-chip { min-width: 5.8em; margin-block: 7px 0; }
+    .play-person > .play-chip { max-width: 100%; margin-block: 7px 0; }
     /* 查看按鈕跨兩行，保留觸控範圍和完整預告。 */
     .play-confirm:has(#joinList[hidden]) {
         display: grid;

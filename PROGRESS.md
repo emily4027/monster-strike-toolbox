@@ -7,12 +7,12 @@
 ## 元件狀態
 | 元件 | 版本 | 狀態 | 負責對話 | 下一步／未驗證 | 回滾 | 更新日 |
 |---|---|---|---|---|---|---|
-| 主對話 | — | 上線 | local_5991b8a1-7420-4d90-9911-e5c70f260856（12-22 接手；前任 local_34d81cce） | 見 [交接](docs/handoffs/主對話_handoff.md)；全站改版五頁與共用 theme.css 都上線，12-22 起依[全面審查修正清單](docs/reports/全面審查修正清單_2026-12-22.md)逐批修 | — | 2026-12-22 |
-| toolbox 工具箱 | 1.23.0 | 上線 | 無（有事才開） | 登入時問我、共用存檔流程（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；較早的筆記在 `docs/notes/toolbox/`；1.22.0 共用存檔流程加 `refresh`／`run`（[筆記](docs/notes/gacha/2026-12-23-改用共用存檔流程.md)）；1.23.0 加 `withTimeout`（[筆記](docs/notes/fruit-assign/2026-12-23-改用共用存檔流程.md)）；待做：切回分頁只下載有變的；真手機、真登入、兩分頁競寫未測 | `git revert` 後 push；對照 tag | 2026-12-23 |
-| gacha 抽蛋統計 | 1.26.0 | 上線 | 無（有事才開） | 登入時問我（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；1.26.0 改用共用存檔流程、斷線自動補傳（[筆記](docs/notes/gacha/2026-12-23-改用共用存檔流程.md)、[交接](docs/handoffs/gacha_handoff.md)）；較早的筆記在 `docs/notes/gacha/`；真登入、Firestore 交易重試、真手機未測 | 程式同上；資料：JSON 備份還原（先問） | 2026-12-23 |
-| fruit-assign 果實分配 | 2.14.0 | 上線 | 無（有事才開） | 登入時問我（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；2.14.0 改用共用存檔流程、切回分頁 60 秒內不重讀（[筆記](docs/notes/fruit-assign/2026-12-23-改用共用存檔流程.md)、[交接](docs/handoffs/fruit-assign_handoff.md)）；canTrashUnit 未做；較早的筆記在 `docs/notes/fruit-assign/`；真登入、真手機未測 | 程式：`git revert`；資料：升級前備份還原（先問） | 2026-12-23 |
-| gacha-data 轉蛋資料庫 | 1.27.1 | 上線 | local_a113a4a9-cd9f-442f-b38f-84eb0c670de6（Opus） | 公用資料改讀檔案（[筆記](docs/notes/toolbox/2026-12-22-公用資料改讀檔案與清單包裝合一.md)）；較早的筆記在 gacha-data repo 的 `docs/notes/gacha-data/`；真帳號、真手機未測 | 程式：`git revert`；資料：Firestore 還原（先問）；新增的 8 場活動在管理員介面手動刪 | 2026-12-22 |
-| bond 羈絆場次 | 1.9.0 | 上線 | 無（有事才開） | 自動補傳、登入時問我、隊友與場次表版面（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；較早的筆記在 `docs/notes/bond/`；真帳號、Firebase、真手機未測 | 程式：`git revert`；資料：JSON 載入還原（先問） | 2026-12-22 |
+| 主對話 | — | 上線 | local_5991b8a1-7420-4d90-9911-e5c70f260856（12-22 接手；前任 local_34d81cce） | 見 [交接](docs/handoffs/主對話_handoff.md)；全站改版五頁與共用 theme.css 都上線，12-22 起依[全面審查修正清單](docs/reports/全面審查修正清單_2026-12-22.md)逐批修 | — | 2026-12-23 |
+| toolbox 工具箱 | 1.23.1 | 上線 | 無（有事才開） | 登入時問我、共用存檔流程（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；較早的筆記在 `docs/notes/toolbox/`；1.22.0 共用存檔流程加 `refresh`／`run`（[筆記](docs/notes/gacha/2026-12-23-改用共用存檔流程.md)）；1.23.0 加 `withTimeout`（[筆記](docs/notes/fruit-assign/2026-12-23-改用共用存檔流程.md)）；1.23.1 外觀小統一（[筆記](docs/notes/toolbox/2026-12-23-外觀小差異統一.md)）；真手機、真登入、兩分頁競寫未測 | `git revert` 後 push；對照 tag | 2026-12-23 |
+| gacha 抽蛋統計 | 1.26.1 | 上線 | 無（有事才開） | 登入時問我（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；1.26.0 改用共用存檔流程、斷線自動補傳（[筆記](docs/notes/gacha/2026-12-23-改用共用存檔流程.md)、[交接](docs/handoffs/gacha_handoff.md)）；1.26.1 網路卡住時的刪除與登出（[筆記](docs/notes/gacha/2026-12-23-網路卡住時的登出與刪除.md)）；較早的筆記在 `docs/notes/gacha/`；真登入、Firestore 交易重試、真手機未測 | 程式同上；資料：JSON 備份還原（先問） | 2026-12-23 |
+| fruit-assign 果實分配 | 2.14.1 | 上線 | 無（有事才開） | 登入時問我（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；2.14.0 改用共用存檔流程、切回分頁 60 秒內不重讀（[筆記](docs/notes/fruit-assign/2026-12-23-改用共用存檔流程.md)、[交接](docs/handoffs/fruit-assign_handoff.md)）；canTrashUnit 未做；較早的筆記在 `docs/notes/fruit-assign/`；真登入、真手機未測 | 程式：`git revert`；資料：升級前備份還原（先問） | 2026-12-23 |
+| gacha-data 轉蛋資料庫 | 1.27.2 | 上線 | local_a113a4a9-cd9f-442f-b38f-84eb0c670de6（Opus） | 公用資料改讀檔案（[筆記](docs/notes/toolbox/2026-12-22-公用資料改讀檔案與清單包裝合一.md)）；1.27.2 外觀小統一（[筆記](docs/notes/toolbox/2026-12-23-外觀小差異統一.md)）；較早的筆記在 gacha-data repo 的 `docs/notes/gacha-data/`；真帳號、真手機未測 | 程式：`git revert`；資料：Firestore 還原（先問）；新增的 8 場活動在管理員介面手動刪 | 2026-12-23 |
+| bond 羈絆場次 | 1.9.1 | 上線 | 無（有事才開） | 自動補傳、登入時問我、隊友與場次表版面（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；1.9.1 雲端沒回應自動再試（[筆記](docs/notes/gacha/2026-12-23-網路卡住時的登出與刪除.md)）；較早的筆記在 `docs/notes/bond/`；真帳號、Firebase、真手機未測 | 程式：`git revert`；資料：JSON 載入還原（先問） | 2026-12-23 |
 
 ## 待決事項
 - 【待辦】階段 2 前評估 Firebase 用量：看主控台每日讀寫×預估人數（讀寫次數超量停到隔天，流量是每月額度，超量要等下個月）。公用資料 12-22 已改讀 gacha-data 檔案，再不夠才考慮存使用者 Google 雲端硬碟。
@@ -26,11 +26,11 @@
 
 | 日期 | 內容 | 支柱 |
 |---|---|---|
+| 2026-12-23 | 網路卡住時的刪除與登出、外觀小統一：toolbox 1.23.1、gacha 1.26.1、bond 1.9.1、fruit 2.14.1、gacha-data 1.27.2（[回報](REPORT/主對話/2026-12-23_網路卡住修正與外觀統一.md)；1115 測試過；審查兩輪全修；隨機 850 輪缺 0；使用者看改前改後同意）；真帳號、真手機未測 | 1、3、4 |
 | 2026-12-23 | 果實斷線自動補傳、切回分頁 60 秒內不重抓：toolbox 1.23.0、fruit 2.14.0（[回報](REPORT/fruit-assign/2026-12-23_v2.14.0.md)；757 測試過；Sonnet 審 5 項全修；主對話重跑假雲端真頁面 45 項與隨機 400 輪）；真帳號、真手機未測 | 1、4 |
 | 2026-12-23 | 抽卡斷線自動補傳、改用共用存檔流程：toolbox 1.22.0、gacha 1.26.0（[回報](REPORT/gacha/2026-12-23_v1.26.0.md)；726 測試過；Sonnet 審 6 項全修；主對話重跑假雲端真頁面 43 項與隨機 900 輪）；真帳號、真手機未測 | 1、4 |
 | 2026-12-22 | 登入時問要用哪一份、羈絆自動補傳與版面：toolbox 1.21.0、gacha 1.25.0、fruit 2.13.0、bond 1.9.0、gacha-data 1.27.1（[回報](REPORT/主對話/2026-12-22_登入時問我與羈絆自動補傳.md)；1018 測試過；Sonnet 審 5 項全修；假雲端實測；使用者看改前改後同意）；真帳號、真手機未測 | 1、4 |
 | 2026-12-22 | 公用資料改讀檔案、持有清單包裝合一：toolbox 1.20.0、gacha 1.24.0、fruit 2.12.2、gacha-data 1.27.0（[回報](REPORT/主對話/2026-12-22_公用資料改讀檔案.md)；841 測試過；Sonnet 審 3 項；假雲端與每日排程實跑）；真帳號、真手機未測 | 1、4 |
-| 2026-12-22 | 登入服務逾時後也能登入：toolbox 1.19.0、gacha 1.23.1、fruit 2.12.1、bond 1.8.3（[回報](REPORT/主對話/2026-12-22_逾時後也能登入.md)；659 測試過；Sonnet 審 5 項全修；假雲端實測）；真帳號、真手機未測 | 1、4 |
 
 ## 專案規則
 - **介面約定**：全表在 [docs/INTERFACES.md](docs/INTERFACES.md)；改共用介面先經主對話。

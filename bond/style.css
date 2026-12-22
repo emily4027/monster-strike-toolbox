@@ -24,12 +24,6 @@
 .ms-page .text-danger { color: var(--ms-danger-text) !important; }
 .ms-page .modal .form-check { display: flex; align-items: center; gap: 8px; min-height: var(--ms-control-h); }
 .ms-page .modal .form-check-label { padding-block: 10px; }
-.ms-page .form-select {
-    background-image: linear-gradient(45deg, transparent 50%, var(--ms-text) 50%), linear-gradient(135deg, var(--ms-text) 50%, transparent 50%);
-    background-position: right 17px center, right 12px center;
-    background-size: 5px 5px;
-    background-repeat: no-repeat;
-}
 .ms-page .btn:disabled, .ms-page button:disabled {
     opacity: 1;
     color: var(--ms-text-muted);
@@ -70,7 +64,7 @@
     text-decoration: none;
 }
 
-.ms-page .ms-toolhead .ms-auth-status, .today-label { font-size: var(--ms-fs-base); }
+.today-label { font-size: var(--ms-fs-base); }
 .ms-compact .ms-toolhead #user-display-name { white-space: normal; overflow: visible; }
 @media (min-width: 768px) {
     .ms-page .ms-toolhead-side { max-width: 100%; }
@@ -384,7 +378,7 @@
     .ms-compact .ms-toolhead { margin-bottom: 4px; padding-top: 8px; }
     .actual-summary { margin-bottom: 2px; }
     .ms-toolhead-side { margin-top: 6px; padding-block: 3px; }
-    .ms-page .ms-toolhead .ms-auth-status, .today-label { font-size: var(--ms-fs-sm); }
+    .today-label { font-size: var(--ms-fs-sm); }
     .ms-page .section-card { padding: 14px; }
     .ms-page .daily-heading .desktop-only, .ms-page .desktop-only, #schedulePanel .table-responsive { display: none; }
     .play-mobile-list { display: block; }

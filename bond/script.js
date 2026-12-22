@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const L = window.BondLogic;
     const S = window.BondTabSync;
     // 瀏覽器快取到不同版本的檔案：不啟動，避免用錯的邏輯存檔
-    if (!L || !S || !L.mergeAfterCloudSave || !window.MSSync) {
+    if (!L || !S || !L.mergeAfterCloudSave || !window.MSSync?.withTimeout) {
         document.getElementById('cloudStatusText').textContent = '網頁已更新，請重新整理';
         return;
     }
@@ -19,6 +19,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const CLOUD_DOC = 'bond_tracker';
     const CURRENT_ACCOUNT_KEY = 'bond_current_account_v1'; // localStorage：目前選的帳號
     const USER_CACHE_KEY = 'bond_user_cache_v1';           // sessionStorage：登入者資訊 (避免按鈕閃爍)
+    const LOGOUT_WAIT_MS = 15000;     // 登出前最多等這麼久讓修改傳完
     const TOAST_DURATION_MS = 3500;
     const TOAST_ACTION_DURATION_MS = 8000;
     const TOAST_COLORS = { error: '#ae2439', info: '#1e549b', success: '#16653f', reward: '#a81e53' };
@@ -261,6 +262,9 @@ document.addEventListener('DOMContentLoaded', () => {
             && JSON.stringify(data) !== lastDirtyRetrySig) scheduleCloudSave();
     }
 
+    // 讀雲端：30 秒沒回應就當作失敗，流程層會自動再試
+    const readCloud = (uid) => window.MSSync.withTimeout(window.getDoc(cloudRef(uid)));
+
     // 流程層呼叫：把還沒上傳的修改寫上雲端。失敗時 throw，流程層會自動重試
     async function saveToCloud({ uid, stale }) {
         pullFromOtherTabs();
@@ -276,18 +280,22 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const ref = cloudRef(uid);
             const updatedAt = Date.now();
-            const result = await window.runTransaction(window.db, async (tx) => {
+            // 還沒送出就能放棄 (之後就算通了也不能再寫)；已經送出的可能寫成功了，一定要等到結果。
+            // 交易重跑也算已經送出：回應遺失時 Firestore 會自己重跑，上一次可能已經寫進去了
+            let expired = false, submitted = false;
+            const result = await window.MSSync.withTimeout(window.runTransaction(window.db, async (tx) => {
                 const snap = await tx.get(ref);
-                if (stale()) throw new Error('登入狀態已變更');
+                if (stale() || expired) throw new Error('登入狀態已變更或等太久');
                 const raw = snap.exists() ? snap.data() : null;
                 const resolved = S.resolveCloudWrite({ data: raw, knownStamp, base, snapshot, today: today() });
                 const { written, version } = resolved;
                 // 交易重跑時，同一份資料只下載一次。備份完成才送出刪除。
                 const backedUp = wiped && resolved.merge && backupCloudWipe(uid, resolved.remote);
+                submitted = true;
                 tx.set(ref, { settings: written.settings, roster: written.roster, accounts: written.accounts,
                     version, lastUpdated: new Date(updatedAt) }, { merge: true });
                 return { ...resolved, backedUp };
-            });
+            }), () => (expired = !submitted));
             if (stale()) return;
 
             const synced = tabState.commitCloudSave({ uid, snapshot, written: result.written,
@@ -328,8 +336,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function backupLocalIfNeeded(message) {
-        if (!tabState.needsBackup(data) || tabState.alreadyExported(data)) return false;
+    function backupLocalIfNeeded(message, { force = false } = {}) {
+        if (!(force || tabState.needsBackup(data)) || tabState.alreadyExported(data)) return false;
         downloadJson(data, localBackupName());
         tabState.markExported(data);
         syncNotice(tabState.isPendingWipe(data) ? WIPE_BACKUP_NOTE : message);
@@ -363,7 +371,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let snap;
         for (let attempt = 0; attempt < 5; attempt++) {
             const before = store.get(stampKey);
-            snap = await window.getDoc(cloudRef(uid));
+            snap = await readCloud(uid);
             if (stale()) return;
             if (store.get(stampKey) === before) break;
             // 一直有別的分頁在存：拿舊快照套用會把版本倒退，當作載入失敗，之後再試
@@ -396,7 +404,7 @@ document.addEventListener('DOMContentLoaded', () => {
             pullFromOtherTabs();
             // 要取代雲端：先確認別台沒有在這期間改過，不然會混在一起、備份也是舊的
             if (useLocal) {
-                const latest = await window.getDoc(cloudRef(uid));
+                const latest = await readCloud(uid);
                 if (stale()) return;
                 if (!latest.exists() || !L.sameStamp(L.cloudStampOf(latest.data()), L.cloudStampOf(raw))) return loadFromCloud(ctx);
             }
@@ -557,14 +565,21 @@ document.addEventListener('DOMContentLoaded', () => {
         $('logout-btn').addEventListener('click', async () => {
             try {
                 pullFromOtherTabs();
-                // 等待上傳期間登入狀態變了就不再登出
-                if (canSaveToCloud() && canUploadLocalEdits(currentUser.uid) && !(await sync.flush())) return;
+                // 等待上傳期間登入狀態變了就不再登出。
+                // 等太久就不知道雲端會變成怎樣 (送出的可能晚點才寫進去)，不管看起來有沒有修改都先問
+                let timedOut = false;
+                if (canSaveToCloud() && (sync.pending() || sync.saving() || canUploadLocalEdits(currentUser.uid))) {
+                    const { uid } = currentUser;
+                    const saved = await Promise.race([sync.flush(), new Promise((resolve) => setTimeout(() => resolve('timeout'), LOGOUT_WAIT_MS))]);
+                    if (!saved || currentUser?.uid !== uid) return;
+                    timedOut = saved === 'timeout';
+                }
                 pullFromOtherTabs();
                 let backedUp = false;
-                if (tabState.needsBackup(data) && !tabState.alreadyExported(data)) {
+                if ((timedOut || tabState.needsBackup(data)) && !tabState.alreadyExported(data)) {
                     if (!confirm('有修改還沒存到雲端，登出後會從這台電腦清除。\n\n按「確定」：先下載備份再登出。\n按「取消」：不登出。')) return;
                     pullFromOtherTabs();
-                    backedUp = backupLocalIfNeeded('登出時還有修改沒上傳到雲端，已下載備份。');
+                    backedUp = backupLocalIfNeeded('登出時還有修改沒上傳到雲端，已下載備份。', { force: timedOut });
                 }
                 const { firebaseAuth: auth, signOut } = window;
                 // 共用檔沒載入時也要能登出

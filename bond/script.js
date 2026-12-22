@@ -607,13 +607,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!backedUp) showToast('已登出，本機上的雲端資料已清除', 'info');
             } catch (e) { console.error(e); showToast('登出失敗，請重新整理後再試一次。', 'error'); }
         });
-
-        $('google-login-btn').addEventListener('click', async () => {
-            const { firebaseAuth: auth, GoogleAuthProvider, signInWithPopup } = window;
-            const failed = window.MSShared?.signInWithGoogle
-                ? await window.MSShared.signInWithGoogle({ auth, GoogleAuthProvider, signInWithPopup }) : '頁面沒有載入完整，請重新整理後再試一次。';
-            if (failed) showToast(failed, 'error');
-        });
     }
 
     // ---------------- 畫面 ----------------
@@ -1871,6 +1864,14 @@ document.addEventListener('DOMContentLoaded', () => {
     loadLocal();
     render();
     updateCloudStatus('offline', '確認登入中…');
+    window.MSShared?.bindLogin?.({
+        button: $('google-login-btn'),
+        sdk: () => ({ auth: window.firebaseAuth, GoogleAuthProvider: window.GoogleAuthProvider, signInWithPopup: window.signInWithPopup }),
+        onWaiting: (text) => showToast(text, 'info'),
+        onError: (text) => showToast(text, 'error'),
+        saved: () => tabState.attached(),
+    });
+    if (!window.MSShared?.bindLogin) $('google-login-btn').onclick = () => showToast('頁面沒有載入完整，請重新整理後再試一次。', 'error');
     initFirebaseAuth();
     loadToolboxMenu();
 

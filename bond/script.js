@@ -208,7 +208,7 @@ document.addEventListener('DOMContentLoaded', () => {
         $('user-info').style.display = user ? 'flex' : 'none';
         $('user-display-name').textContent = user ? (user.displayName || '使用者') : '';
         const avatar = $('user-avatar');
-        if (user && user.photoURL) avatar.src = user.photoURL; else avatar.removeAttribute('src');
+        if (user && user.photoURL) avatar.src = user.photoURL; else avatar.setAttribute('src', '');   // 空的 src 由樣式藏起來，不會出現破圖
     }
 
     function checkAuthCache() {
@@ -812,6 +812,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const pillsJoined = (ids) => ids.flatMap((id, i) => (i ? [h('span', { class: 'acc-plus', text: '+' }), accPill(id)] : [accPill(id)]));
 
     let setupOpen = null, actualPickerOpen = false, scheduleOpen = false, joinOpen = false;
+    const DOUBLE_CLICK_MS = 700;   // 連點「打完這場」只記一場
+    let lastPlay = null;           // 剛記的那場 { before, after, at }，給「復原這場」用
     let finishedMembers = [], lastResult = null, lastPlayed = [];
     const autoRemoved = new Set();   // 全部羈完而自動取消的同行隊友，按「還沒滿」時一起選回來
     const action = (label, onclick, props = {}) => h('button', { type: 'button', class: 'text-action', onclick, ...props }, label);
@@ -979,7 +981,21 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function resultLine() {
-        return h('div', { id: 'playResult', hidden: !lastResult }, lastResult || '');
+        const canUndo = lastResult && lastPlay && L.undoPlay(data, lastPlay.before, lastPlay.after);
+        return h('div', { id: 'playResult', hidden: !lastResult }, lastResult || '',
+            canUndo && action('復原這場', undoLastPlay, { id: 'undoPlayBtn' }));
+    }
+
+    function undoLastPlay() {
+        const restored = lastPlay && L.undoPlay(data, lastPlay.before, lastPlay.after);
+        if (restored) commit(() => { data = restored; });
+        lastPlay = null;
+        lastResult = null;
+        playNext = null;
+        finishedMembers = [];
+        renderPlay('recordPlayBtn');
+        if (restored) showToast('已復原剛才那場');
+        else showToast('這場之後資料又改過，沒有復原。請到帳號底下按「−1 場」', 'error');
     }
 
     function teamPicker(accIds, chosen, doneCount, showSetup) {
@@ -999,7 +1015,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         const done = doneCount(m.id);
                         const complete = done > 0 && done === chosen.length;
                         const id = 'member-' + m.id;
-                        return action(`${memberLabel(m.id)}・${m.level}` + (complete ? ' 今天已羈完' : done ? ` 已羈完 ${done}／${chosen.length}` : ''), () => {
+                        const state = complete ? ' 今天已羈完' : done ? ` 已羈完 ${done}／${chosen.length}` : '';
+                        return action(h('span', {}, `${memberLabel(m.id)} `, h('span', { class: 'chip-level' }, `${m.level}${state}`)), () => {
                             playMembers = on ? playMembers.filter((x) => x !== m.id) : [...playMembers, m.id];
                             change(PLAY_MEMBERS_KEY, playMembers, id);
                         }, { id, class: 'play-chip', 'aria-pressed': String(on), disabled: complete || (!on && playMembers.length >= MAX_PLAY_MEMBERS) });
@@ -1083,11 +1100,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function recordPlay(accountIds, memberIds) {
         const t = today();
+        if (lastPlay && Date.now() - lastPlay.at < DOUBLE_CLICK_MS) return;
+        const copy = () => JSON.parse(JSON.stringify(data));   // 其他修改會直接改到 data，快照要存副本
+        const before = copy();
         let r;
         commit(() => {
             r = L.recordPlayTogether(data, accountIds, memberIds, t);
             data = r.data;
         });
+        lastPlay = { before, after: copy(), at: Date.now() };
         playNext = null;
         lastPlayed = accountIds;
         actualPickerOpen = joinOpen = false;

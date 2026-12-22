@@ -568,3 +568,16 @@ test('修改次數、調整進度勾「今天已達成」：已打場數歸 0，
     const set = (completedToday) => L.setPairProgress(acc, { type: 'player', id: 'p' }, { cycleCount: 3, totalCycles: 0, completedToday }, TODAY).bonds[0].gamesPlayed;
     assert.deepEqual([set(true), set(false)], [0, 2]);
 });
+
+test('復原這場：換回打之前的樣子 (含自動加入與達成)，之後又改過就不復原', () => {
+    const before = L.normalizeData({ settings: L.emptyData().settings, roster: [player('X', 'X', { level: 1500 })], accounts: [account('A'), account('B'), account('C')] }, TODAY).data;
+    const after = L.normalizeData(L.recordPlayTogether(before, ['A', 'B'], ['X'], TODAY).data, TODAY).data;
+    assert.equal(after.accounts[0].bonds.length, 1);
+    const renamed = { ...after, accounts: after.accounts.map((a) => (a.id === 'C' ? { ...a, name: '改名' } : a)) };
+    const undone = L.undoPlay(renamed, before, after);
+    assert.deepEqual(undone.accounts.slice(0, 2), before.accounts.slice(0, 2));
+    assert.equal(undone.accounts[2].name, '改名');
+    const again = L.recordPlayTogether(after, ['A'], ['X'], TODAY).data;
+    assert.equal(L.undoPlay(again, before, after), null);
+    assert.equal(L.undoPlay(before, before, before), null);
+});

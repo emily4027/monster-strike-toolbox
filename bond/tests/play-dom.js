@@ -47,8 +47,9 @@ module.exports = function screen(initial, members, saved = {}) {
         getElementById: (id) => get(id) ?? null,
         createElement: (tag) => new Element(tag), createTextNode: String,
     };
+    const clock = { now: 1, step: 1000 };   // 每按一下過一秒；測連點時把 step 設成 0
     const context = vm.createContext({
-        L, document, Node: Element, today: () => day, data: initial,
+        Date: { now: () => clock.now }, L, document, Node: Element, today: () => day, data: initial,
         store: { get: (key) => saved[key], set(key, value) { writes.push(key); saved[key] = value; } },
         isCloudLoading: false, awaitingAuth: false, currentUser: null, cloudLoadFailed: false, currentAccountId: initial.accounts[0]?.id,
         CURRENT_ACCOUNT_KEY: 'current', PLATFORM_ICONS: {},
@@ -76,5 +77,5 @@ module.exports = function screen(initial, members, saved = {}) {
     run(part('const $ =', 'const today =') + part('function h(', '// ---------------- Toast')
         + part('const currentAccount =', 'function loadLocal') + part('function fixCurrentAccount()', 'function changeMyLevel(')
         + '\nrender();');
-    return { run, get, find, startAuth, click: (...ids) => ids.forEach((id) => get(id).click()), context, saved, writes };
+    return { run, get, find, startAuth, clock, click: (...ids) => ids.forEach((id) => { clock.now += clock.step; get(id).click(); }), context, saved, writes };
 };

@@ -16,7 +16,7 @@
     <script>(function () { try { var t = localStorage.getItem('ms.shared.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();</script>
     <!-- 工具組共用風格（由工具箱提供，改一處五個工具一起變） -->
     <link rel="stylesheet" href="/monster-strike-toolbox/theme.css?v=1.16.0">
-    <link rel="stylesheet" href="style.css?v=1.7.0">
+    <link rel="stylesheet" href="style.css?v=1.8.0">
 </head>
 <body class="ms-page ms-compact">
     <main class="container main-container ms-shell">
@@ -89,7 +89,7 @@
                         <img src="help/bond-4-play.webp" width="337" height="460" loading="lazy" alt="今天一起打：同行隊友為甲的大號和乙的小號，帳號A、帳號B 參與排程">
                     </li>
                     <li>
-                        <p>確認「下一場建議」與「實際出場」，要換人可按「修改出場」。核對預計增加的段數，打完按「打完這場」。羈絆條滿了會自動算達成。其實已經滿了：在隊友卡片按「已經滿了」；記錯一場：按「−1 場」；被算達成但其實還沒滿：按跳出提示的「還沒滿」，或在帳號底下展開「今天已羈完」按「還沒滿？放回隊伍」。</p>
+                        <p>確認「下一場建議」與「實際出場」，要換人可按「修改出場」。核對預計增加的段數，打完按「打完這場」。羈絆條滿了會自動算達成。其實已經滿了：在隊友卡片按「已經滿了」；記錯一場：剛記的按「復原這場」，更早的按「−1 場」；被算達成但其實還沒滿：按跳出提示的「還沒滿」，或在帳號底下展開「今天已羈完」按「還沒滿？放回隊伍」。</p>
                         <img src="help/bond-5-record.webp" width="337" height="418" loading="lazy" alt="下一場建議帳號A 加帳號B，全部排程最少 2 場，下方是「打完這場」按鈕">
                     </li>
                 </ol>
@@ -252,7 +252,7 @@
                     <div id="memberRows" class="member-rows mb-2"></div>
                     <button type="button" class="btn btn-sm btn-outline-primary mb-3" id="addMemberRow"><i class="bi bi-plus-lg" aria-hidden="true"></i> 新增遊戲帳號</button>
 
-                    <label for="playerNote" class="form-label">備註（選填）</label>
+                    <label for="playerNote" class="form-label d-block">備註（選填）</label>
                     <input type="text" class="form-control" id="playerNote" maxlength="100">
                 </div>
                 <div class="modal-footer">
@@ -311,8 +311,8 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
     <script src="/monster-strike-toolbox/shared/shared.js?v=1.16.0"></script>
-    <script src="bond.js?v=1.7.0" defer></script>
-    <script src="tab-sync.js?v=1.7.0" defer></script>
-    <script src="script.js?v=1.7.0" defer></script>
+    <script src="bond.js?v=1.8.0" defer></script>
+    <script src="tab-sync.js?v=1.8.0" defer></script>
+    <script src="script.js?v=1.8.0" defer></script>
 </body>
 </html>

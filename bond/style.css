@@ -110,7 +110,7 @@
     align-items: center;
     justify-content: space-between;
 }
-.daily-heading h2 { margin-right: auto; }
+.ms-page .daily-heading h2 { margin-right: auto; }
 #accountsSection, #rosterSection, #rosterSection + details { margin-top: 20px; }
 #rosterSection .roster-head, .ms-page .accounts-heading, .account-tabs { margin-bottom: 12px; }
 #accountPanel details { border-top: 1px solid var(--ms-border); }
@@ -178,6 +178,9 @@
     padding: 6px 10px;
 }
 .play-chip { --dot: 8px; }
+/* 名字不從中間切開；一行放不下時，等級換到下一行 */
+.play-person > .play-chip { word-break: keep-all; }
+.chip-level { display: inline-block; white-space: nowrap; }
 .play-chip::before { content: "□"; margin-right: 6px; }
 .play-chip[aria-pressed="true"], .account-tab.active { background: var(--ms-result-bg); border-color: var(--ms-accent); }
 .play-chip[aria-pressed="true"]::before { content: "☑"; color: var(--ms-accent-text); }
@@ -282,7 +285,7 @@
 .roster-row[open] > .roster-summary-line::before { transform: rotate(90deg); }
 .roster-who { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
 .roster-who strong { word-break: break-all; }
-.roster-meta { font-size: var(--ms-fs-base); color: var(--ms-text-muted); word-break: break-all; }
+.roster-meta { font-size: var(--ms-fs-base); color: var(--ms-text-muted); overflow-wrap: anywhere; }
 .roster-brief { font-size: var(--ms-fs-base); white-space: nowrap; flex-shrink: 0; }
 .roster-brief.pending { color: var(--ms-accent-text); font-weight: 700; }
 .roster-brief.done { color: var(--bond-success-text); }
@@ -403,9 +406,10 @@
     #playPreview { padding: 3px 0 6px; }
     .need-main { font-size: 24px; }
     .account-head .actions { width: 100%; justify-content: space-between; }
-    .roster-summary-line { flex-wrap: wrap; padding-inline: 4px; }
-    .roster-brief { white-space: normal; }
+    .roster-summary-line { padding-inline: 4px; }
+    .roster-brief { max-width: 50%; white-space: normal; text-align: right; }
     .roster-body { padding-left: 12px; }
     .ms-page :is(.form-control, .form-select) { font-size: var(--ms-fs-h3); }
-    #toast { left: 16px; right: 16px; top: 12px; max-width: none; }
+    #toast { inset: auto 12px 16px; max-width: none; transform: translateY(120%); }
+    #toast.show { transform: none; }
 }

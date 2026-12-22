@@ -838,6 +838,16 @@
         return { data: d, completions, skipped, added };
     }
 
+    // 復原剛記的那一場：只換回那場動到的帳號。之後又改過 (含別台裝置、換日) 就回傳 null，不蓋掉新的修改
+    function undoPlay(data, before, after) {
+        const find = (d, id) => d.accounts.find((a) => a.id === id);
+        const same = (a, b) => stableStringify(a) === stableStringify(b);
+        const touched = after.accounts.filter((a) => find(before, a.id) && !same(find(before, a.id), a));
+        if (!touched.length || !touched.every((a) => find(data, a.id) && same(find(data, a.id), a))) return null;
+        const ids = new Set(touched.map((a) => a.id));
+        return { ...data, accounts: data.accounts.map((a) => (ids.has(a.id) ? JSON.parse(JSON.stringify(find(before, a.id))) : a)) };
+    }
+
     // 今天要打幾場、每一段帶誰。隊友和選到的帳號都羈完就會離開，空出的位子能多帶自己的帳號，所以兩種排法都模擬到打完：
     //   少換人 (scheduleGames)、先送走快羈完的隊友 (pickToFree，同行 3 位時平均少約 1～2 場)
     // 取場數少的，一樣就取換人少的
@@ -1070,7 +1080,7 @@
         addGame, removeGame, markFull, notFullYet, canUndoCompletion, reconcileOverride, setCounts,
         makeAccount, makeBond, makePlayer, makeMember, playerName, rosterMembers, findMember, socialKey, endBond, restoreBond, legacyPlayerId, partnerRefOf, sameRef, selectPartner, undoDoneToday, findPair, setPairProgress,
         emptyData, sanitizeData, normalizeData, mirrorOwnPairs, ownPairHasRoom,
-        PARTY_SIZE, scheduleGames, planPlayTogether, planToFinish, recordPlayTogether,
+        PARTY_SIZE, scheduleGames, planPlayTogether, planToFinish, recordPlayTogether, undoPlay,
         cloudStampOf, sameStamp, stableStringify, mergeData, mergeAfterCloudSave, sameData, countChanges, conflictNote,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

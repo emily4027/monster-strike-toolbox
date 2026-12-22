@@ -354,3 +354,20 @@ test('回到分頁：別台改過才重新載入，有沒上傳的修改或剛�
     const editing = make({ editing: {} }); await editing.check();
     assert.deepEqual(editing.log, { reads: 0, loads: 0 });
 });
+
+test('連點「打完這場」只記一場；「復原這場」回到打之前，之後又改過就不提供', () => {
+    const ui = screen(fixture(), members);
+    const before = structuredClone(ui.context.data.accounts);
+    ui.click('recordPlayBtn');
+    const once = structuredClone(ui.context.data.accounts);
+    ui.clock.step = 0;
+    ui.click('recordPlayBtn');
+    assert.deepEqual(structuredClone(ui.context.data.accounts), once);
+    ui.click('undoPlayBtn');
+    assert.deepEqual(structuredClone(ui.context.data.accounts), before);
+    assert.equal(ui.get('undoPlayBtn'), undefined);
+    ui.clock.step = 1000;
+    ui.click('recordPlayBtn');
+    ui.context.commit(() => { ui.context.data.accounts[0].level += 1; });
+    assert.equal(ui.get('undoPlayBtn'), undefined);
+});

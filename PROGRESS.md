@@ -8,8 +8,8 @@
 | 元件 | 版本 | 狀態 | 負責對話 | 下一步／未驗證 | 回滾 | 更新日 |
 |---|---|---|---|---|---|---|
 | 主對話 | — | 上線 | local_5991b8a1-7420-4d90-9911-e5c70f260856（12-22 接手；前任 local_34d81cce） | 見 [交接](docs/handoffs/主對話_handoff.md)；全站改版五頁與共用 theme.css 都上線，12-22 起依[全面審查修正清單](docs/reports/全面審查修正清單_2026-12-22.md)逐批修 | — | 2026-12-22 |
-| toolbox 工具箱 | 1.21.0 | 上線 | 無（有事才開） | 登入時問我、共用存檔流程（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；較早的筆記在 `docs/notes/toolbox/`；待做：切回分頁只下載有變的；真手機、真登入、兩分頁競寫未測 | `git revert` 後 push；對照 tag | 2026-12-22 |
-| gacha 抽蛋統計 | 1.25.0 | 上線 | 無（有事才開） | 登入時問我（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；待做：改用共用存檔流程；較早的筆記在 `docs/notes/gacha/`；真登入、Firestore 交易重試、真手機未測 | 程式同上；資料：JSON 備份還原（先問） | 2026-12-22 |
+| toolbox 工具箱 | 1.21.0 | 上線 | 無（有事才開） | 登入時問我、共用存檔流程（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；較早的筆記在 `docs/notes/toolbox/`；1.22.0（共用存檔流程加 `refresh`／`run`）已提交在本機，和 gacha 1.26.0 一起上線；待做：切回分頁只下載有變的；真手機、真登入、兩分頁競寫未測 | `git revert` 後 push；對照 tag | 2026-12-23 |
+| gacha 抽蛋統計 | 1.25.0 | 開發中 | local_dbf1a900-e535-47c5-a380-f46e25dcba1b（12-22 接手） | 登入時問我（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；1.26.0 改用共用存檔流程已提交在本機、等主對話驗收才 push（[筆記](docs/notes/gacha/2026-12-23-改用共用存檔流程.md)、[交接](docs/handoffs/gacha_handoff.md)）；較早的筆記在 `docs/notes/gacha/`；真登入、Firestore 交易重試、真手機未測 | 程式同上；資料：JSON 備份還原（先問） | 2026-12-23 |
 | fruit-assign 果實分配 | 2.13.0 | 上線 | 無（有事才開） | 登入時問我（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；待做：改用共用存檔流程（排在抽卡後）；canTrashUnit 未做；較早的筆記在 `docs/notes/fruit-assign/`；真登入、真手機未測 | 程式：`git revert`；資料：升級前備份還原（先問） | 2026-12-22 |
 | gacha-data 轉蛋資料庫 | 1.27.1 | 上線 | local_a113a4a9-cd9f-442f-b38f-84eb0c670de6（Opus） | 公用資料改讀檔案（[筆記](docs/notes/toolbox/2026-12-22-公用資料改讀檔案與清單包裝合一.md)）；較早的筆記在 gacha-data repo 的 `docs/notes/gacha-data/`；真帳號、真手機未測 | 程式：`git revert`；資料：Firestore 還原（先問）；新增的 8 場活動在管理員介面手動刪 | 2026-12-22 |
 | bond 羈絆場次 | 1.9.0 | 上線 | 無（有事才開） | 自動補傳、登入時問我、隊友與場次表版面（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；較早的筆記在 `docs/notes/bond/`；真帳號、Firebase、真手機未測 | 程式：`git revert`；資料：JSON 載入還原（先問） | 2026-12-22 |

@@ -31,6 +31,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const SEARCH_DEBOUNCE_MS = 300;  // 搜尋輸入延遲
 
     const USER_CACHE_KEY = 'fruit_user_cache_v1';
+    const LOGIN_ANSWERED_KEY = 'fruit_login_answered';   // 登入時問過「要不要補進雲端」的本機存檔
     const DATA_CACHE_PREFIX = 'fruit_data_cache_';
     const DEFAULT_SLOT_LIST = ['default', 'slot2', 'slot3', 'slot4'];
     const {
@@ -1334,7 +1335,8 @@ document.addEventListener('DOMContentLoaded', () => {
             cloudSlotListSynced = true;
             await writeSlotListToCloud();
             if (isStale()) return false;
-            await uploadLocalSlotData(uid, ids, names, isStale);
+            const uploaded = await uploadLocalSlotData(uid, ids, names, isStale);
+            if (!isStale()) rememberAnswered(uid, uploaded);
         } else {
             const names = {};
             cloudSlots.forEach((s) => { if (s.name) names[s.id] = s.name; });
@@ -1350,18 +1352,21 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // 第一次同步清單時，把清單中「本機有資料、雲端還沒有」的存檔一起上傳，
-    // 避免其他裝置看到存檔名稱卻打開是空的
+    // 避免其他裝置看到存檔名稱卻打開是空的。回傳上傳成功的 id：失敗的下次登入才會再問
     async function uploadLocalSlotData(uid, ids, names, isStale) {
+        const uploaded = [];
         for (const id of ids) {
-            if (isStale()) return;
+            if (isStale()) return uploaded;
             if (!hasLocalSlot(id)) continue;
             try {
                 await uploadSlotIfAbsent(uid, id, slotList.includes(id) ? undefined : names[id] || '');
+                uploaded.push(id);
             } catch (error) {
-                if (isStale()) return;
+                if (isStale()) return uploaded;
                 customAlert(`「${slotLabelOf(id)}」無法上傳，已保留本機存檔。${error.message}`);
             }
         }
+        return uploaded;
     }
 
     // 雲端沒有這份存檔才上傳；在 transaction 裡檢查與寫入，
@@ -1431,28 +1436,101 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // 這台電腦有資料、但不在雲端清單的存檔：詢問是否加入雲端 (取消的話下次登入會再問)
-    async function offerUploadLocalOnlySlots(uid, localNames, isStale) {
-        const pending = getLocalSlotIdsWithData().filter((id) => !slotList.includes(id));
-        if (pending.length === 0) return;
+    // 登入時已處理過的本機存檔，記下內容的摘要：內容沒變就不再問 (每個帳號各記一份)
+    const slotSignature = (id) => {
+        const text = [...DATA_FIELDS, OWNED_SLOT_KEY].map((field) => store.get(localKeyFor(id, field)) ?? '').join('\n');
+        let hash = 5381;
+        for (let i = 0; i < text.length; i++) hash = (hash * 33 + text.charCodeAt(i)) >>> 0;
+        return `${text.length}.${hash}`;
+    };
+    const wasAnswered = (uid, id) => readJson(LOGIN_ANSWERED_KEY, {})?.[uid]?.[id] === slotSignature(id);
+    function rememberAnswered(uid, ids) {
+        const all = readJson(LOGIN_ANSWERED_KEY, {}) || {};
+        const signatures = Object.fromEntries(ids.filter(hasLocalSlot).map((id) => [id, slotSignature(id)]));
+        store.set(LOGIN_ANSWERED_KEY, JSON.stringify({ ...all, [uid]: { ...all[uid], ...signatures } }));
+    }
 
-        const labelOf = (id) => localNames[id] || store.get(localKeyFor(id, 'recordName')) || id;
-        const labels = pending.map((id) => `「${labelOf(id)}」`).join('、');
-        const ok = await customConfirm(
-            `這台電腦有 ${pending.length} 個存檔不在雲端清單中：${labels}。要加入雲端清單並上傳嗎？（按取消的話，下次登入會再詢問）`,
-            '發現本機存檔'
-        );
-        if (!ok || isStale()) return;
+    const characterCount = (data) => (ownedSlot.isOwned(data)
+        ? (data.units?.length || 0) + (data.storageUnits?.length || 0)
+        : (data.characters?.length || 0) + (data.storageCharacters?.length || 0));
+
+    // 這台和雲端都有「預設存檔」而且內容不同：回傳 'differs' (這台的是空的、讀不到，或雲端還沒有就不算)；
+    // 兩份又是同一個持有帳號時回傳 'sameAccount'：一個持有帳號只能綁一個存檔，不能補成新存檔
+    async function defaultSlotDiffers(uid) {
+        if (!hasLocalSlot('default') || wasAnswered(uid, 'default')) return false;
+        try {
+            const local = readLocalSlotData('default');
+            if (!characterCount(local)) return false;
+            const snap = await window.firebaseModules.getDoc(getCloudDocRef(uid, 'default'));
+            if (!snap.exists() || sameData(local, snap.data())) return false;
+            return ownedSlot.isOwned(local) && local.ownedAccountId === snap.data().ownedAccountId ? 'sameAccount' : 'differs';
+        } catch (error) {
+            console.warn('[CLOUD] 無法比對這台的預設存檔，下次登入再比', error);
+            return false;
+        }
+    }
+
+    // 預設存檔兩邊都有：把這台的複製成另一個存檔再上傳，雲端原本那份不動
+    async function uploadDefaultAsNewSlot(uid, name) {
+        const id = `slot_${Date.now()}_${crypto.randomUUID().slice(0, 4)}`;
+        const fields = [...DATA_FIELDS, OWNED_SLOT_KEY].filter((field) => store.get(localKeyFor('default', field)) !== null);
+        try {
+            if (!fields.every((field) => store.set(localKeyFor(id, field), store.get(localKeyFor('default', field))))) {
+                throw new Error('這台裝置的空間不夠。');
+            }
+            await uploadSlotIfAbsent(uid, id, name);
+        } finally {
+            fields.forEach((field) => store.remove(localKeyFor(id, field)));   // 只是上傳用的副本
+        }
+    }
+
+    // 這台有登入前的存檔、雲端也有資料：問要補進雲端還是只用雲端的。兩種都先下載備份，這台的存檔也都留著
+    async function offerUploadLocalOnlySlots(uid, localNames, isStale) {
+        const pending = getLocalSlotIdsWithData().filter((id) => !slotList.includes(id) && !wasAnswered(uid, id));
+        const defaultSlot = await defaultSlotDiffers(uid);
+        if (isStale()) return;
+        const labelOf = (id) => localNames[id] || store.get(localKeyFor(id, 'recordName')) || (id === 'default' ? '預設存檔' : id);
+        const backup = (ids) => {
+            const slots = [];
+            ids.forEach((id) => {
+                try {
+                    slots.push({ name: labelOf(id), data: backupSlotData(readLocalSlotData(id), { local: true }) });
+                } catch (error) { console.warn('[BACKUP] 讀不到這台的存檔，沒辦法備份', id, error); }
+            });
+            if (slots.length) downloadJson({ type: ALL_SLOTS_TYPE, exportedAt: new Date().toISOString(), slots }, `果實分配_登入前備份_${dateStamp(true)}.json`);
+        };
+        if (defaultSlot === 'sameAccount') {
+            backup(['default']);
+            rememberAnswered(uid, ['default']);
+            customAlert(`這台登入前的「${labelOf('default')}」和雲端的內容不同，但兩份是同一個持有帳號，不能並存。現在顯示雲端的，這台那份已下載備份。`);
+        } else if (defaultSlot) pending.unshift('default');
+        if (pending.length === 0 || !window.MSShared?.askLocalData) return;
+
+        const names = pending.map(labelOf);
+        const answer = await window.MSShared.askLocalData({
+            local: { count: `${pending.length} 個存檔`, note: names.slice(0, 3).join('、') + (names.length > 3 ? '…' : '') },
+            cloud: { count: `${slotList.length} 個存檔`, note: slotList.slice(0, 3).map((id) => cloudSlotNames[id] || (id === 'default' ? '預設存檔' : id)).join('、') + (slotList.length > 3 ? '…' : '') },
+            first: { value: 'add', label: '把這台的補進雲端', note: '加成新的存檔，雲端原本的不變' },
+            second: { value: 'cloud', label: '只用雲端的', note: '這台的存檔留在這台，登出後看得到' },
+        });
+        if (isStale() || !answer) return;
+        // 等待回答期間別的分頁已經處理過的就不再做
+        pending.splice(0, pending.length, ...pending.filter((id) => !wasAnswered(uid, id)));
+        backup(pending);
+        if (answer !== 'add') return rememberAnswered(uid, pending);
 
         let added = 0;
         let kept = 0;
         for (const id of pending) {
             try {
+                if (id === 'default') await uploadDefaultAsNewSlot(uid, `${labelOf(id)}（登入前）`);
                 // 存檔和清單在同一筆交易寫入，下一個存檔就能查到新綁定。
-                if (!(await uploadSlotIfAbsent(uid, id, labelOf(id)))) kept++;
+                else if (!(await uploadSlotIfAbsent(uid, id, labelOf(id)))) kept++;
                 added++;
+                if (!isStale()) rememberAnswered(uid, [id]);
             } catch (error) {
                 if (isStale()) return;
+                if (error.code === 'already-bound') rememberAnswered(uid, [id]);   // 再問也不會成功
                 customAlert(`「${labelOf(id)}」無法加入雲端，已保留本機存檔。${error.message}`);
             }
             if (isStale()) return;
@@ -2164,6 +2242,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 10000);
         window.onAuthStateChanged(auth, async (user) => {
             const epoch = ++authEpoch;
+            window.MSShared?.cancelLocalDataAsk?.();
             ownedContext = null;
             closeSlotModals();
             toggleModal($('ownedUpgradeModal'), false);
@@ -5142,7 +5221,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function checkBinding(slots, id, accountId) {
         if (ownedSlot.hasBinding(slots, accountId, id)) {
-            throw new Error('這個持有帳號已綁定其他存檔。');
+            throw Object.assign(new Error('這個持有帳號已綁定其他存檔。'), { code: 'already-bound' });
         }
     }
 

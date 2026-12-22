@@ -112,6 +112,8 @@ python -m http.server 8000     # 然後開啟 http://localhost:8000/monster-stri
 ├── style.css       # 樣式與 RWD 設定
 ├── script.js       # 核心邏輯
 ├── storage.js      # 本機儲存包裝與舊資料搬移
+├── owned-slot.js   # 持有清單存檔的格式與檢查
+├── owned-migrate.js # 舊格式存檔升級到持有清單
 ├── drafts.js       # 未上傳修改的本機草稿與版本判斷
 ├── display.js      # 角色名稱顯示（只產生畫面文字）
 ├── overview.js     # 庫存缺額與角色進度
@@ -120,6 +122,7 @@ python -m http.server 8000     # 然後開啟 http://localhost:8000/monster-stri
 │   ├── layout.test.js    # 頁面結構與相容性
 │   ├── preset.test.js    # 套用組合與清除分配
 │   └── modal.test.js     # 視窗關閉行為
+├── tools/          # 升級前的離線檢查工具
 ├── CHANGELOG.md    # 更新日誌
 └── README.md       # 專案說明
 ```

@@ -17,6 +17,12 @@ test('已獲得的格子不算可搬入', () => {
     assert.deepEqual(slotCounts(['a'], [true], { a: 1 }, 4), { total: 1, got: 1, ready: 0, state: 'done' });
 });
 
+test('同一隻兩格選同一顆、庫存只有 1 顆：可搬入只算 1，也不改到傳入的庫存', () => {
+    const stock = { a: 1 };
+    assert.equal(slotCounts(['a', 'a'], [], stock, 4).ready, 1);
+    assert.deepEqual(stock, { a: 1 });
+});
+
 test('進度文字', () => {
     const partial = { total: 3, got: 1, ready: 0 };
     assert.equal(progressText({ total: 0 }), '尚未分配');

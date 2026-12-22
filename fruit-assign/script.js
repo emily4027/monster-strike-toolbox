@@ -396,6 +396,9 @@ document.addEventListener('DOMContentLoaded', () => {
         return unit ? display(unit.name) + characterSuffix(unit) : '找不到角色（' + id + '）';
     };
     const characterText = (id) => characterLabel(id, nameText);
+    // 搜尋框：角色名稱或身上的果實符合都算 (主力表格、快速分配選單、倉庫表格共用)
+    const matchesSearch = (id, term, assignments) => matchesCharacter(id, term)
+        || (assignments[id] || []).some((fruit) => fruit && fruit.toLowerCase().includes(term));
     function matchesCharacter(id, query) {
         if (ownedSlot.matchesUnitName(characterLabel(id), query)) return true;
         const name = ownedSlot.isOwned(state) ? ownedUnits.get(id)?.name : id;
@@ -797,6 +800,22 @@ document.addEventListener('DOMContentLoaded', () => {
             : `${CONFLICT_PREFIX}已重新載入最新資料。`), '雲端資料已更新');
     }
 
+    // 切回視窗時讀到的存檔比畫面新、這台又沒有未存的修改：直接換成最新的，不必等第一次修改才發生衝突。
+    // base：開始讀之前的版本。讀取期間這台自己存過檔，讀到的就可能是舊的，不能套用；版本號也一定要更大
+    function adoptNewerSlot(slots, base) {
+        if (!cloudActive() || base !== slotDocBase || base.slot !== currentSlot) return;
+        if (hasUnsaved() || savePromise || saveBlocked || isCloudLoading || slotOpBusy || ownedBusy || migrationBusy) return;
+        if (document.querySelector('.modal.show')) return;   // 正在操作視窗，下次切回來再換
+        const latest = slots.find(({ id }) => id === currentSlot)?.doc;
+        if (!latest || !((latest.version || 0) > (base.version || 0))) return;
+        rememberSlotDoc(currentSlot, latest);
+        slotAttempts = [];
+        cacheCloudData(currentUser.uid, latest);
+        applyData(latest);
+        renderAll();
+        updateCloudStatus('online', `其他裝置改過，已換成最新資料 (${getSelectedSlotText()})`);
+    }
+
     // ---- 儲存狀態機 ----
     //   saveData()：每次修改呼叫。雲端模式下先同步寫草稿，再排 debounce 存檔。
     //   performSave()：單飛，把目前的修改送到雲端；失敗時保持「有未存」並自動重試 (5s→15s→30s→60s)。
@@ -988,6 +1007,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function bindLifecycleEvents() {
         // 網路恢復：立刻補存
         window.addEventListener('online', () => {
+            if (tagFailed.size) retryFailedTags();
             if (cloudActive() && hasUnsaved() && !saveBlocked && !isCloudLoading) {
                 retryStep = 0;
                 performSave();
@@ -1074,11 +1094,13 @@ document.addEventListener('DOMContentLoaded', () => {
         recordHistory();   // 先收進還沒 commit 的變動 (例如剛改的存檔名稱)
         if (from.length === 0) return;
         to.push(snapshotState());
+        const before = { ...state.fruitAssignments };
         applyData(JSON.parse(from.pop()), { keepHistory: true });
         saveData();
         renderAll();
         historyBase = snapshotState();
         updateHistoryButtons();
+        retagChanged(before);
     }
     const undo = () => stepHistory(undoStack, redoStack);
     const redo = () => stepHistory(redoStack, undoStack);
@@ -3650,7 +3672,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function renderAll() {
         syncOwnedNames();
         updateTitle();
-        renderCharacters();
+        renderCharacters(DOM.modalCharacterSearch.value);
         renderOverviewCards();
         renderStockSummary();
         renderBankSelectors();
@@ -3981,11 +4003,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const term = DOM.searchStorageChar.value.trim().toLowerCase();
         let targets = state.storageCharacters;
         if (term) {
-            targets = targets.filter((name) => {
-                if (matchesCharacter(name, term)) return true;
-                const assigned = state.storageAssignments[name] || [];
-                return assigned.some((f) => f && f.toLowerCase().includes(term));
-            });
+            targets = targets.filter((name) => matchesSearch(name, term, state.storageAssignments));
         }
         if (targets.length === 0) {
             const emptyText = state.storageCharacters.length === 0
@@ -4092,11 +4110,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (tableFilter === 'done') targetChars = targetChars.filter((charName) => isCharacterCompleted(charName));
         else if (tableFilter === 'ready') targetChars = targetChars.filter((charName) => hasReadySlot(charName, stockCounts));
         if (shouldFilter && searchTerm) {
-            targetChars = targetChars.filter((name) => {
-                if (matchesCharacter(name, searchTerm)) return true;
-                const assigned = state.fruitAssignments[name] || [];
-                return assigned.some((fruit) => fruit && fruit.toLowerCase().includes(searchTerm));
-            });
+            targetChars = targetChars.filter((name) => matchesSearch(name, searchTerm, state.fruitAssignments));
         }
         if (sortMode === 'unassigned_asc') {
             targetChars.sort((a, b) => getUnassignedFruitCount(a) - getUnassignedFruitCount(b));
@@ -4308,7 +4322,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const term = DOM.searchInput.value.trim().toLowerCase();
         const currentVal = DOM.presetCharacterSelect.value;
         DOM.presetCharacterSelect.innerHTML = '<option value="">選擇角色</option>';
-        const searchFiltered = term ? filtered.filter((n) => matchesCharacter(n, term)) : filtered;
+        const searchFiltered = term ? filtered.filter((n) => matchesSearch(n, term, state.fruitAssignments)) : filtered;
         searchFiltered.forEach((n) => addNameOption(DOM.presetCharacterSelect, n, () => characterText(n)));
         if (searchFiltered.includes(currentVal)) DOM.presetCharacterSelect.value = currentVal;
         else if (searchFiltered.length === 1) DOM.presetCharacterSelect.value = searchFiltered[0];
@@ -4366,8 +4380,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const TYPE_TAGS = ['同族', '戰型', '擊種'];
     function matchCharacterTags(name) {
         const fruits = (state.fruitAssignments[name] || []).filter(Boolean);
-        const inCategory = (fruit, tag) => (state.fruitCategories[tag] || []).includes(fruit) || fruit.startsWith(tag);
-        const matches = TYPE_TAGS.filter((tag) => fruits.filter((f) => inCategory(f, tag)).length >= 2);
+        // 看名稱、不看分類：自訂的加擊類果實 (弱點加擊…) 都放在「同族」分類裡
+        const matches = TYPE_TAGS.filter((tag) => fruits.filter((f) => f.startsWith(tag)).length >= 2);
         if (fruits.includes('將消') && fruits.includes('兵消')) matches.push('雙削');
         return matches;
     }
@@ -4507,14 +4521,9 @@ document.addEventListener('DOMContentLoaded', () => {
             DOM.loginBtn.onclick = async () => {
                 const { GoogleAuthProvider, signInWithPopup } = window.firebaseModules || {};
                 if (!auth || !GoogleAuthProvider) return customAlert('雲端服務尚未載入完成，請稍後再試。');
-                try {
-                    const provider = new GoogleAuthProvider();
-                    provider.setCustomParameters({ prompt: 'select_account' });
-                    await signInWithPopup(auth, provider);
-                } catch (error) {
-                    console.error('Login failed', error);
-                    if (error.code !== 'auth/popup-closed-by-user') customAlert(`登入失敗：${error.message}`);
-                }
+                const failed = window.MSShared?.signInWithGoogle
+                    ? await window.MSShared.signInWithGoogle({ auth, GoogleAuthProvider, signInWithPopup }) : '頁面沒有載入完整，請重新整理後再試一次。';
+                if (failed) customAlert(failed, '登入');
             };
         }
     }
@@ -4681,7 +4690,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (ownedSlot.isNewer(data)) throw new Error(ownedSlot.NEWER_FORMAT);
             const name = list.names[id] || slotLabelOf(id);
             checkOwnedContext(context);
-            return { id, name, data, version: snap ? snapVersion(snap) : null };
+            return { id, name, data, version: snap ? snapVersion(snap) : null, doc: snap?.exists() ? snap.data() : null };
         }));
     }
 
@@ -4737,8 +4746,10 @@ document.addEventListener('DOMContentLoaded', () => {
     async function refreshUpgradeButton(context = ownedContext) {
         if (!context || !authSettled || isCloudLoading) return;
         const button = $('ownedUpgradeBtn');
+        const base = slotDocBase;
         try {
             const slots = await readOwnedSlots(context);
+            if (context === ownedContext) adoptNewerSlot(slots, base);
             if (context === ownedContext) button.hidden = !slots.some(({ data }) => window.MSOwnedMigrate.needsMigration(data));
         } catch (error) {
             if (context !== ownedContext) return;
@@ -5094,6 +5105,26 @@ document.addEventListener('DOMContentLoaded', () => {
         } finally {
             pendingTagJobs--;
         }
+    }
+
+    // 註記存在共用的持有清單，不在存檔裡：復原、重做、全部重置、刪果實種類後，把果實有變的角色註記一起校正
+    function retagChanged(before) {
+        if (!ownedSlot.isOwned(state)) return;
+        const fruitsOf = (assigned) => (assigned || []).filter(Boolean).join();
+        const changes = state.units
+            .filter((id) => ownedUnits.has(id) && fruitsOf(before[id]) !== fruitsOf(state.fruitAssignments[id]))
+            .map((name) => ({ name, tag: expectedCharacterTag(name) }))
+            .filter(({ name, tag }) => tag !== null && (pendingTagJobs || ownedTagDiffers(name, tag)));
+        if (changes.length) editOwnedTags(changes);
+    }
+
+    // 斷線時沒寫成的註記：網路恢復或切回視窗時補寫
+    async function retryFailedTags() {
+        await refreshOwnedStore();
+        if (!tagFailed.size || pendingTagJobs || editDisabled()) return;
+        const changes = [...tagFailed].filter((id) => ownedUnits.has(id))
+            .map((name) => ({ name, tag: expectedCharacterTag(name) })).filter(({ tag }) => tag !== null);
+        if (changes.length) await editOwnedTags(changes);
     }
 
     function renameDrawRecord(records, from, name, renameName) {
@@ -5971,6 +6002,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!name) return;
             if (await confirmEdit(`確定刪除「${name}」？`)) {
                 const clearName = (f) => (f === name ? '' : f);
+                const before = { ...state.fruitAssignments };
                 Object.keys(state.fruitCategories).forEach((k) => {
                     state.fruitCategories[k] = state.fruitCategories[k].filter((f) => f !== name);
                 });
@@ -5988,6 +6020,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     state.storageAssignments[c] = (state.storageAssignments[c] || []).map(clearName);
                 });
                 commit();
+                retagChanged(before);
                 toggleModal(DOM.deleteFruitModal, false);
             }
         };
@@ -6050,9 +6083,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         $('resetAssignments').onclick = async () => {
             if (await confirmEdit('重置所有主力角色分配？')) {
+                const before = { ...state.fruitAssignments };
                 state.fruitAssignments = {};
                 state.fruitObtained = {};
                 commit();
+                retagChanged(before);
             }
         };
     }
@@ -6256,7 +6291,7 @@ document.addEventListener('DOMContentLoaded', () => {
         bindGachaImportEvents();
         bindNameDisplay();
         $('ownedUpgradeBtn').onclick = openOwnedMigration;
-        window.addEventListener('focus', () => refreshOwnedStore());
+        window.addEventListener('focus', () => retryFailedTags());
         window.addEventListener('storage', ({ key }) => {
             if (key === O?.LOCAL_KEY && !ownedContext?.uid) refreshOwnedStore();
             if (!currentUser && key?.startsWith('ms.fruit.') && key.endsWith(OWNED_SLOT_KEY)) {

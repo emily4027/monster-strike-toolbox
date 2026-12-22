@@ -119,6 +119,39 @@ test('前一筆註記還在背景更新時，改回原本的註記也要排隊�
     assert.equal(ctx.pendingTagJobs, 0);
 });
 
+test('復原或全部重置後，只校正果實有變的角色註記；判斷不出來的不動', () => {
+    const sent = [];
+    const tags = { a: ['同族'], b: ['戰型'], c: ['同族'], d: [] };
+    const ctx = { pendingTagJobs: 0, tagFailed: new Set(), ownedSlot: { isOwned: () => true }, editOwnedTags: (changes) => sent.push(...changes),
+        state: { units: ['a', 'b', 'c', 'd', 'gone'], fruitAssignments: { b: ['戰型加擊', '戰型加擊速'], c: ['同族加擊', '弱點加擊'], d: ['x'] }, fruitCategories: { 同族: ['同族加擊', '弱點加擊'] } },
+        ownedUnits: new Map(Object.entries(tags).map(([id, value]) => [id, { tags: value }])), PRESETS: [{ tag: '同族' }, { tag: '戰型' }] };
+    const code = part('    function expectedCharacterTag(', '    // 依分配更新所有主力角色的註記') + part('    // 目前的分配註記和應有的不同才需要寫', '    async function editOwnedTags(')
+        + part('    function retagChanged(', '    // 斷線時沒寫成的註記');
+    vm.runInNewContext(code + "\nretagChanged({ a: ['同族加擊', '同族加擊速'], b: ['戰型加擊', '戰型加擊速'], c: ['同族加擊', '同族加擊速'], d: ['y'], gone: ['z'] });", ctx);
+    assert.deepEqual(JSON.parse(JSON.stringify(sent)), [{ name: 'a', tag: '' }, { name: 'c', tag: '' }], 'c：弱點加擊放在同族分類裡，也不算同族');
+});
+
+test('切回視窗：雲端較新、這裡沒有未存修改才換；其他情況都不動', () => {
+    const run = (over = {}, { sameBase = true, doc = { version: 3, recordName: '新' }, modal = false } = {}) => {
+        const applied = [];
+        const base = { slot: 's1', version: 2 };
+        const ctx = { slotDocBase: base, currentSlot: 's1', currentUser: { uid: 'u' }, slotAttempts: [1], savePromise: null, saveBlocked: false, isCloudLoading: false,
+            slotOpBusy: false, ownedBusy: false, migrationBusy: false, cloudActive: () => true, hasUnsaved: () => false,
+            document: { querySelector: () => (modal ? {} : null) }, rememberSlotDoc() {}, cacheCloudData() {}, applyData: (data) => applied.push(data), renderAll() {},
+            updateCloudStatus() {}, getSelectedSlotText: () => '', base: sameBase ? base : {}, doc, ...over };
+        vm.runInNewContext(part('    function adoptNewerSlot(', '    // ---- 儲存狀態機 ----') + "\nadoptNewerSlot([{ id: 'x', doc: { version: 9 } }, { id: 's1', doc }], base);", ctx);
+        return applied.length;
+    };
+    assert.equal(run(), 1);
+    assert.equal(run({ hasUnsaved: () => true }), 0);
+    assert.equal(run({ savePromise: {} }), 0);
+    assert.equal(run({}, { sameBase: false }), 0, '讀取期間自己存過檔');
+    assert.equal(run({}, { modal: true }), 0);
+    assert.equal(run({}, { doc: { version: 2 } }), 0);
+    assert.equal(run({}, { doc: { version: 1 } }), 0, '讀到舊的不能倒退');
+    assert.equal(run({}, { doc: null }), 0);
+});
+
 test('刪除存檔：確認視窗開著時換了存檔就中止，沒換才刪', async () => {
     for (const switchAt of [1, 2, 0]) {
         let asked = 0;

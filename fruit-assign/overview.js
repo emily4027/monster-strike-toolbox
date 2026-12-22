@@ -5,12 +5,13 @@
         let total = 0;
         let got = 0;
         let ready = 0;
+        const left = { ...stock };   // 同一隻兩格選同一顆、庫存只有 1 顆時，只能搬一格
         for (let i = 0; i < slots; i++) {
             const fruit = assigned && assigned[i];
             if (!fruit) continue;
             total++;
             if (obtained && obtained[i]) got++;
-            else if (stock && stock[fruit] > 0) ready++;
+            else if (left[fruit] > 0) { ready++; left[fruit]--; }
         }
         return { total, got, ready, state: total === 0 ? 'none' : got === total ? 'done' : 'todo' };
     }

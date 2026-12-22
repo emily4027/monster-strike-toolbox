@@ -95,10 +95,16 @@ test('移除浮動列與舊色碼，保留名稱及匯入視窗樣式', () => {
     for (const selector of ['.name-tr-badge', '.gi-', '.owned-join-']) assert.ok(css.includes(selector));
 });
 
+test('自己與共用的程式、樣式都帶版本號，更新後不會新舊混用', () => {
+    const local = [...html.matchAll(/(?:src|href)="((?:\/monster-strike-toolbox\/)?[\w/-]+\.(?:js|css))(\?v=[\d.]+)?"/g)];
+    assert.ok(local.length >= 12);
+    for (const [, file, version] of local.filter(([, file]) => !file.startsWith('/monster-strike-gacha-data/'))) assert.ok(version, `${file} 要帶 ?v=`);
+});
+
 test('應用版本和最新發布條目一致，並註明回滾版本', () => {
     const [latest, previous] = read('CHANGELOG.md').split(/^## /m).slice(1);
     const version = entry => entry.match(/^\[([\d.]+)\]/)[1];
-    assert.equal(version(latest), '2.10.3');
+    assert.equal(version(latest), '2.11.0');
     assert.ok(html.includes(`name="application-version" content="${version(latest)}"`));
     assert.ok(latest.includes(`回滾到上一版 ${version(previous)}`));
 });

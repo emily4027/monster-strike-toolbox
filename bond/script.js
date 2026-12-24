@@ -180,7 +180,7 @@ document.addEventListener('DOMContentLoaded', () => {
         lastDirtyRetrySig = null;
         scheduleCloudSave();
         // 別的分頁已換帳號、登出或登入，這分頁又沒連上雲端：修改只在記憶體，要講明白
-        if (!tabState.attached() && !canSaveToCloud() && sync.state() !== 'loading') {
+        if (!tabState.stored() && !canSaveToCloud() && sync.state() !== 'loading') {
             updateCloudStatus('error', '修改沒有存到這台電腦，請下載備份後重新整理');
             syncNotice('這個工具的登入狀態在別的分頁變了，這個分頁的修改沒有存到這台電腦，請先下載備份，再重新整理。', 'error');
         }
@@ -269,7 +269,10 @@ document.addEventListener('DOMContentLoaded', () => {
     async function saveToCloud({ uid, stale }) {
         pullFromOtherTabs();
         if (!canUploadLocalEdits(uid)) {
-            if (!tabState.isDirty(data)) updateCloudStatus('online', '已同步雲端');
+            if (!tabState.isDirty(data)) {
+                if (tabState.isStale()) setTimeout(() => sync.recheck());   // 是別的分頁送的：畫面還少了它的內容
+                updateCloudStatus('online', '已同步雲端');
+            }
             else updateCloudStatus('offline', '未上傳 (修改先存在本機)');
             return;
         }
@@ -277,6 +280,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const base = tabState.baseFor(uid);
         const knownStamp = tabState.getStamp();
         const wiped = tabState.isPendingWipe(data);
+        const mark = tabState.forgets();
         try {
             const ref = cloudRef(uid);
             const updatedAt = Date.now();
@@ -299,7 +303,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (stale()) return;
 
             const synced = tabState.commitCloudSave({ uid, snapshot, written: result.written,
-                stamp: { version: result.version, updatedAt }, data });
+                stamp: { version: result.version, updatedAt }, data, mark });
             const changed = !L.sameData(data, synced.data);
             data = synced.data;
             if (changed || result.merge) {
@@ -326,7 +330,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (error) {
             if (stale()) return;
             console.error('[CLOUD] 存檔失敗', error);
-            if (tabState.attached()) updateCloudStatus('error', '儲存失敗，修改先存在本機');
+            if (tabState.stored()) updateCloudStatus('error', '儲存失敗，修改先存在本機');
             else {
                 // 別的分頁已換帳號或登出：這分頁的修改只在記憶體，關掉就會不見
                 updateCloudStatus('error', '儲存失敗，這台電腦也沒存到');
@@ -344,9 +348,11 @@ document.addEventListener('DOMContentLoaded', () => {
         return true;
     }
 
+    // 還沒上傳的先收起來 (這次載入雲端後會併回)，收不起來才下載備份
     function reattachLocal() {
-        backupLocalIfNeeded('這個分頁還有修改沒上傳到雲端，已下載備份，並重新讀取本機資料。');
+        if (!tabState.park(data)) backupLocalIfNeeded('這個分頁還有修改沒上傳到雲端，已下載備份，並重新讀取本機資料。');
         data = tabState.open();
+        hideLeftover(currentUser);   // localStorage 裡如果是別人的，先收起來
     }
 
     function askWhichData(cloud) {
@@ -364,6 +370,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // check：已載入過，回到分頁時看一次雲端。別台改過才重新載入，才不會拿舊畫面接著記
     //        (這台有沒上傳的修改時不看，存檔那一步會合併)
     const isEditing = () => !!document.querySelector('.modal.show, dialog[open]');
+    const rawContent = ({ version, lastUpdated, ...rest }) => rest;
+    let cloudProblem = null;   // 雲端資料太多、不能顯示：{ text 哪一項, raw 原始資料 }
     async function loadFromCloud(ctx) {
         const { uid, stale, background, check } = ctx;
         if (check && (isEditing() || tabState.isDirty(data))) return;
@@ -379,10 +387,14 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (background && isEditing()) return;
         if (check && (!snap.exists() || L.sameStamp(L.cloudStampOf(snap.data()), tabState.getStamp()))) return;
-        if (!tabState.attached()) reattachLocal();
-        else pullFromOtherTabs();
+        if (!tabState.attached()) {
+            reattachLocal();
+        } else pullFromOtherTabs();
 
         const raw = snap.exists() ? snap.data() : null;
+        const problem = window.MSShared?.sizeProblem?.('bond', raw);
+        cloudProblem = problem ? { text: problem, raw } : null;
+        if (problem) throw Object.assign(new Error('雲端資料' + problem), { code: 'invalid-argument' });
         const cloud = L.sanitizeData(raw);
         const base = tabState.baseFor(uid);
         let next;
@@ -447,25 +459,81 @@ document.addEventListener('DOMContentLoaded', () => {
             if (upload && hasAnyData(data)) syncNotice('將本機資料同步到雲端。');
         }
 
-        const dirty = !L.sameData(next, cloud);
+        let dirty = !L.sameData(next, cloud);
         tabState.replaceForCloud(uid, next, cloud, L.cloudStampOf(raw), dirty, wiped);
         data = next;
+        if (restoreParked(uid)) dirty = true;
         fixCurrentAccount();
         render();
         ctx.ready();
+        if (leftoverNote) syncNotice(leftoverNote);
+        leftoverNote = '';
         if (dirty) scheduleCloudSave();
         else updateCloudStatus('online', raw ? '已同步雲端' : '已同步雲端（尚無資料）');
     }
 
+    // 這個帳號之前登出時還沒上傳、被收起來的修改：併回去再上傳。回傳資料有沒有變
+    function restoreParked(uid) {
+        const list = window.MSShared?.readParked?.('bond', uid) || [];
+        if (!list.length) return false;
+        const parse = (raw) => { try { return S.sanitizeLocalData(JSON.parse(raw)); } catch (e) { return null; } };
+        const before = data;
+        for (const item of list) {
+            const emptied = item.emptied === uid + '|' + (item.stamp || '');
+            const local = parse(item.data);
+            const base = parse(item.base);
+            if (!local || (!hasAnyData(local) && !emptied)) continue;
+            if (window.MSShared.parkedOutdated?.(item, tabState.getStamp())) {
+                if (!L.sameData(local, before)) {
+                    downloadJson(local, localBackupName());
+                    syncNotice('之前登出時有還沒上傳的修改，但雲端之後又更新過，沒有自動併入，已下載備份。');
+                }
+                continue;
+            }
+            if (base && (emptied || !S.isWiped(base, local))) {
+                const merge = L.mergeData(base, local, data);
+                // 有被蓋掉的 (雲端的，或前一份收起來的)：先下載並說明，和抽卡相同
+                if (merge.conflicts > 0) {
+                    downloadJson(data, cloudBackupName());
+                    syncNotice('補存之前登出時的修改' + L.conflictNote(merge.conflicts) + '，被取代的已下載備份。');
+                }
+                const loss = downloadMergeLoss({ merge, local, remote: data }, cloudBackupName);
+                if (loss) syncNotice(loss);
+                data = L.normalizeData(merge.data, today()).data;
+            } else if (!hasAnyData(data)) data = L.normalizeData(local, today()).data;
+            else if (!L.sameData(local, data)) {   // 沒有共同的起點，羈絆的資料合不起來：和「本機有還沒上傳的資料」同一種處理
+                downloadJson(local, localBackupName());
+                syncNotice('之前登出時有還沒上傳的資料，已下載備份，並改用雲端資料。');
+            }
+        }
+        const changed = !L.sameData(before, data);
+        if (changed) {
+            if (S.isWiped(before, data)) backupCloudWipe(uid, before);
+            data = tabState.write(data, { before, userUid: uid }).data;
+            if (store.get(S.keys.data) !== JSON.stringify(data)) return true;   // 沒存成：收著的先留著
+            syncNotice('已補上之前登出時還沒存到雲端的修改。', 'success');
+        }
+        window.MSShared.dropParked('bond', uid);
+        return changed;
+    }
+
     // 使用者正在等的那次載入失敗 (流程層已改成「讀不到雲端」，之後會在背景自動重試)
     function showCloudLoadFailed(error) {
+        // 本機還是另一個帳號的資料：先備份再清掉，免得顯示出來、接下來的修改又混進那個帳號
+        const owner = tabState.attached() ? tabState.getOwner() : null;
+        if (owner && owner !== currentUser?.uid) clearLocalCopy(owner);
         // 脫鉤的分頁先接回本機資料，之後的修改才真的會存在這台電腦
-        if (!tabState.attached()) {
+        if (!tabState.attached() && !(tabState.stored() && tabState.getOwner() === currentUser?.uid && tabState.isDirty(data))) {
             reattachLocal();
             fixCurrentAccount();
             render();
         } else renderPlay();   // 沒有資料時改說「讀不到雲端」，不要像資料不見了
         console.error('[CLOUD] 載入失敗', error);
+        if (cloudProblem) {
+            updateCloudStatus('error', '雲端資料太大，沒有載入');
+            showToast(`雲端資料的${cloudProblem.text}，為了不讓頁面停住，沒有載入。原本的資料還在雲端，沒有更動。`, 'error');
+            return;
+        }
         updateCloudStatus('error', '讀不到雲端，修改先存在本機');
         showToast('無法載入雲端資料，修改會先存在本機。網路恢復時會自動重試，也可以重新整理重新連線。', 'error',
             { label: '重新整理', run: () => location.reload() });
@@ -492,8 +560,10 @@ document.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('storage', (e) => {
         try { if (e.storageArea && e.storageArea !== localStorage) return; } catch (error) { return; }
         if (e.key === ACCOUNT_COLORS_KEY) { if (e.newValue !== null) mergeColors(); return; }
-        if (store.get(S.keys.lastUid) !== tabState.getOwner() || e.newValue === null) return;
-        if (e.key !== S.keys.data && e.key !== S.keys.stamp + tabState.getOwner()
+        if (e.newValue === null) return;
+        const parkedChanged = e.key?.startsWith('bond_parked_v1_') && !tabState.attached();
+        if (!parkedChanged && store.get(S.keys.lastUid) !== tabState.getOwner()) return;
+        if (!parkedChanged && e.key !== S.keys.data && e.key !== S.keys.stamp + tabState.getOwner()
             && e.key !== S.keys.unsynced && e.key !== S.keys.emptied) return;
         pullFromOtherTabs();
         schedulePulledChanges();
@@ -501,10 +571,50 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function clearLocalCopy(uid) {
         pullFromOtherTabs();
-        backupLocalIfNeeded('清除本機資料時還有修改沒上傳到雲端，已自動下載備份。');
+        // 已經說好下載備份、不留的 (按登出時問過) 就不收；其他的收起來，原帳號登入後自動補存
+        const exported = tabState.alreadyExported(data);
+        if (exported) tabState.discard(uid);
+        const kept = !exported && tabState.needsBackup(data) && tabState.park(data, uid);
+        const message = tabState.isPendingWipe(data) ? WIPE_BACKUP_NOTE : '清除本機資料時還有修改沒上傳到雲端，已自動下載備份' + (kept ? '；用原本的帳號登入也會自動補存。' : '。');
+        const backedUp = backupLocalIfNeeded(message);
         data = tabState.clear(uid);
         fixCurrentAccount();
         render();
+        return backedUp ? message : '';
+    }
+
+    // 上次登入留下、還沒上傳的修改 (在別的頁登出、登入失效)：收起來不顯示，原帳號登入後再併回 (restoreParked)。
+    let leftoverNote = '';   // 載入完成的提示會蓋掉前面的，要一起再說一次
+    function hideLeftover(user) {
+        const editor = tabState.getEditor(), holder = tabState.getHolder();
+        // 這個分頁手上是一個人的、localStorage 是另一個人的：兩邊都要看
+        const uid = [holder, editor].find((id) => id && id !== user?.uid);
+        if (!uid) return;
+        // 直接換成別人登入：馬上清掉，載入期間才不會看到、改到前一個帳號的資料
+        if (uid !== editor && user) {
+            leftoverNote = clearLocalCopy(uid) || leftoverNote;
+            return hideLeftover(user);   // 換成 localStorage 的內容後再看一次
+        }
+        try {
+            const parked = window.MSShared.leaveAccountData('bond');
+            data = tabState.open();
+            fixCurrentAccount();
+            render();
+            if (parked) syncNotice('上次登入還有修改沒存到雲端，已先收起來；用原本的帳號登入就會自動補存。');
+        } catch (e) {   // 收不起來 (空間滿、瀏覽器還留著舊的共用檔)：改成先下載備份再清掉
+            console.warn('無法收起還沒上傳的修改', e);
+            clearLocalCopy(uid);
+        }
+    }
+
+    // 換帳號、登出：開著的視窗裡還是前一個人的內容，一起關掉、清空
+    function resetModals() {
+        for (const id of ['accountModal', 'pickModal', 'progressModal', 'playerModal', 'countsModal']) window.bootstrap?.Modal.getInstance($(id))?.hide();
+        for (const id of ['pickList', 'progressRows', 'memberRows']) $(id).replaceChildren();
+        for (const id of ['accountModalTitle', 'progressModalTitle', 'playerModalTitle', 'countsModalTitle', 'countsLimitHint']) $(id).textContent = '';
+        for (const id of ['accountName', 'accountLevel', 'partnerHandle', 'partnerCustomPlatform', 'playerNote', 'countsCycle', 'countsGames', 'countsLimit', 'countsSpg']) $(id).value = '';
+        editingAccountId = pickAccountId = editingPlayerId = pickAfterCreateFor = countsBondId = countsAccountId = null;
+        progressPairs = [];
     }
 
     // 等 Firebase module 掛好全域（最多 5 秒，每 100ms 一次）；shared.js 沒載入時退回簡單輪詢
@@ -539,14 +649,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 setupOpen = null;
                 actualPickerOpen = scheduleOpen = joinOpen = false;
                 playNext = null;
+                if (previous) resetModals();
             }
             window.MSShared?.cancelLocalDataAsk?.();
             sync.detach();   // 還在路上的讀寫回來後一律不採用，排好的存檔也取消
             lastDirtyRetrySig = null;
-            wipeBackup = null;
+            wipeBackup = cloudProblem = null;
+            // 本機資料是別人的 (含剛開頁、現在才知道登入的是誰)：開著的視窗裡也是，一起關掉清空
+            const holder = previous ? null : tabState.getHolder?.();
+            if (holder && holder !== user?.uid) resetModals();
             // 在別的頁面登出或換帳號後才打開這頁：本機資料屬於別人、又都上傳過了，也要清掉
             const leftover = previous?.uid ?? (tabState.isDirty(data) ? null : tabState.getOwner());
             if (leftover && leftover !== user?.uid) clearLocalCopy(leftover);
+            hideLeftover(user);
+            tabState.setUser?.(user?.uid);   // 前一個帳號的收好之後才換
+            if (!user) window.MSShared?.clearSignedOutData?.('bond');
             currentUser = user;
             if (userChanged && data.accounts.length) renderPlay();
             if (user) {
@@ -584,7 +701,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 const { firebaseAuth: auth, signOut } = window;
                 // 共用檔沒載入時也要能登出
-                const failed = window.MSShared?.signOutOfGoogle ? await window.MSShared.signOutOfGoogle({ auth, signOut }) : await signOut(auth);
+                const failed = window.MSShared?.signOutOfGoogle ? await window.MSShared.signOutOfGoogle({ auth, signOut, own: 'bond' }) : await signOut(auth);
                 if (failed) { showToast(failed, 'error'); return; }
                 if (!backedUp) showToast('已登出，本機上的雲端資料已清除', 'info');
             } catch (e) { console.error(e); showToast('登出失敗，請重新整理後再試一次。', 'error'); }
@@ -678,7 +795,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const relationItems = (list) => (list.length === 0
             ? [h('span', { class: 'roster-chip idle', text: '還沒有和任何帳號羈絆' })]
             : list.map(({ acc, label, b, s, from }) => {
-                const name = label || acc.name;
+                const name = label || acc?.name || '未命名';
                 const target = from || acc;
                 return h('button', {
                     type: 'button', class: 'roster-chip' + (s.completedToday ? ' done' : ''), title: `切換到 ${target.name}`,
@@ -877,14 +994,24 @@ document.addEventListener('DOMContentLoaded', () => {
         const box = $('playSection');
         const restore = focusId || (document.activeElement && box.contains(document.activeElement) ? document.activeElement.id : '');
         const accIds = data.accounts.map((a) => a.id);
+        const localProblem = tabState.getProblem?.();
         if (!accIds.length) {
             announcePreview('');
             box.replaceChildren(sync.state() === 'loading' || awaitingAuth
                 ? h('p', { role: 'status', text: '正在載入羈絆資料' })
+                : currentUser && sync.state() === 'failed' && cloudProblem ? h('div', { class: 'welcome', role: 'status' }, h('h2', {}, '雲端資料太大，沒有載入'),
+                    h('p', { text: `${cloudProblem.text}，為了不讓頁面停住，先不顯示。原本的資料還在雲端，沒有更動或刪除。` }),
+                    action('下載原始資料', () => downloadJson(rawContent(cloudProblem.raw), cloudBackupName()), { class: 'btn btn-accent', id: 'downloadCloudRaw' }))
                 : currentUser && sync.state() === 'failed' ? h('div', { class: 'welcome', role: 'status' }, h('h2', {}, '暫時讀不到雲端資料'),
                     '你的羈絆資料還在雲端，沒有不見。網路恢復後會自動重新載入，也可以自己按重試。',
                     action('重試', () => retryCloudLoad('正在讀取雲端…'), { class: 'btn btn-accent', id: 'retryCloud' }))
-                : h('div', { class: 'welcome' }, h('h2', {}, '開始記錄羈絆'),
+                : h('div', { class: 'welcome' }, localProblem ? h('div', { role: 'status' }, h('h2', {}, '這台電腦的資料太大，沒有顯示'),
+                    h('p', { text: `${localProblem}，為了不讓頁面停住，先不顯示。原本的資料還留在這台電腦，沒有刪除。可以先下載下來，再登入讀取雲端資料或載入備份。` }),
+                    // 是某個帳號留下的，就只給那個帳號下載
+                    [null, currentUser?.uid].includes(tabState.getOrigin())
+                        ? h('p', {}, action('下載原始資料', () => downloadJson(JSON.parse(store.get(S.keys.data + '_corrupt_backup') || store.get(S.keys.data)), localBackupName())))
+                        : h('p', { text: '這是另一個帳號留下的，用原本的帳號登入才能下載。' })) : null,
+                    h('h2', {}, '開始記錄羈絆'),
                     h('ol', {}, ['新增自己的遊戲帳號和等級', '新增一起打的隊友', '選擇出場帳號，打完就能記錄'].map((text) => h('li', { text }))),
                     action('＋ 新增帳號', () => openAccountModal(null), { class: 'btn btn-accent', id: 'firstAccount' }),
                     h('div', {}, '已有備份？', action('載入備份', () => $('importBtn').click()))));
@@ -903,9 +1030,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const t = today();
         const chosenAccounts = (playAccounts || accIds).filter((id) => accIds.includes(id));
+        const accountById = new Map(data.accounts.map((a) => [a.id, a]));
         const doneCount = (id) => chosenAccounts.filter((accountId) => {
-            const acc = data.accounts.find((a) => a.id === accountId);
-            return L.findPair(acc, { type: 'player', id })?.entry.lastCompletedDate === t;
+            return L.findPair(accountById.get(accountId), { type: 'player', id })?.entry.lastCompletedDate === t;
         }).length;
         const allDone = (id) => chosenAccounts.length > 0 && doneCount(id) === chosenAccounts.length;
         const valid = playMembers.filter((id) => L.findMember(data.roster, id)).slice(0, MAX_PLAY_MEMBERS);
@@ -1852,6 +1979,8 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             let parsed;
             try { parsed = JSON.parse(await file.text()); } catch (e) { showToast('這個檔案打不開：不是備份檔，或內容不完整。', 'error'); return; }
+            const problem = window.MSShared?.importProblem?.('bond', parsed);
+            if (problem) { showToast(`載入失敗：備份檔${problem}，目前的資料沒有更動。`, 'error'); return; }
             const next = S.sanitizeLocalData(parsed);
             if (!next) { showToast('這不是羈絆場次的備份檔（可能是別的工具的備份），目前的資料沒有更動。', 'error'); return; }
             const { accounts, members, skipped, badLevels } = S.importSummary(parsed, next);
@@ -1880,7 +2009,10 @@ document.addEventListener('DOMContentLoaded', () => {
     // ---------------- 啟動 ----------------
     checkAuthCache();
     loadLocal();
-    render();
+    try { render(); } catch (error) {   // 畫不出來也要能登入、載入備份
+        console.error('[RENDER]', error);
+        showToast('資料的內容有問題，畫面顯示不完整。可以登入或載入備份來恢復。', 'error');
+    }
     updateCloudStatus('offline', '確認登入中…');
     window.MSShared?.bindLogin?.({
         button: $('google-login-btn'),

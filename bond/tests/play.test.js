@@ -46,3 +46,11 @@ test('選取的組合今天全部已羈完時預告 0 段，停用記錄', () =>
     assert.match(preview.label, /0 段/);
     assert.equal(preview.disabled, true);
 });
+
+test('今天羈完的歷史紀錄沒有隊友名稱：名單照樣畫得出來', () => {
+    const row = (id, more) => ({ id, name: id, level: 500, createdAt: 1, bonds: [], history: [], ...more });
+    const { data } = L.normalizeData(L.sanitizeData({ settings: { staminaPerGame: 60 }, roster: [], accounts: [
+        row('A', { history: [{ id: 'h1', partnerPlayerId: '不在名單', lastCompletedDate: '2026-11-08', endedAt: '2026-11-08' }] }), row('B')] }), '2026-11-08');
+    const ui = screen(data, []);
+    assert.ok(ui.find((el) => /未命名：已羈完/.test(el.textContent || '') || el.children?.some((c) => typeof c === 'string' && /未命名：已羈完/.test(c))));
+});

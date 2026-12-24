@@ -1,10 +1,13 @@
 // 分頁與雲端的三方合併 (瀏覽器：BondTabSync；Node：require)
 (function (root) {
     'use strict';
+    const Shared = typeof module !== 'undefined' && module.exports ? require('../shared/shared.js') : root.MSShared;
     const L = typeof module !== 'undefined' && module.exports ? require('./bond.js') : root.BondLogic;
     const keys = {
         data: 'bond_tracker_data_v1', lastUid: 'bond_last_uid_v1', unsynced: 'bond_unsynced_v1',
         base: 'bond_sync_base_v1_', stamp: 'bond_sync_stamp_v1_', emptied: 'bond_emptied_v1',
+        edit: 'bond_signed_edit_v1',      // 登入著、還沒載入到雲端時改的：{ uid 誰改的, before 改之前這台電腦自己的資料, line }
+        line: 'bond_line_v1',             // localStorage 裡的資料是哪一批 (見 shared.js 的 parkedSlot)
         origin: 'bond_detached_uid_v1',   // 解除對應前屬於哪個帳號 (只用來決定上傳前要不要先問)
     };
     const clone = (d) => JSON.parse(JSON.stringify(d));
@@ -16,6 +19,7 @@
         if (!raw || !Array.isArray(raw.accounts)) return null;
         // 持有角色清單的備份也有 accounts，但沒有隊友名單：當成羈絆備份載入會把資料清空
         if (raw.units && !Array.isArray(raw.roster)) return null;
+        if (Shared?.sizeProblem?.('bond', raw)) return null;   // 多到頁面會停住：當作不能用的資料
         const data = L.sanitizeData(raw);
         return raw.accounts.length > 0 && data.accounts.length === 0 ? null : data;
     }
@@ -79,13 +83,48 @@
         let detachedDirty = false;
         let pendingWipe = false;
         let exportedRaw = null;
+        let problem = '';     // 這台電腦的資料為什麼不能顯示 (太多)
+        let line = null;      // 這個分頁的資料是哪一批
+        let signed = null;    // 登入著、還沒載入到雲端就改了：{ uid, before, line }
+        let user;            // 這一頁登入的是誰：localStorage 裡別人登入時改的不能拿來用
+        let source = null;    // 上次讀寫的是哪一份 (localStorage 的哪一批、收起來的哪一份)
+        let forgets = 0;     // 退回雲端內容幾次 (見 forgetSettled)；上傳期間變了，送出的那份就不是現在內容的起點
+        let stale = false;    // 畫面少了別的頁已上傳的內容，要再讀一次雲端
+        let lostAside = false; // 收起來的那份寫不進去 (空間滿)：修改只在這個分頁的記憶體
+        let settled = false;  // 收起來的那份是這個分頁自己上傳完拿掉的
 
         const localOwner = () => store.get(keys.lastUid) || null;
-        const attached = () => localOwner() === owner;
+        const attached = () => localOwner() === owner && (signed ? editor()?.line === signed.line : !(user !== undefined && !owner && editor() && editor().uid !== user));
+        const parked = Shared?.parkedSlot?.('bond', { get: store.get, set: (key, value) => store.set(key, value), remove: (key) => store.del(key) }) || null;
+
+        // 這個分頁還登入著，localStorage 卻被別的頁清掉、換人了：改成讀寫收起來的那一份 (同一批的分頁共用)，規則都一樣。
+        // 關掉再開、換人登入都還在；上傳成功就拿掉
+        const who = () => (owner !== null ? owner : signed && signed.uid);
+        const aside = () => !!parked && !!line && !!who() && !attached();
+        const here = () => attached() || aside();
+        const stored = () => attached() || (aside() && !lostAside);   // 修改有存在這台電腦
+        const fieldOf = (key) => ({ [keys.data]: 'data', [keys.unsynced]: 'unsynced', [keys.emptied]: 'emptied',
+            [keys.base + who()]: 'base', [keys.stamp + who()]: 'stamp' })[key];
+        const side = {
+            get: (key) => parked.find(who(), line)?.[fieldOf(key)] ?? null,
+            set: (key, value) => parked.put(who(), line, { before: signed ? signed.before : null, [fieldOf(key)]: value }),
+            del: (key) => !parked.find(who(), line) || parked.put(who(), line, { [fieldOf(key)]: null }),
+        };
+        const box = () => (aside() ? side : store);
+        // 拿掉自己的那一份。之後又出現就是別的分頁從它的起點重新建的，要當成沒看過
+        const dropOwn = () => { parked.drop(who(), line); settled = true; source = null; };
+        const isOlder = (other) => !!other && !!stamp && other.version < stamp.version;
+        // 以前存的還沒有編號就補一個
+        function lineOf() {
+            const saved = store.get(keys.line);
+            if (saved || !parked) return saved;
+            const next = parked.newLine();
+            return store.set(keys.line, next) ? next : null;
+        }
         const mark = () => owner + '|' + (stampRaw || '');
         const normalize = (d) => L.normalizeData(d, today()).data;
-        const unsynced = () => store.get(keys.unsynced) === '1';
-        const set = (key, value) => store.get(key) === value || (value === null ? store.del(key) : store.set(key, value));
+        const unsynced = () => box().get(keys.unsynced) === '1';
+        const set = (key, value) => box().get(key) === value || (value === null ? box().del(key) : box().set(key, value));
 
         // 先解開帳號對應；清除資料時，其他分頁就不會把它當成一次刪除。
         function detach(uid, clearData) {
@@ -93,18 +132,38 @@
             if (clearData) {
                 store.del(keys.data);
                 store.del(keys.origin);
-            } else set(keys.origin, uid);
+            } else store.set(keys.origin, uid);
             store.del(keys.base + uid);
             store.del(keys.stamp + uid);
             store.del(keys.unsynced);
             store.del(keys.emptied);
+            store.del(keys.line);
             return true;
         }
 
+        function editor() {
+            const edit = localOwner() ? null : parse(store.get(keys.edit));
+            return edit && typeof edit.uid === 'string' ? edit : null;
+        }
+        function noteEditor(uid) {
+            if (!uid || localOwner()) return;
+            if (!editor()) {
+                const raw = store.get(keys.data);
+                const clean = sanitizeLocalData(parse(raw));
+                const before = clean && !L.sameData(normalize(clean), L.emptyData()) ? raw : null;
+                store.set(keys.edit, JSON.stringify({ uid, before, line: parked ? parked.newLine() : null }));
+            }
+            signed = editor();
+            line = signed && signed.line;
+        }
+
         function open() {
+            signed = null;
+            settled = lostAside = stale = false;
             owner = localOwner();
             const raw = store.get(keys.data);
             const clean = sanitizeLocalData(parse(raw));
+            problem = clean ? '' : Shared?.sizeProblem?.('bond', parse(raw)) || '';
             if (raw !== null && !clean) store.set(keys.data + '_corrupt_backup', raw);
             if (!clean && owner && store.get(keys.base + owner) !== null) {
                 detach(owner, false);
@@ -127,39 +186,80 @@
             edited = detachedDirty = false;
             pendingWipe = matchesStoredWipe(lastData);
             exportedRaw = null;
+            if (!owner) signed = editor();
+            line = owner ? lineOf() : signed && signed.line;
+            source = 'l:' + line;
             return clone(lastData);
         }
 
         function matchesStoredWipe(data) {
             return !!owner && (stampRaw === null || !!stamp) && isWiped(base, data)
-                && store.get(keys.emptied) === mark();
+                && box().get(keys.emptied) === mark();
         }
 
         function isPendingWipe(data) {
             if (!owner || !pendingWipe || !isWiped(base, data)) return false;
-            return !attached() || (store.get(keys.stamp + owner) === stampRaw && matchesStoredWipe(data));
+            return !here() || (box().get(keys.stamp + owner) === stampRaw && matchesStoredWipe(data));
         }
 
         function adoptSync() {
             if (!owner) return;
-            const raw = store.get(keys.stamp + owner);
+            const raw = box().get(keys.stamp + owner);
             if (raw === stampRaw) return;
             const nextStamp = parseStamp(raw);
-            const nextBase = sanitizeLocalData(parse(store.get(keys.base + owner)));
+            const nextBase = sanitizeLocalData(parse(box().get(keys.base + owner)));
             if (!nextStamp || !nextBase || (stamp && nextStamp.version < stamp.version)) return;
             base = nextBase;
             stamp = nextStamp;
             stampRaw = raw;
         }
 
+        const sideItem = () => (aside() ? parked.find(who(), line) : null);
+        const sourceId = (item) => (aside() ? item && 'p:' + item.born : 'l:' + (owner ? lineOf() : signed && signed.line));
+        // 上次那一批別的頁都處理好了 (上傳或併回)，而且現在那一份已經不是上次看到的
+        const handedOver = (id) => !!parked && !!line && id !== source && parked.finished(line);
+
+        // 這個分頁記過的都有人處理了，不能再拿舊內容上傳：退回上次的雲端內容，只留下還沒記進去的修改
+        function forgetSettled(data) {
+            edited = pendingWipe = false;
+            detachedDirty = !L.sameData(data, lastData);
+            settled = true;
+            forgets++;
+            if (!owner || !base) {
+                if (owner) { base = clone(lastData); stamp = stampRaw = null; }
+                else signed = { ...signed, before: lastRaw };
+                return data;
+            }
+            const next = L.rebaseEdits(lastData, data, base);
+            base = next.base;
+            stale = true;
+            return normalize(next.data);
+        }
+
         function pull(data) {
-            if (!attached()) return { data, changed: false };
-            const raw = store.get(keys.data);
+            if (!here()) return { data, changed: false };
+            const item = sideItem(), local = data;
+            const id = sourceId(item), handed = handedOver(id);
+            if (handed && !settled) data = forgetSettled(data);
+            source = id;
+            if (aside() && !item) return { data, changed: !L.sameData(local, data) };
+            settled = false;
+            if (aside()) { /* 編號不變 */ }
+            else if (owner) line = lineOf();
+            else if (!signed && user && editor()?.uid === user) {   // 同一個帳號的別的分頁先開始改的：算同一批
+                signed = editor();
+                line = signed.line;
+                source = 'l:' + line;
+            }
+            const unchanged = () => ({ data, changed: !L.sameData(local, data) });
+            const raw = box().get(keys.data);
             const remote = raw === lastRaw ? lastData : sanitizeLocalData(parse(raw));
             let merge = null;
-            const local = data;
             // 執行期間資料消失或損毀時保留記憶體中的副本。
-            if (raw === null || !remote) return { data, changed: false };
+            if (raw === null || !remote) return unchanged();
+            const mine = { data, base }, other = owner && (raw !== lastRaw || handed)
+                ? { data: remote, base: sanitizeLocalData(parse(box().get(keys.base + owner))), stamp: parseStamp(box().get(keys.stamp + owner)) } : null;
+            const newer = !!other && isOlder(other.stamp);
             // 先採用新的基準與版本：別分頁刪光並同步完成後記號已清掉，要用新基準判斷
             const kept = [base, stamp, stampRaw];
             adoptSync();
@@ -167,11 +267,14 @@
             // 正常的刪光是資料先寫、記號後寫，記號寫好會再併入一次
             if (raw !== lastRaw && !isWiped(base, data) && isWiped(base, remote) && !matchesStoredWipe(remote)) {
                 [base, stamp, stampRaw] = kept;   // 資料沒跟上，基準與版本也不能先換
-                return { data, changed: false };
+                return unchanged();
             }
-            if (raw !== lastRaw) {
-                merge = L.mergeData(lastData, data, remote);
-                data = normalize(merge.data);
+            if (raw !== lastRaw || handed) {
+                if (handed && other && mine.base && other.base && kept[1] && other.stamp) data = normalize(L.mergeCopies(mine, other, newer));
+                else {
+                    merge = L.mergeSeen(lastData, kept[0] || L.emptyData(), data, remote, other?.base || L.emptyData(), newer);
+                    data = normalize(merge.data);
+                }
                 lastRaw = raw;
                 lastData = clone(remote);
             }
@@ -196,6 +299,11 @@
         // commit 已先整理本分頁的內容；pull 有合併時會再整理合併結果。
         function write(data, { before, userUid }) {
             const local = data;
+            // 還在等雲端，別的分頁已經換掉 localStorage 的內容：自己另外收一份，載入後併回
+            if (!here() && parked && userUid && !owner) {
+                signed = { uid: userUid, before: lastRaw, line: parked.newLine() };
+                line = signed.line;
+            }
             const result = pull(data);
             data = result.data;
             // 這分頁自己刪光，或和別分頁剛做的刪除合起來刪光 (別分頁已有有效記號的不算這次刪的)
@@ -212,8 +320,14 @@
             }
             const wiped = isWiped(base, data) && !!owner
                 && (isPendingWipe(data) || (userUid === owner && deletedAll));
-            if (attached()) {
-                pendingWipe = persist(data, true, wiped) && wiped;
+            if (here()) {
+                if (attached()) noteEditor(userUid);
+                settled = false;
+                const saved = persist(data, true, wiped);
+                source = sourceId(sideItem());
+                pendingWipe = saved && wiped;
+                lostAside = !saved && aside();
+                if (lostAside) detachedDirty = true;
             } else {
                 pendingWipe = wiped;
                 detachedDirty = true;
@@ -231,6 +345,11 @@
         function replaceForCloud(uid, data, newBase, newStamp, dirty, wiped) {
             const previous = localOwner();
             const previousRaw = store.get(keys.data);
+            const other = previous && previous !== uid && store.get(keys.unsynced) === '1' ? storedFields(previous) : null;
+            const edit = editor(), oldLine = store.get(keys.line);
+            signed = null;
+            line = null;
+            settled = stale = false;
             owner = uid;
             setSync(newBase, newStamp);
             edited = detachedDirty = dirty;
@@ -244,45 +363,101 @@
                 // 資料寫入失敗時，把資料原先的帳號對應還原。
                 set(keys.lastUid, previous);
             }
+            if (localOwner() !== uid) { line = parked && parked.newLine(); source = 'l:' + line; return; }
+            set(keys.edit, null);
+            if (parked) {
+                if (other) parked.put(previous, oldLine || parked.newLine(), other);   // 前一個帳號還沒上傳的，留給它下次登入
+                if (edit) parked.finish([edit.line]);
+                if (previous !== uid) store.del(keys.line);
+                line = lineOf();
+                source = 'l:' + line;
+            }
+            if (previous && previous !== uid) { store.del(keys.base + previous); store.del(keys.stamp + previous); }
         }
 
-        function commitCloudSave({ uid, snapshot, written, stamp: newStamp, data }) {
+        function commitCloudSave({ uid, snapshot, written, stamp: newStamp, data, mark: saved = forgets }) {
+            if (saved !== forgets) snapshot = base || L.emptyData();
+            let merge = null;
+            // 上傳期間那一份已由別的頁接手：先算進這次的結果，再和別的頁的合併，才不會把剛上傳的當成被刪掉
+            const handed = owner === uid && here() && handedOver(sourceId(sideItem())) && (!stamp || stamp.version <= newStamp.version);
+            if (handed) {
+                merge = L.mergeAfterCloudSave(base || L.emptyData(), snapshot, data, written);
+                data = normalize(merge.data);
+                setSync(written, newStamp);
+            }
             const pulled = pull(data);
             data = pulled.data;
             const local = data;
             const wasWiped = isPendingWipe(data);
-            let merge = null;
-            if (owner === uid && (!stamp || stamp.version <= newStamp.version)) {
+            if (!handed && owner === uid && (!stamp || stamp.version <= newStamp.version)) {
                 if (pulled.changed || !L.sameData(written, snapshot)) {
                     merge = L.mergeAfterCloudSave(base || L.emptyData(), snapshot, data, written);
                     data = normalize(merge.data);
                 }
                 setSync(written, newStamp);
             }
+            stale = false;
             const dirty = isDirtyAgainstBase(data);
             edited = dirty;
             // 快照還有帳號、存檔期間才刪光 (例如第一個帳號上傳途中刪掉) 也要留記號
             pendingWipe = dirty && isWiped(base, data) && (wasWiped || (owner === uid && !isWiped(base, snapshot)));
-            if (attached() && owner === uid) persist(data, dirty, pendingWipe);
-            else detachedDirty = dirty;
+            if (here() && owner === uid) {
+                if (!persist(data, dirty, pendingWipe) && aside()) detachedDirty = dirty;
+                source = sourceId(sideItem());
+                if (aside() && !dirty) dropOwn();
+            } else detachedDirty = dirty;
             return { data, dirty, pulled, merge, local, remote: written };
         }
 
-        const hasEdits = () => edited || detachedDirty || (attached() && unsynced());
+        const hasEdits = () => edited || detachedDirty || (here() && unsynced());
         const isDirtyAgainstBase = (data) => !base || !L.sameData(data, base);
         const isDirty = (data) => base ? isDirtyAgainstBase(data) : hasEdits();
         const hasLocalEdits = (data) => isDirtyAgainstBase(data) && hasEdits();
         const needsBackup = (data) => isDirty(data) && (hasAnyData(data) || isPendingWipe(data));
 
+        const storedFields = (uid) => ({ data: store.get(keys.data) || '', base: store.get(keys.base + uid), stamp: store.get(keys.stamp + uid),
+            emptied: store.get(keys.emptied), unsynced: '1' });
+
+        // 登出、換帳號、重新讀取之前：把這個分頁還沒上傳的修改收起來，這個帳號下次載入雲端時併回。收好 (或不用收) 回傳 true
+        function park(data, uid = who()) {
+            if (!parked || !who() || who() !== uid || !line || !here()) return false;
+            data = pull(data).data;
+            if (!needsBackup(data)) {
+                if (aside() && parked.find(who(), line)) parked.drop(who(), line);
+                return true;
+            }
+            if (!persist(data, true, isPendingWipe(data))) return false;
+            settled = false;
+            source = sourceId(sideItem());
+            return aside() || parked.put(who(), line, { ...storedFields(who()), before: signed ? signed.before : null });
+        }
+        // 使用者選了不要 (已下載備份)：自己的那一份也不留
+        const discard = (uid) => { if (parked && who() === uid && line) dropOwn(); };
+
         function clear(uid) {
-            detach(uid, true);
+            const edit = editor();
+            const gone = localOwner() === uid ? store.get(keys.line) : edit && edit.uid === uid && edit.line;
+            // 裡面是別的分頁改的、還沒收起來的：先收好再清
+            if (gone && gone !== line && parked && store.get(keys.unsynced) === '1' && !parked.finished(gone) && !parked.find(uid, gone)) {
+                parked.put(uid, gone, { ...storedFields(uid), before: edit ? edit.before : null });
+            }
+            if (gone && parked && store.get(keys.unsynced) !== '1') parked.finish([gone]);
+            if (edit && edit.uid === uid) {
+                store.del(keys.edit);
+                // 登入前就在這台的，還給這台
+                if (edit.before) store.set(keys.data, edit.before);
+                else { store.del(keys.data); store.del(keys.unsynced); }
+            } else detach(uid, true);
             return open();
         }
 
-        return { open, attached, pull, write, replaceForCloud, commitCloudSave, isDirty, hasLocalEdits, needsBackup, isPendingWipe, clear,
+        return { open, attached, stored, isStale: () => stale, forgets: () => forgets, setUser: (uid) => { user = uid || null; }, park, discard, pull, write, replaceForCloud, commitCloudSave, isDirty, hasLocalEdits, needsBackup, isPendingWipe, clear,
             baseFor: (uid) => owner && owner === uid ? base : null,
             getStamp: () => stamp,
+            getProblem: () => problem,
             getOwner: () => owner,
+            getHolder: who,
+            getEditor: () => editor()?.uid ?? null,
             getOrigin: () => owner || store.get(keys.origin) || null,
             markExported: (data) => { exportedRaw = JSON.stringify(data); },
             alreadyExported: (data) => exportedRaw !== null && exportedRaw === JSON.stringify(data),

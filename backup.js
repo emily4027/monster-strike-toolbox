@@ -8,6 +8,7 @@
     const FRUIT_SCHEMA = 2;   // 果實存檔看得懂的最新格式，同 fruit-assign/owned-slot.js
     const DEFAULT_SLOTS = ['default', 'slot2', 'slot3', 'slot4'];   // 果實還沒存過清單時的預設存檔
 
+    const shared = () => root?.MSShared || require('./shared/shared.js');
     const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
     const list = (value) => (Array.isArray(value) ? value : []);
     const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -29,7 +30,8 @@
     // extra：備份檔裡的資料；它的帳號與存檔也要一起讀，才知道現在有沒有
     async function readAll(read, extra) {
         const [gacha, accounts, slots, bond] = await Promise.all(['gacha', 'accounts', 'slots', 'bond'].map(read));
-        const accountIds = new Set([...list(accounts?.accounts), ...list(extra?.accounts?.accounts)].map((row) => row.id));
+        const accountIds = new Set([...list(accounts?.accounts), ...list(extra?.accounts?.accounts)].map((row) => row.id)
+            .filter((id) => String(id).length <= (shared().LIMITS?.id ?? 1400)));   // 編號太長的帳號在雲端不可能有角色文件，讀了會讓整份備份失敗
         const saveIds = new Set(['default', ...slotIds(slots), ...Object.keys(extra?.saves || {})]);
         const load = async (ids, prefix) => Object.fromEntries((await Promise.all([...ids].map(async (id) => [id, await read(prefix + id)])))
             .filter(([, doc]) => doc));
@@ -92,6 +94,9 @@
             && optional(save.fruitObtained, (value) => mapOf(value, (item) => item == null || typeof item === 'object'));
     }
 
+    // 存檔編號會當成文件名稱與物件的鍵，不能和內建的名稱相同
+    const validSaveId = (id) => typeof id === 'string' && /^[\w-]{1,100}$/.test(id) && !(id in {});
+
     function parseBackup(file) {
         const fail = (text) => { throw new Error(text); };
         if (!isObject(file)) fail('這不是工具箱的備份檔。');
@@ -104,7 +109,20 @@
             data = { accounts: { accounts: file.accounts }, units: mapValues(file.units, (units) => ({ units })) };   // 「我的角色」自動下載的備份
         } else fail('這不是工具箱的全部備份。單一工具的備份，請到那個工具的「資料管理與備份」載入。');
         if (!isObject(data)) fail('備份檔的內容不完整。');
+        const check = (kind, part, name) => {
+            const problem = part && shared().importProblem?.(kind, part);
+            if (problem) fail(`備份檔裡「${name}」${problem}，沒有還原任何資料。`);
+        };
+        check('gacha', data.gacha?.records, '抽卡紀錄');
+        check('owned', data.accounts && { accounts: data.accounts.accounts, units: Object.fromEntries(Object.entries(data.units || {}).map(([id, doc]) => [id, doc?.units])) }, '我的角色');
+        const saveCount = Object.keys(data.saves || {}).length;
+        if (saveCount > (shared().LIMITS?.saves ?? Infinity)) fail(`備份檔裡「果實分配」存檔太多（${saveCount}），沒有還原任何資料。`);
+        Object.values(data.saves || {}).forEach((save) => check('fruit', save, '果實分配'));
+        check('bond', data.bond, '羈絆場次');
         data = clone(data);
+        const { repairOwnedAccounts = (rows) => rows, repairOwnedUnits = (rows) => rows } = shared();
+        if (isObject(data.accounts)) data.accounts.accounts = repairOwnedAccounts(data.accounts.accounts);
+        for (const doc of Object.values(data.units || {})) if (isObject(doc)) doc.units = repairOwnedUnits(doc.units);
 
         const bad = (name) => fail(`備份檔裡「${name}」的內容不正確，沒有還原任何資料。`);
         const { gacha = null, accounts = null, units = {}, slots = null, saves = {}, bond = null } = data;
@@ -120,10 +138,10 @@
             if (!known.has(id)) { delete units[id]; continue; }   // 帳號清單沒有的角色文件用不到
             if (!isObject(doc) || !Array.isArray(doc.units) || !doc.units.every(validUnit) || !unique(doc.units)) bad('我的角色');
         }
-        if (!isObject(saves) || (slots && !(Array.isArray(slots.slots) && slots.slots.every((slot) => isObject(slot) && typeof slot.id === 'string')))) bad('果實分配');
+        if (!isObject(saves) || (slots && !(Array.isArray(slots.slots) && slots.slots.every((slot) => isObject(slot) && validSaveId(slot.id) && optional(slot.name, (name) => typeof name === 'string'))))) bad('果實分配');
         for (const [id, save] of Object.entries(saves)) {
             if (save?.schema > FRUIT_SCHEMA) fail('備份檔裡的果實存檔來自較新的版本，請重新整理頁面後再試。');
-            if (!/^[\w-]+$/.test(id) || !validSave(save)) bad('果實分配');
+            if (!validSaveId(id) || !validSave(save)) bad('果實分配');
         }
         if (bond && !(Array.isArray(bond.accounts) && Array.isArray(bond.roster))) bad('羈絆場次');
         let skipped = 0;
@@ -271,7 +289,7 @@
     }
 
     function restoreSaves(next, backup, mode, notes) {
-        const names = new Map([...list(backup.slots?.slots), ...list(next.slots?.slots)].map((slot) => [slot.id, slot.name || '']));
+        const names = new Map([...list(backup.slots?.slots), ...list(next.slots?.slots)].map((slot) => [slot.id, typeof slot.name === 'string' ? slot.name : '']));
         const ids = [...new Set(['default', ...slotIds(next.slots)])];
         const order = [...new Set([...slotIds(backup.slots), ...Object.keys(backup.saves)])].filter((id) => backup.saves[id]);
         const nameOf = (id) => names.get(id) || backup.saves[id]?.recordName || id;
@@ -348,22 +366,8 @@
     // =====================================================
     // 以下碰畫面，只在首頁執行
     // =====================================================
-    const GACHA_KEYS = ['ms.gacha.unsynced', 'ms.gacha.last_uid'];
-    const BOND_KEYS = ['bond_unsynced_v1', 'bond_last_uid_v1'];
-    const FRUIT_DRAFT = 'ms.fruit.cloud_draft_';
-    // 這台裝置還有沒上傳的修改：等一下會和還原後的資料合併，可能又把還原的東西刪掉，所以先擋。鍵名見各工具的 sync／tab-sync／drafts
-    function unsyncedTools(storage, uid) {
-        const get = (key) => { try { return JSON.parse(storage.getItem(key)); } catch { return storage.getItem(key); } };
-        const flag = (dirty, owner) => String(get(dirty)) === '1' && get(owner) === uid;
-        const found = [];
-        try {
-            if (flag(GACHA_KEYS[0], GACHA_KEYS[1])) found.push('抽卡統計');
-            if (flag(BOND_KEYS[0], BOND_KEYS[1])) found.push('羈絆場次');
-            const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
-            if (keys.some((key) => key.startsWith(FRUIT_DRAFT) && get(key)?.uid === uid)) found.push('果實分配');
-        } catch (error) { console.warn('[BACKUP] 無法檢查未上傳的修改', error); }
-        return found;
-    }
+    // 這台裝置還有沒上傳的修改：等一下會和還原後的資料合併，可能又把還原的東西刪掉，所以先擋
+    const unsyncedTools = (storage, uid) => shared().unsyncedTools(storage, uid);
 
     const MODE_TEXT = { add: '補回缺少的', keep: '不動', replace: '換成備份' };
 

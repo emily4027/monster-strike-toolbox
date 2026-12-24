@@ -233,20 +233,20 @@ function makeStorage(initial = {}) {
     };
 }
 
-test('登入快取：寫入三個 key、登出清掉、不再寫 uid', () => {
+test('登入快取：寫入顯示用的三個 key 和 uid (晚到的登出要確認是同一個人)，登出清掉', () => {
     const storage = makeStorage();
-    assert.deepEqual(readCache(storage), { isLoggedIn: false, displayName: '', photoURL: '' });
+    assert.deepEqual(readCache(storage), { isLoggedIn: false, displayName: '', photoURL: '', uid: '' });
     writeCache(storage, { displayName: '小明', photoURL: 'https://x.test/a.png', uid: 'u1' });
-    assert.deepEqual(storage.data, { ms_toolbox_isLoggedIn: 'true', ms_toolbox_displayName: '小明', ms_toolbox_photoURL: 'https://x.test/a.png' });
-    assert.deepEqual(readCache(storage), { isLoggedIn: true, displayName: '小明', photoURL: 'https://x.test/a.png' });
+    assert.deepEqual(storage.data, { ms_toolbox_isLoggedIn: 'true', ms_toolbox_displayName: '小明', ms_toolbox_photoURL: 'https://x.test/a.png', ms_toolbox_uid: 'u1' });
+    assert.deepEqual(readCache(storage), { isLoggedIn: true, displayName: '小明', photoURL: 'https://x.test/a.png', uid: 'u1' });
     writeCache(storage, null);
     assert.deepEqual(storage.data, {});
 });
 
 test('登入快取：儲存壞掉或被停用時不丟錯', () => {
     const broken = { getItem() { throw new Error('停用'); }, setItem() { throw new Error('停用'); }, removeItem() { throw new Error('停用'); } };
-    assert.deepEqual(readCache(broken), { isLoggedIn: false, displayName: '', photoURL: '' });
-    assert.deepEqual(readCache(null), { isLoggedIn: false, displayName: '', photoURL: '' });
+    assert.deepEqual(readCache(broken), { isLoggedIn: false, displayName: '', photoURL: '', uid: '' });
+    assert.deepEqual(readCache(null), { isLoggedIn: false, displayName: '', photoURL: '', uid: '' });
     assert.doesNotThrow(() => writeCache(broken, { displayName: 'x' }));
     assert.doesNotThrow(() => writeCache(null, null));
 });
@@ -294,9 +294,8 @@ test('版本一致：兩頁的版本＝CHANGELOG 最新版，本地 .css／.js �
     assert.ok(read('index.html').includes(`>v${version}</a>`), '頁尾顯示的版本');
 });
 
-test('script.js：不寫沒人讀的 uid、不直接依賴共用檔', () => {
+test('script.js：不直接依賴共用檔', () => {
     const src = read('script.js');
-    assert.doesNotMatch(src, /ms_toolbox_uid/);
     assert.doesNotMatch(src, /(?<![.\w])MSShared\b/, '共用檔可能沒載入：一律寫 win.MSShared 並先判斷存在');
     assert.match(src, /win\.MSShared && win\.MSShared\.waitFor/);
 });
@@ -337,7 +336,7 @@ function openHome(t, { cache = {}, shared } = {}) {
     const loadSdk = () => { win.onAuthStateChanged = (auth, cb) => { win.report = cb; }; win.firebaseAuth = {}; };
     return { win, nodes, menu, store, pass, loadSdk, text: () => nodes.cloudStatusText.textContent };
 }
-const CACHED_LOGIN = { ms_toolbox_isLoggedIn: 'true', ms_toolbox_displayName: '範例玩家', ms_toolbox_photoURL: '' };
+const CACHED_LOGIN = { ms_toolbox_isLoggedIn: 'true', ms_toolbox_displayName: '範例玩家', ms_toolbox_photoURL: '', ms_toolbox_uid: 'me' };
 
 test('開頁：入口馬上出現，先照快取顯示已登入，Firebase 回報未登入就改回來', async (t) => {
     const home = openHome(t, { cache: CACHED_LOGIN });
@@ -410,6 +409,171 @@ test('登出：按取消不動作，確定後登出並改成未登入', async (t
     assert.equal(home.text(), AUTH_TEXT.out);
 });
 
+const memory = (entries = {}) => {
+    const map = new Map(Object.entries(entries));
+    return { map, getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v), removeItem: (k) => map.delete(k), key: (i) => [...map.keys()][i], get length() { return map.size; } };
+};
+const LEFT = {
+    'ms.gacha.migrated': '1', 'ms.gacha.last_uid': 'me', gachaRecords: '[{"id":1}]', 'ms.gacha.sync_base.me': '[]', 'ms.gacha.sync_stamp.me': '{}',
+    'ms.gacha.sent.old': '{}', 'gacha_sync_base_v1_old': '[]', bond_last_uid_v1: 'me', bond_tracker_data_v1: '{"accounts":[]}', bond_sync_base_v1_old: '{}',
+    'ms.fruit.fruitAssignV4': '這台電腦自己的', 'ms.shared.ownedRoster': '這台電腦自己的',
+};
+
+test('在首頁登出：各工具留在這台電腦的帳號資料一起清掉，未登入時自己記的不動', async (t) => {
+    const home = openHome(t, { shared: SHARED });
+    const local = home.win.localStorage = memory(LEFT);
+    const session = home.win.sessionStorage = memory({ gacha_user_cache_v1: '{}', fruit_data_cache_me_default: '{}', 'ms.shared.lateReload': '1' });
+    home.loadSdk();
+    await home.pass(200);
+    home.win.firebaseAuth.currentUser = { uid: 'me' };
+    home.win.report({ displayName: '範例玩家', photoURL: '' });
+    home.nodes['logout-btn'].fire('click');
+    await home.pass(100);
+    assert.equal(home.win.signOuts, 1);
+    assert.deepEqual([...local.map.keys()], ['ms.gacha.migrated', 'ms.fruit.fruitAssignV4', 'ms.shared.ownedRoster']);
+    assert.deepEqual([...session.map.keys()], ['ms.shared.lateReload']);
+
+    const guest = memory({ 'ms.gacha.migrated': '1', gachaRecords: '[{"id":7}]', 'ms.gacha.unsynced': '1', bond_tracker_data_v1: '{"accounts":[]}', bond_unsynced_v1: '1' });
+    const before = [...guest.map];
+    SHARED.clearSignedOutData(undefined, { localStorage: guest, sessionStorage: memory() });
+    assert.deepEqual([...guest.map], before);
+});
+
+test('在首頁登出時別的工具還有修改沒上傳：說明並讓使用者選；照樣登出的收起來留給原帳號', async (t) => {
+    const home = openHome(t, { shared: SHARED });
+    const local = home.win.localStorage = memory({ ...LEFT, 'ms.gacha.unsynced': '1', 'ms.fruit.cloud_draft_p_me_default': '{"uid":"me"}' });
+    home.loadSdk();
+    await home.pass(200);
+    home.win.firebaseAuth.currentUser = { uid: 'me' };
+    home.win.report({ displayName: '範例玩家', photoURL: '' });
+    const asked = [];
+    home.win.confirm = (text) => { asked.push(text); return asked.length > 1; };
+    home.nodes['logout-btn'].fire('click');
+    await home.pass(100);
+    assert.equal(home.win.signOuts, 0);
+    assert.match(asked[0], /「抽卡統計、果實分配」還有修改沒存到雲端/);
+    home.nodes['logout-btn'].fire('click');
+    await home.pass(100);
+    assert.deepEqual([home.win.signOuts, asked.length], [1, 2]);
+    assert.equal(local.map.has('gachaRecords'), false);
+    assert.deepEqual(SHARED.readParked('gacha', 'me', local).map(({ data }) => data), ['[{"id":1}]']);
+    assert.deepEqual(SHARED.unsyncedTools(local, 'me'), ['抽卡統計', '果實分配']);
+    assert.deepEqual(SHARED.unsyncedTools(local, 'other'), []);
+    assert.equal(local.map.has('ms.fruit.cloud_draft_p_me_default'), true);
+});
+
 test('index.html：登入服務的 module 有 async，不會拖住首頁', () => {
     assert.match(read('index.html'), /<script type="module" async>/);
+});
+
+const LOGGED_IN = { uid: 'me', displayName: '範例玩家', photoURL: '' };
+const PENDING = { ...LEFT, 'ms.gacha.unsynced': '1' };
+
+test('確認登出後登入服務一直沒回應：說明還沒登出、帳號照樣顯示、沒上傳的修改不動；晚到就接著登出', async (t) => {
+    const home = openHome(t, { cache: CACHED_LOGIN, shared: SHARED });
+    const local = home.win.localStorage = memory(LEFT);
+    const alerts = [];
+    home.win.alert = (text) => alerts.push(text);
+    home.loadSdk();
+    home.nodes['logout-btn'].fire('click');
+    assert.match(home.text(), /還沒登出/);
+    await home.pass(6000);
+    assert.equal(alerts.length, 1);
+    assert.match(alerts[0], /還沒登出/);
+    assert.match(home.text(), /還沒登出/);
+    assert.equal(home.nodes['user-info'].style.display, 'flex');
+    assert.deepEqual([...local.map], Object.entries(LEFT));
+
+    home.nodes['logout-btn'].fire('click');   // 可以再按一次，仍然說明還沒登出
+    await home.pass(200);
+    assert.equal(alerts.length, 2);
+
+    home.win.firebaseAuth.currentUser = { uid: 'me' };
+    home.win.report(LOGGED_IN);
+    await home.pass(200);
+    assert.equal(home.win.signOuts, 1);
+    assert.equal(home.text(), AUTH_TEXT.out);
+    assert.equal(local.map.has('gachaRecords'), false);
+});
+
+test('確認登出後登入服務始終沒回應：不清這台電腦的資料，也不顯示成未登入', async (t) => {
+    const home = openHome(t, { cache: CACHED_LOGIN, shared: SHARED });
+    const local = home.win.localStorage = memory(PENDING);
+    home.nodes['logout-btn'].fire('click');
+    await home.pass(40000);
+    assert.equal(home.win.signOuts, 0);
+    assert.match(home.text(), /還沒登出/);
+    assert.equal(home.nodes['google-login-btn'].style.display, 'none');
+    assert.deepEqual([...local.map], Object.entries(PENDING));
+});
+
+test('晚到的回報說本來就沒登入：不用再登出，畫面改成未登入', async (t) => {
+    const home = openHome(t, { cache: CACHED_LOGIN, shared: SHARED });
+    home.loadSdk();
+    home.nodes['logout-btn'].fire('click');
+    await home.pass(6000);
+    home.win.report(null);
+    await home.pass(200);
+    assert.equal(home.win.signOuts, 0);
+    assert.equal(home.text(), AUTH_TEXT.out);
+});
+
+test('送出登出後沒有回應：15 秒後說還沒登出，資料不清；之後才登出成功再清', async (t) => {
+    const home = openHome(t, { shared: SHARED });
+    const local = home.win.localStorage = memory(LEFT);
+    const alerts = [];
+    home.win.alert = (text) => alerts.push(text);
+    home.loadSdk();
+    await home.pass(200);
+    home.win.report(LOGGED_IN);
+    let finish;
+    home.win.signOut = () => new Promise((resolve) => { finish = resolve; });
+    home.nodes['logout-btn'].fire('click');
+    await home.pass(16000);
+    assert.match(alerts[0], /還沒登出/);
+    assert.equal(home.text(), AUTH_TEXT.in);
+    assert.deepEqual([...local.map], Object.entries(LEFT));
+    finish();
+    home.win.report(null);
+    assert.equal(home.text(), AUTH_TEXT.out);
+    assert.equal(local.map.has('gachaRecords'), false);
+});
+
+test('登出還在等服務時別的分頁換成另一個人登入：不登出那個人，也不清他的資料；認不出是不是同一個人時也不自動登出', async (t) => {
+    const { ms_toolbox_uid, ...oldCache } = CACHED_LOGIN;
+    for (const [cache, uid, late] of [[CACHED_LOGIN, 'other', true], [CACHED_LOGIN, 'other', false], [oldCache, 'me', true]]) {
+        const home = openHome(t, { cache, shared: SHARED });
+        const mine = Object.fromEntries(Object.entries(PENDING).map(([key, value]) => [key.replace(/me$/, uid), value === 'me' ? uid : value]));
+        const local = home.win.localStorage = memory(mine);
+        const alerts = [];
+        home.win.alert = (text) => alerts.push(text);
+        home.loadSdk();
+        home.nodes['logout-btn'].fire('click');
+        await home.pass(late ? 6000 : 500);
+        alerts.length = 0;
+        home.win.firebaseAuth.currentUser = { uid };
+        home.win.report({ uid, displayName: '後來的人', photoURL: '' });
+        await home.pass(500);
+        assert.equal(home.win.signOuts, 0);
+        assert.deepEqual([...local.map], Object.entries(mine));
+        assert.deepEqual([home.text(), home.nodes['user-display-name'].textContent], [AUTH_TEXT.in, '後來的人']);
+        assert.equal(alerts.length, 1);
+        assert.match(alerts[0], /還沒登出.*後來的人.*再按一次/);
+        home.nodes['logout-btn'].fire('click');   // 再按一次就是要登出現在這個人
+        await home.pass(200);
+        assert.equal(home.win.signOuts, 1);
+        t.mock.timers.reset();
+    }
+});
+
+test('送出登出後很久才完成，期間已換成另一個人登入：不清他的資料', async () => {
+    for (const next of [{ uid: 'me' }, null]) {
+        const local = memory(LEFT);
+        const window = { localStorage: local, sessionStorage: memory(), addEventListener() {} };
+        const document = { readyState: 'loading', addEventListener() {}, documentElement: { dataset: {}, setAttribute() {}, removeAttribute() {} }, querySelector: () => null, getElementById: () => null };
+        vm.runInNewContext(read('shared/shared.js'), { window, document, localStorage: local, setTimeout: () => 0, clearTimeout() {}, console, URL });
+        const auth = { currentUser: { uid: 'before' } };
+        assert.equal(await window.MSShared.signOutOfGoogle({ auth, signOut: async () => { auth.currentUser = next; }, asked: true }), null);
+        assert.equal(local.map.has('gachaRecords'), !!next);
+    }
 });

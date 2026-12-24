@@ -205,7 +205,7 @@ test('沒確認的記號只給同一個帳號用：登出、換帳號就清掉�
         assert.equal(p.log.downloads.length, 1, '還不確定有沒有刪到雲端：登出先備份');
         p.signIn('u');
         await p.clock.advance(60000);
-        assert.deepEqual(p.ids(), [1, 2], '登出後以雲端為準');
+        assert.deepEqual(p.ids(), [1], '登出前刪掉的有補回去，不會跑回來');
         assert.equal(p.world.get('v'), null);
     }
 });
@@ -418,4 +418,14 @@ test('空間滿時重新打開：之後的刪除、改名、清空都要有效�
         assert.equal(list(tab.page.records), expected.join(), name + '：畫面');
         assert.equal(list(p.world.get('u').records), expected.join(), name + '：雲端');
     }
+});
+
+test('紀錄裡雲端存不了的欄位會拿掉，不認得的正常欄位照留，之後照樣上傳', async () => {
+    const clock = createClock(), world = createWorld(), device = createDevice(clock);
+    const row = { id: 1, date: '2026-12-01', event: '活動', account: '大號', pulls: 1, notes: '', tag: '' };
+    const tab = openTab({ clock, world, device });
+    tab.signIn('u');
+    await clock.advance(3000);
+    const { records } = tab.page.sanitizeRecords([{ ...row, 壞的: [[1]], __x__: 1, '': 2, 新欄位: { a: [1] } }]);
+    assert.deepEqual(JSON.parse(JSON.stringify(records)), [{ ...row, 新欄位: { a: [1] } }]);
 });

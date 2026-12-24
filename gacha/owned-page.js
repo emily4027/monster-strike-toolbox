@@ -94,6 +94,10 @@
                     checkAuth();
                     showNotice('本機持有清單格式錯誤，未併入雲端。');
                 },
+                onImportFailed() {
+                    checkAuth();
+                    showNotice('這台裝置的本機持有清單太大或內容不正確，雲端沒有收下。本機清單還留著，雲端的清單照常使用。');
+                },
                 backup(cloud) {
                     checkAuth();
                     downloadJson(cloud, 'owned_cloud_backup_' + new Date().toISOString().replace(/[:.]/g, '-') + '.json');
@@ -151,6 +155,12 @@
             if (dialog.open) dialog.close();
             if (renameDialog?.open) renameDialog.close();
             if (batchDialog?.open) batchDialog.close();
+            select.replaceChildren();
+            document.getElementById('owned-batch-accounts')?.replaceChildren();
+            for (const id of ['owned-account-message', 'owned-rename-message', 'owned-rename-apply', 'owned-batch-scope', 'owned-batch-total']) {
+                const node = document.getElementById(id);
+                if (node) node.textContent = '';
+            }
             preview = null;
             savingEdits.clear();
             data = null;

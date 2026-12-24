@@ -5,6 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const clone = (v) => (v === null || v === undefined ? null : JSON.parse(JSON.stringify(v)));
 
+const Shared = require('../../shared/shared.js');
+
 function createClock() {
     let now = 1766000000000, seq = 0;
     const queue = [];
@@ -119,7 +121,7 @@ function compile(file) {
         bindStorageSync();
         initFirebaseAuth();
         window.__page = {
-            sync, tabState,
+            sync, tabState, sanitizeRecords,
             get records() { return records; },
             get status() { return cloudStatusText.textContent; },
             set editing(id) { editingRecordId = id; },
@@ -179,6 +181,13 @@ function openTab({ clock, world, device, ask = () => 'add', noLocks = false, mod
             },
             cancelLocalDataAsk: () => cancelAsk(),
             waitFor: async () => true,
+            ...(({ LIMITS, contentProblem, sizeProblem, importProblem }) => ({ LIMITS, contentProblem, sizeProblem, importProblem }))(Shared),
+            // 登出清理用真的程式，讀寫這台裝置的 localStorage
+            leaveAccountData: (id) => Shared.leaveAccountData(id, device.storageFor(tab)),
+            readParked: (id, uid) => Shared.readParked(id, uid, device.storageFor(tab)),
+            parkedOutdated: Shared.parkedOutdated,
+            dropParked: (id, uid) => Shared.dropParked(id, uid, device.storageFor(tab)),
+            clearSignedOutData: (own) => Shared.clearSignedOutData(own, { localStorage: device.storageFor(tab), sessionStorage: { length: 0 } }),
         },
         firebaseAuth: {}, db: {}, envAppId: 'test', onAuthStateChanged: (_, fn) => { auth = fn; }, signOut: async () => auth(null),
         doc: (_, ...parts) => parts.join('/'), ...cloudFor(world, clock, device),

@@ -20,11 +20,12 @@
 // firestoreTransact({ db, doc, runTransaction, appId, uid, check, before? }) → createCloudStore 要的 transact。
 //   check() 在登入者已變更時拋錯，每次讀寫前後都會呼叫。before(tx) 可在同一交易先讀別的文件，
 //   回傳的函式會在清單寫入後執行（一起提交）。cloudPath(appId, uid, name) 是文件路徑。
-// createCloudStore({ localStore, storage, key, uid?, locks?, transact, backup, confirmImport?, onInvalidLocal?, now? })
+// createCloudStore({ localStore, storage, key, uid?, locks?, transact, backup, confirmImport?, onInvalidLocal?, onImportFailed?, now? })
 //   → read(), save(base, edited), update(edit), importLocal()。
 //   update(edit) 在交易內用最新清單執行同步編輯函式，重試時可能重跑。key 須包含 appId 與登入 uid。
 //   uid 預設從 [appId, uid] 取出，其他格式用 key。已併入其他 uid 時，confirmImport({ uid, importedUids }) 回傳 Promise<boolean>；
 //   略過或拒絕確認時只讀雲端。遇本機格式錯誤時通知 onInvalidLocal() 並只讀雲端。
+//   雲端不收本機清單（例如太大）時通知 onImportFailed() 並只讀雲端，本機清單照留。
 //   transact(work) 以交易執行 work({ get(key), set(key, doc) })。
 //   文件 key 為 'accounts' 或帳號 id。get 回傳文件物件或 null，set 暫存待提交的文件。
 //   backup(cloud) 在既有雲端帳號且匯入有變更時於提交前執行，失敗會阻止提交。
@@ -38,6 +39,9 @@
     const IMPORTED_UIDS_KEY = LOCAL_KEY + '.importedUids';
     const ACCOUNT_FIELDS = ['name', 'gachaNames', 'order', 'state'];
     const UNIT_FIELDS = ['name', 'cid', 'tags', 'from', 'state'];
+    const ORDER_MAX = 1000000;       // 排序值實際是第幾個帳號
+    const CLOUD_ID_MAX = 1400;       // 雲端文件名稱上限 1,500 位元組，扣掉前綴 (和 shared.js 的 LIMITS.id 相同)
+    const IMPORT_REFUSED = ['roster-invalid', 'invalid-argument', 'permission-denied', 'resource-exhausted'];
     const emptyRoster = () => ({ accounts: [], units: {} });
     const validId = (id, prefix) => typeof id === 'string' && new RegExp('^' + prefix + '_[\\w-]+$').test(id);
     const makeId = (prefix, token) => {
@@ -53,9 +57,15 @@
     const ordered = (accounts) => [...accounts].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
     function addAccount(data, { id, name, now }) {
         if (!validId(id, 'a') || data.accounts.some((account) => account.id === id)) throw new Error('帳號識別字無效或重複');
-        const order = Math.max(-1, ...data.accounts.map((account) => account.order)) + 1;
+        let { accounts } = data;
+        let order = Math.max(-1, ...accounts.map((account) => account.order)) + 1;
+        if (order > ORDER_MAX) {   // 排序值大得不正常：照目前的順序重新編號
+            const positions = new Map(ordered(accounts).map((account, index) => [account.id, index]));
+            accounts = accounts.map((account) => ({ ...account, order: positions.get(account.id), updatedAt: now }));
+            order = accounts.length;
+        }
         const account = { id, name: cleanName(name), gachaNames: [], order, state: 'owned', updatedAt: now };
-        return { ...data, accounts: [...data.accounts, account] };
+        return { ...data, accounts: [...accounts, account] };
     }
 
     function updateAccount(data, id, changes, now) {
@@ -262,6 +272,17 @@
             && typeof row.from.name === 'string' && Number.isSafeInteger(row.from.k))))
         && new Set(rows.map((row) => row.id)).size === rows.length;
 
+    // 以前存進去的數字超出範圍：讀的時候換成可用的值，不讓整份清單打不開，下次儲存就會改好
+    const repairAccounts = (rows) => (Array.isArray(rows) ? rows.map((row) => (typeof row?.order === 'number'
+        && !Number.isSafeInteger(row.order) ? { ...row, order: ORDER_MAX } : row)) : rows);
+    const repairUnits = (rows) => (Array.isArray(rows) ? rows.map((row) => (typeof row?.from?.k === 'number'
+        && !Number.isSafeInteger(row.from.k) ? { ...row, from: { ...row.from, k: Number.MAX_SAFE_INTEGER } } : row)) : rows);
+    // 寫入前用讀取時的同一套規則檢查，不會存進一份之後讀不出來的清單
+    function assertRoster(data) {
+        if (validAccounts(data.accounts) && Object.values(data.units).every(validUnits)) return data;
+        throw Object.assign(new Error('持有清單的內容不正確，沒有儲存。'), { code: 'roster-invalid' });
+    }
+
     class LocalRosterFormatError extends Error {
         constructor() {
             super('本機清單格式錯誤');
@@ -274,7 +295,9 @@
 
     function parseRoster(raw) {
         if (raw === null) return emptyRoster();
-        const roster = parseJson(raw);
+        const parsed = parseJson(raw);
+        const roster = isObject(parsed) && isObject(parsed.units) ? { ...parsed, accounts: repairAccounts(parsed.accounts),
+            units: Object.fromEntries(Object.entries(parsed.units).map(([id, units]) => [id, repairUnits(units)])) } : parsed;
         if (!isObject(roster) || !validAccounts(roster.accounts) || !isObject(roster.units)
             || Object.entries(roster.units).some(([id, units]) =>
                 !roster.accounts.some((account) => account.id === id) || !validUnits(units))) {
@@ -320,7 +343,7 @@
         const read = () => parseRoster(storage.getItem(LOCAL_KEY));
         function save(base, edited) {
             return withLock(locks, LOCAL_KEY, () => {
-                const data = mergeRoster(base, edited, read());
+                const data = assertRoster(mergeRoster(base, edited, read()));
                 storage.setItem(LOCAL_KEY, JSON.stringify(data));
                 return data;
             });
@@ -341,7 +364,7 @@
         const update = (edit) => withLock(locks, LOCAL_KEY, () => {
             const base = read();
             const data = edit(base);
-            if (data !== base) storage.setItem(LOCAL_KEY, JSON.stringify(data));
+            if (data !== base) storage.setItem(LOCAL_KEY, JSON.stringify(assertRoster(data)));
             return data;
         });
         return { read, save, update, resetCorrupt, hasImported: () => importedUids(storage).size > 0 };
@@ -374,34 +397,41 @@
     }
 
     function createCloudStore({
-        localStore, storage, key, uid = uidFromKey(key), locks, transact, backup, confirmImport, onInvalidLocal, now = Date.now
+        localStore, storage, key, uid = uidFromKey(key), locks, transact, backup, confirmImport, onInvalidLocal, onImportFailed, now = Date.now
     }) {
         const importKey = IMPORT_PREFIX + key;
         const locked = (task) => withLock(locks, LOCAL_KEY + '.cloud.' + key, task);
 
         async function readCloud(transaction, localAccounts = []) {
             const accountDoc = await transaction.get('accounts');
-            const accounts = readRows(accountDoc, 'accounts', validAccounts);
+            const accounts = readRows(accountDoc, 'accounts', repairAccounts, validAccounts);
             // 合併只會保留本機或雲端仍列出的帳號，寫入前先讀這些帳號的全部角色文件。
-            const ids = new Set([...accounts, ...localAccounts].map(({ id }) => id));
+            // 識別字太長的帳號在雲端不可能有角色文件，跳過它，其他帳號照常讀。
+            const ids = new Set([...accounts, ...localAccounts].map(({ id }) => id).filter((id) => id.length <= CLOUD_ID_MAX));
             const unitDocs = new Map(await Promise.all(Array.from(ids, async (id) => [id, await transaction.get(id)])));
             const units = {};
             for (const [id, doc] of unitDocs) {
-                const list = readRows(doc, 'units', validUnits);
+                const list = readRows(doc, 'units', repairUnits, validUnits);
                 if (list.length) units[id] = list;
             }
             return { data: { accounts, units }, accountDoc, unitDocs };
         }
 
-        function readRows(doc, field, validate) {
+        function readRows(doc, field, repair, validate) {
             if (doc === null) return [];
-            if (!Number.isSafeInteger(doc.version) || doc.version < 0 || !validate(doc[field])) {
+            const rows = repair(doc[field]);
+            if (!Number.isSafeInteger(doc.version) || doc.version < 0 || !validate(rows)) {
                 throw new Error('雲端持有清單格式錯誤');
             }
-            return doc[field];
+            return rows;
         }
 
         function writeCloud(transaction, remote, data) {
+            assertRoster(data);
+            const existing = new Set(remote.data.accounts.map(({ id }) => id));
+            if (data.accounts.some(({ id }) => id.length > CLOUD_ID_MAX && (!existing.has(id) || data.units[id]))) {
+                throw Object.assign(new Error('帳號識別字太長，雲端無法儲存。'), { code: 'roster-invalid' });
+            }
             const lastUpdated = now();
             function write(key, oldDoc, field, rows) {
                 if (same(oldDoc?.[field] || [], rows)) return;
@@ -464,7 +494,7 @@
                     && await confirmImport?.({ uid, importedUids: [...previousUids] }) !== true) return;
 
                 let backedUp;
-                const data = await transact(async (tx) => {
+                const merge = transact(async (tx) => {
                     const remote = await readCloud(tx, local.accounts);
                     const merged = mergeLocalIntoCloud(local, remote.data, imported);
                     if (!same(remote.data, merged)) {
@@ -477,6 +507,16 @@
                     }
                     return merged;
                 });
+                let data;
+                try {
+                    data = await merge;
+                } catch (cause) {
+                    // 雲端不收這份本機清單，再試也一樣：先照常使用雲端清單。連讀都讀不到就由 read() 回報。
+                    if (!IMPORT_REFUSED.includes(cause?.code)) throw cause;
+                    const cloud = await read();
+                    onImportFailed?.();
+                    return cloud;
+                }
 
                 // 只記錄這次成功匯入的本機內容。雲端資料留在雲端與本分頁記憶體。
                 previousUids.add(uid);
@@ -490,7 +530,7 @@
     }
 
     const api = {
-        LOCAL_KEY, emptyRoster, makeId, ordered, addAccount, renameAccount, moveAccount, trashAccount, restoreAccount,
+        LOCAL_KEY, CLOUD_ID_MAX, emptyRoster, makeId, ordered, addAccount, renameAccount, moveAccount, trashAccount, restoreAccount,
         addUnit, addGachaUnits, renameUnit, setUnitTags, trashUnit, restoreUnit, characterId, mergeRoster, mergeLocalIntoCloud,
         createLocalStore, createCloudStore, firestoreTransact, cloudPath, LocalRosterFormatError
     };

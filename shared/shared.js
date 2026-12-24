@@ -321,9 +321,224 @@
         }
     }
 
-    async function signOutOfGoogle({ auth, signOut }) {
+    // =====================================================
+    // 登出後不把帳號的資料留在這台電腦（未登入時自己記的沒有主人，不動）。
+    // 還沒存到雲端的不能不見：收進 parked，畫面看不到；同一個帳號登入、載入雲端後由工具併回去 (readParked／dropParked)。
+    // 每次載入帳號資料都有一個編號 (line)，收起來時帶著走：別的頁還登入著、繼續改時，靠它接著改同一份 (parkedSlot)，
+    // 上傳成功就拿掉，不會留下舊的一份，下次登入又蓋掉新的。
+    // =====================================================
+    const ACCOUNT_DATA = {
+        gacha: { name: '抽卡統計', data: 'gachaRecords', owner: 'ms.gacha.last_uid', unsynced: 'ms.gacha.unsynced', emptied: 'ms.gacha.emptied',
+            edit: 'ms.gacha.signed_edit', base: 'ms.gacha.sync_base.', stamp: 'ms.gacha.sync_stamp.', parked: 'ms.gacha.parked.', line: 'ms.gacha.line', done: 'ms.gacha.lines_done',
+            sent: 'ms.gacha.sent.', others: ['ms.gacha.sent.', 'gacha_sync_base_v1_'], migrated: 'ms.gacha.migrated' },
+        bond: { name: '羈絆場次', data: 'bond_tracker_data_v1', owner: 'bond_last_uid_v1', unsynced: 'bond_unsynced_v1', emptied: 'bond_emptied_v1',
+            edit: 'bond_signed_edit_v1', base: 'bond_sync_base_v1_', stamp: 'bond_sync_stamp_v1_', parked: 'bond_parked_v1_', line: 'bond_line_v1', done: 'bond_lines_done_v1', others: [] },
+    };
+    const FRUIT_DRAFT = 'ms.fruit.cloud_draft_';   // 果實的草稿本來就綁帳號、畫面看不到，下次登入自動補存
+    const ACCOUNT_CACHES = ['ms_toolbox_', 'gacha_user_cache_', 'gacha_cloud_data_', 'bond_user_cache_', 'fruit_user_cache_', 'fruit_data_cache_', 'fruit_slot_list_cache_', 'fruit_names_cache_'];
+    const parseJson = (text) => { try { return JSON.parse(text); } catch (e) { return null; } };
+    const storageKeys = (storage) => Array.from({ length: storage.length }, (_, i) => storage.key(i));
+    // 登入著、還沒載入到雲端時改的：{ uid 誰改的, before 改之前這台電腦自己的資料, line }
+    const signedEdit = (tool, storage) => { const edit = parseJson(storage.getItem(tool.edit)); return edit && typeof edit.uid === 'string' ? edit : null; };
+
+    // 這台電腦上，這個帳號還有哪些工具的修改沒存到雲端
+    function unsyncedTools(storage, uid) {
+        const found = [];
         try {
-            await signOut(auth);
+            for (const tool of Object.values(ACCOUNT_DATA)) {
+                const mine = storage.getItem(tool.owner) === uid || signedEdit(tool, storage)?.uid === uid;
+                if ((mine && storage.getItem(tool.unsynced) === '1') || storage.getItem(tool.parked + uid) !== null) found.push(tool.name);
+            }
+            if (storageKeys(storage).some((key) => key.startsWith(FRUIT_DRAFT) && parseJson(storage.getItem(key))?.uid === uid)) found.push('果實分配');
+        } catch (error) { console.warn('無法檢查未上傳的修改', error); }
+        return found;
+    }
+
+    const newLine = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+
+    // 收起來的資料：每個帳號一個清單，每份 { line, data, base, before, stamp, sent, emptied, unsynced } 都是原字串。
+    // io：{ get, set, remove }，鍵用 ACCOUNT_DATA 裡的全名
+    function parkedSlot(id, io) {
+        const tool = ACCOUNT_DATA[id];
+        const read = (uid) => {
+            const list = parseJson(io.get(tool.parked + uid));
+            return Array.isArray(list) ? list.filter((item) => item && typeof item.data === 'string') : [];
+        };
+        const save = (uid, list) => (list.length ? io.set(tool.parked + uid, JSON.stringify(list)) : io.remove(tool.parked + uid));
+        const doneLines = () => { const list = parseJson(io.get(tool.done)); return Array.isArray(list) ? list : []; };
+        // 這些編號的資料都處理好了 (上傳或併回)：還拿著舊內容的分頁看到就不會再拿來上傳
+        const finish = (lines) => {
+            if (!lines.some(Boolean)) return;
+            try { io.set(tool.done, JSON.stringify([...new Set([...doneLines(), ...lines.filter(Boolean)])].slice(-50)), { silent: true }); }
+            catch (error) { /* 空間滿：只是少記一筆 */ }
+        };
+        return {
+            read, finish, newLine,
+            finished: (line) => doneLines().includes(line),
+            find: (uid, line) => (line && read(uid).find((item) => item.line === line)) || null,
+            put(uid, line, fields) {
+                const list = read(uid);
+                const old = list.find((item) => item.line === line);
+                // born：同一批拿掉後又重新建的算另一份，分頁才知道不是自己看過的那份
+                const next = { born: newLine(), ...old, ...fields, line };
+                // 補存時後面的為準：內容有變才移到最後
+                return save(uid, old && old.data === next.data ? list.map((item) => (item === old ? next : item)) : [...list.filter((item) => item !== old), next]);
+            },
+            drop(uid, line) { save(uid, read(uid).filter((item) => item.line !== line)); finish([line]); },
+            dropAll(uid) { finish(read(uid).map((item) => item.line)); io.remove(tool.parked + uid); },
+        };
+    }
+    // 舊版頁面留下的，雲端在那之後又更新過：可能就是那個頁面自己上傳的，再併進去會把舊的蓋回來
+    const parkedOutdated = (item, stamp) => !!item.legacy && !!stamp && stamp.updatedAt > item.at;
+    const slotIn = (id, storage) => parkedSlot(id, { get: (key) => storage.getItem(key), set: (key, value) => storage.setItem(key, value), remove: (key) => storage.removeItem(key) });
+
+    // 把一個工具裡屬於帳號的資料清掉，回傳有沒有收起還沒上傳的修改。收不起來 (空間滿) 就 throw，什麼都不清
+    function leaveAccountData(id, storage = root.localStorage) {
+        const tool = ACCOUNT_DATA[id];
+        if (tool.migrated && storage.getItem(tool.migrated) === null) return false;   // 還是舊鍵名：打開該工具搬移時再處理
+        const owner = storage.getItem(tool.owner);
+        const edit = owner ? null : signedEdit(tool, storage);
+        const uid = owner || edit?.uid;
+        const data = storage.getItem(tool.data);
+        const parked = !!uid && data !== null && (!!edit || storage.getItem(tool.unsynced) === '1');
+        const slot = slotIn(id, storage);
+        const line = owner ? storage.getItem(tool.line) : edit?.line;
+        if (parked) {
+            const get = (key) => (key ? storage.getItem(key) : null);
+            slot.put(uid, line && !slot.find(uid, line) ? line : newLine(), {
+                data, base: get(tool.base + uid), before: edit?.before ?? null, stamp: get(tool.stamp + uid),
+                sent: get(tool.sent && tool.sent + uid), emptied: get(tool.emptied), unsynced: '1',
+                // 沒有編號＝更新前就開著的舊版頁面存的：它可能還開著、自己會上傳，但不會來拿掉這一份 (見 parkedOutdated)
+                ...(line ? {} : { legacy: true, at: Date.now() }),
+            });
+        } else if (uid) slot.finish([line]);
+        if (uid) {
+            // 先拿掉主人：別的分頁看到就不會再把資料寫回來
+            [tool.owner, tool.edit, tool.emptied, tool.line].forEach((key) => storage.removeItem(key));
+            if (edit?.before) storage.setItem(tool.data, edit.before);
+            else [tool.data, tool.unsynced].forEach((key) => storage.removeItem(key));
+        }
+        const copies = [tool.base, tool.stamp, ...tool.others];
+        storageKeys(storage).filter((key) => copies.some((prefix) => key.startsWith(prefix))).forEach((key) => storage.removeItem(key));
+        return parked;
+    }
+
+    const readParked = (id, uid, storage = root.localStorage) => slotIn(id, storage).read(uid);
+    const dropParked = (id, uid, storage = root.localStorage) => slotIn(id, storage).dropAll(uid);
+
+    // 已經沒有人登入：清掉各工具留下的帳號資料。own：呼叫的工具自己的由它處理 (可能要先下載備份)
+    function clearSignedOutData(own, win = root) {
+        for (const id of Object.keys(ACCOUNT_DATA)) {
+            if (id === own) continue;
+            try { leaveAccountData(id, win.localStorage); } catch (error) { console.warn('登出後沒清乾淨', id, error); }
+        }
+        try {
+            storageKeys(win.sessionStorage).filter((key) => ACCOUNT_CACHES.some((prefix) => key.startsWith(prefix))).forEach((key) => win.sessionStorage.removeItem(key));
+        } catch (error) { console.warn('登出後沒清掉快取', error); }
+    }
+
+    // 登出前的說明：別的工具還有修改沒存到雲端 (要打開那個工具才能補傳)。都存好了回傳 ''
+    function unsyncedNote(uid, own, win = root) {
+        const mine = ACCOUNT_DATA[own]?.name || (own === 'fruit' ? '果實分配' : '');
+        const names = uid && win ? unsyncedTools(win.localStorage, uid).filter((name) => name !== mine) : [];
+        return names.length ? `「${names.join('、')}」還有修改沒存到雲端。\n\n` +
+            '按「確定」：登出。這些修改會收在這台電腦（畫面看不到），下次用同一個帳號登入、打開該工具時自動補存。\n' +
+            '按「取消」：不登出。可以先打開該工具，等它顯示已同步再登出。' : '';
+    }
+
+    // =====================================================
+    // 載入備份前的共用檢查：首頁還原、抽卡、果實、羈絆都用同一份。
+    // 上限都比真實用量大很多，只擋會讓頁面停住、或雲端存不進去的檔案；超過就整份不載入，不會只載一半。
+    // =====================================================
+    const LIMITS = {
+        text: 2000, fieldBytes: 1500, note: 20000, depth: 20, records: 50000,
+        accounts: 500, units: 10000, id: 1400, number: 1000000,   // id 和 owned.js 的 CLOUD_ID_MAX 相同；升級存檔產生的帳號編號會有好幾百字
+        saves: 200, characters: 5000, cells: 20, options: 3000000,
+        bondAccounts: 100, members: 2000, bonds: 50, history: 10000,
+    };
+    const byteLength = (text) => text.length + (text.match(/[^\x00-\x7f]/g) || []).length * 2;
+    const listOf = (value) => (Array.isArray(value) ? value : []);
+    const valuesOf = (value) => (value && typeof value === 'object' ? Object.values(value) : []);
+    const over = (count, limit, what) => (count > limit ? `${what}太多（${count.toLocaleString()}，上限 ${limit.toLocaleString()}）` : '');
+    const firstProblem = (rows, check) => { for (const row of rows) { const problem = check(row); if (problem) return problem; } return ''; };
+
+    // 雲端存不進去的內容：文字太長、清單裡直接放清單、空白或 __ 開頭又結尾的欄位名稱
+    function contentProblem(value, key = '', depth = 0) {
+        if (typeof value === 'string') return value.length > (key === 'notes' || key === 'note' ? LIMITS.note : LIMITS.text) ? '有一段文字太長' : '';
+        if (!value || typeof value !== 'object') return '';
+        if (depth > LIMITS.depth) return '內容的層數太多';
+        if (Array.isArray(value)) return firstProblem(value, (item) => (Array.isArray(item) ? '有雲端存不了的內容' : contentProblem(item, key, depth + 1)));
+        return firstProblem(Object.entries(value), ([name, item]) => (!name || /^__.*__$/.test(name) || byteLength(name) > LIMITS.fieldBytes
+            ? '有雲端存不了的名稱' : contentProblem(item, name, depth + 1)));
+    }
+
+    const ownedProblem = ({ accounts, units }) => {
+        const longId = (row) => String(row?.id ?? '').length > LIMITS.id;
+        const rows = Object.values(units || {});
+        return over(listOf(accounts).length, LIMITS.accounts, '持有帳號')
+            || firstProblem(rows, (list) => over(listOf(list).length, LIMITS.units, '一個帳號的角色'))
+            || (listOf(accounts).some(longId) || rows.some((list) => listOf(list).some(longId)) ? '帳號或角色的編號不正常' : '');
+    };
+    // 帳號的順序、角色是第幾隻：以前存壞的數字會跟著備份出來，匯入時換成可用的值，不整份拒絕 (讀取時 owned.js 也會修)
+    const badNumber = (value) => typeof value === 'number' && !(Number.isSafeInteger(value) && Math.abs(value) <= LIMITS.number);
+    const repairOwnedAccounts = (rows) => (Array.isArray(rows) ? rows.map((row) => (badNumber(row?.order) ? { ...row, order: LIMITS.number } : row)) : rows);
+    const repairOwnedUnits = (rows) => (Array.isArray(rows) ? rows.map((row) => (badNumber(row?.from?.k)
+        ? { ...row, from: { ...row.from, k: Number.MAX_SAFE_INTEGER } } : row)) : rows);
+    // 每個角色的下拉選單都列出全部果實：角色數 × 果實名稱總長就是頁面要畫的量
+    function fruitProblem(save) {
+        const characters = [save.units, save.storageUnits, save.characters, save.storageCharacters].reduce((sum, rows) => sum + listOf(rows).length, 0);
+        const cells = ['unitFruits', 'storageUnitFruits', 'unitObtained', 'fruitAssignments', 'storageAssignments', 'fruitObtained'].map((field) => valuesOf(save[field]));
+        const tooMany = over(characters, LIMITS.characters, '角色')
+            || firstProblem(cells, (rows) => over(rows.length, LIMITS.characters * 2, '角色的果實分配'))
+            || firstProblem(cells.flat(), (row) => over(listOf(row).length, LIMITS.cells, '一個角色的果實格'));
+        if (tooMany) return tooMany;
+        // 分類裡重複的名稱在選單裡也各佔一列，照實際筆數算
+        const options = valuesOf(save.fruitCategories).flat();
+        const assigned = new Set(cells.flat().flatMap(listOf).filter((name) => typeof name === 'string'));
+        options.forEach((name) => assigned.delete(name));
+        const names = [...options, ...assigned];
+        const length = names.reduce((sum, name) => sum + 20 + (typeof name === 'string' ? name : JSON.stringify(name) || '').length, 0);
+        return Math.max(characters, 1) * length > LIMITS.options ? `果實種類太多（${characters.toLocaleString()} 個角色、${names.length.toLocaleString()} 種果實）` : '';
+    }
+    const bondProblem = ({ accounts, roster }) => over(listOf(accounts).length, LIMITS.bondAccounts, '帳號')
+        || over(listOf(roster).reduce((sum, row) => sum + Math.max(1, listOf(row?.members).length), 0), LIMITS.members, '隊友')
+        || firstProblem(listOf(accounts), (row) => over(listOf(row?.bonds).length, LIMITS.bonds, '一個帳號的隊友'))
+        || over(listOf(accounts).reduce((sum, row) => sum + listOf(row?.history).length, 0), LIMITS.history, '羈絆的歷史紀錄');
+
+    // kind：gacha（紀錄陣列）、owned（{ accounts, units }）、fruit（一個存檔）、bond。回傳白話原因，沒問題回傳 ''
+    // sizeProblem 只看數量（開頁時也用）；importProblem 另外檢查內容（載入備份時用）
+    function sizeProblem(kind, data) {
+        if (kind === 'gacha') return over(listOf(data).length, LIMITS.records, '紀錄');
+        if (!data || typeof data !== 'object') return '';
+        if (kind === 'owned') return ownedProblem(data);
+        if (kind === 'fruit') return fruitProblem(data);
+        return kind === 'bond' ? bondProblem(data) : '';
+    }
+    function importProblem(kind, data) {
+        const snapshot = kind === 'fruit' && data?.ownedSnapshot;
+        return sizeProblem(kind, data) || (snapshot && sizeProblem('owned', { accounts: [snapshot.account], units: [snapshot.units] })) || contentProblem(data);
+    }
+
+    const SIGN_OUT_WAIT_MS = 15000;
+    const NOT_SIGNED_OUT = '還沒登出：登入服務沒有回應，你的帳號仍是登入狀態。請稍後再按一次「登出」，或重新整理頁面後再試。';
+    // 一直沒回應就回傳 false (還沒登出)；之後才登出成功的，由各頁收到登入狀態改變時清理
+    function signOutInTime(auth, signOut) {
+        let timer;
+        return Promise.race([
+            Promise.resolve(signOut(auth)).then(() => true),
+            new Promise((resolve) => { timer = setTimeout(() => resolve(false), SIGN_OUT_WAIT_MS); }),
+        ]).finally(() => clearTimeout(timer));
+    }
+    // own：在哪個工具裡按的登出 (它自己的修改已經處理過)；asked：呼叫端已經問過
+    async function signOutOfGoogle({ auth, signOut, own, asked = false }) {
+        const uid = auth?.currentUser?.uid;
+        try {
+            const note = asked ? '' : unsyncedNote(uid, own);
+            if (note && !root.confirm(note)) return '已取消，沒有登出。';
+            if (!(await signOutInTime(auth, signOut))) return NOT_SIGNED_OUT;
+            // 很久才完成、期間已換成別人登入：留下的是那個人的資料，不清
+            const now = auth?.currentUser?.uid;
+            if (root && (!now || now === uid)) clearSignedOutData(own);
             return null;
         } catch (error) {
             console.error('登出失敗', error);
@@ -465,7 +680,7 @@
     }
 
     const api = {
-        PATHS, waitFor, readsLiveShared, setLiveShared, loadSharedDoc, recoverLateLogin, loginErrorMessage, signInWithGoogle, signOutOfGoogle, bindLogin, askLocalData, cancelLocalDataAsk, TOOLS_URL, escapeHtml,
+        PATHS, waitFor, readsLiveShared, setLiveShared, loadSharedDoc, recoverLateLogin, loginErrorMessage, signInWithGoogle, signOutOfGoogle, signOutInTime, NOT_SIGNED_OUT, unsyncedTools, unsyncedNote, leaveAccountData, parkedSlot, parkedOutdated, readParked, dropParked, clearSignedOutData, LIMITS, contentProblem, sizeProblem, importProblem, repairOwnedAccounts, repairOwnedUnits, bindLogin, askLocalData, cancelLocalDataAsk, TOOLS_URL, escapeHtml,
         filterValidTools, buildToolboxMenuHtml, renderToolboxMenu, loadToolboxMenu,
         initToolboxFloat,
         THEME_KEY, normalizeTheme, getThemePref, applyTheme, setThemePref, buildThemeSwitchHtml, initThemeSwitch,

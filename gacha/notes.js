@@ -27,6 +27,7 @@
     const SEP = '[,，、;；+\\s]';
     const SPLIT_RE = /[,，、;；+\s]+/;
     const TOKEN_END = '(?=$|' + SEP + ')';
+    const QUANTITY_AT = new RegExp('[*×xX]\\d+' + TOKEN_END, 'y');
 
     function normalizeCharacterInput(input) {
         return String(input)
@@ -40,10 +41,30 @@
             .replace(/([*×])\s+(?=\d)/g, '$1')
             .replace(/(^|\s)([xX])\s+(?=\d)/g, '$1$2')
             // 「亞森 *2」「亞森 x2」「亞森 2隻」：數量黏回前一個角色
-            .replace(new RegExp('\\s+(?=[*×xX]\\d+' + TOKEN_END + ')', 'g'), '')
+            .replace(/\s+/g, (space, at, text) => {   // 整段空白一次看完，空白很長也不會變慢
+                QUANTITY_AT.lastIndex = at + space.length;
+                return QUANTITY_AT.test(text) ? '' : space;
+            })
             .replace(new RegExp('([^\\d\\s])\\s+(?=\\d+[隻體個]' + TOKEN_END + ')', 'g'), '$1*')   // 補上 *，「赫拉X 2隻」的 X 才不會被當成乘號
             // 開頭或分隔符號後的「2隻 亞森」→「2隻亞森」
             .replace(/(^|[,，、;；+])\s*(\d+[隻體個])\s+(?=[^\s\d])/g, '$1$2');
+    }
+
+    // 結尾的數量：「亞森*2」「亞森x2」「亞森2隻」→ { name, count }；沒有寫數量回傳 null。
+    // x 只認一個，「赫拉X*2」是「赫拉X」×2 (果實分配、轉蛋資料庫的解析要一起改)
+    // 從尾端往前找，名稱或數字很長也只看一遍
+    function splitTrailingCount(p) {
+        const end = /[隻體個]$/.test(p) ? p.length - 1 : p.length;
+        let digits = end;
+        while (digits > 0 && p[digits - 1] >= '0' && p[digits - 1] <= '9') digits--;
+        if (digits === end) return null;
+        let cut = digits;
+        while (cut > 0 && /[*×]/.test(p[cut - 1])) cut--;
+        if (cut === digits && /[xX]/.test(p[cut - 1] || '')) cut--;
+        cut = Math.max(cut, 1);   // 名稱至少一個字
+        if (cut >= digits && end === p.length) return null;   // 「亞森5」：沒有乘號也沒有單位，數字是名稱的一部分
+        if (cut >= end) return null;
+        return { name: p.slice(0, cut).trim(), count: parseInt(p.slice(Math.max(cut, digits), end), 10) };
     }
 
     // 解析一項：回傳 { name, count }；單獨的乘數 (*2) 回傳 { multiplier }
@@ -51,9 +72,9 @@
         let m = p.match(/^[*×xX](\d+)$/);
         if (m) return { multiplier: parseInt(m[1], 10) };
 
-        // 名稱在前：亞森*2、亞森x2、亞森2隻；x 只認一個，「赫拉X*2」是「赫拉X」×2 (果實分配、轉蛋資料庫的解析要一起改)
-        m = p.match(/^(.+?)(?:(?:[*×]+|[xX])(\d+)[隻體個]?|(\d+)[隻體個])$/);
-        if (m) return { name: m[1].trim(), count: parseInt(m[2] || m[3], 10) };
+        // 名稱在前：亞森*2、亞森x2、亞森2隻
+        const trailing = splitTrailingCount(p);
+        if (trailing) return trailing;
 
         // 數量在前：2*亞森、2x亞森、2隻亞森 (名稱 1 個字以上)；2亞森 (名稱 2 個字以上)
         m = p.match(/^(\d+)(?:[*×xX]|[隻體個])(.+)$/);
@@ -68,7 +89,7 @@
     // 解析成 [{ name, count }]：同名角色合併，依數量由多到少排序
     function parseCharacterList(input, tag) {
         if (!input) return [];
-        const list = [];
+        const list = new Map();
         let last = null;   // 上一項加到哪個角色、加了多少 (給單獨的 *2 用)
 
         normalizeCharacterInput(input).split(SPLIT_RE).forEach((part) => {
@@ -88,13 +109,13 @@
             if (!name || !(count > 0)) { last = null; return; }
             if (tag === 'orb' && /^\d+$/.test(name)) name += '顆';
 
-            let entry = list.find((c) => c.name === name);
+            let entry = list.get(name);
             if (entry) entry.count += count;
-            else list.push(entry = { name, count });
+            else list.set(name, entry = { name, count });
             last = { entry, added: count };
         });
 
-        return list.filter((c) => c.count > 0).sort((a, b) => b.count - a.count);
+        return [...list.values()].filter((c) => c.count > 0).sort((a, b) => b.count - a.count);
     }
 
     // 名冊裡有 100 多個名稱含空白 (例：糸師 凜)，手打或貼上時空白會被當成分隔符號拆成兩隻。

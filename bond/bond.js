@@ -1050,6 +1050,71 @@
 
     const mergeData = (base, local, remote) => mergeRecords(recordMap(base), recordMap(local), recordMap(remote));
 
+    const parentOf = (key, value) => (key.startsWith('m:') ? 'p:' + value.playerId : /^[bh]:/.test(key) ? 'a:' + value.accountId : null);
+    // 替底下的紀錄補上所屬的玩家、帳號，不然會跟著不見
+    function addParents(map, from) {
+        for (const [key, value] of [...map]) {
+            const parent = parentOf(key, value);
+            if (parent && !map.has(parent)) { const row = from.map((m) => m.get(parent)).find(Boolean); if (row) map.set(parent, row); }
+        }
+        return map;
+    }
+    const fromMap = (map) => unflatten([...map].map(([key, value]) => ({ key, value })));
+
+    // known 是已經交出去的內容：把 known → data 的修改改接到 base 上。回傳新的內容與起點
+    function rebaseEdits(known, data, base) {
+        const [k, d, b] = [known, data, base].map(recordMap);
+        const next = new Map(b), origin = new Map(b);
+        for (const key of new Set([...k.keys(), ...d.keys()])) {
+            if (sameRecord(k.get(key), d.get(key)) || sameRecord(d.get(key), next.get(key))) continue;
+            if (d.has(key)) next.set(key, d.get(key)); else next.delete(key);
+            if (k.has(key)) origin.set(key, k.get(key));   // 是接著交出去的樣子改的
+        }
+        // 起點還沒有的玩家、帳號：底下的一起帶上
+        for (const [map, from] of [[next, d], [origin, k]]) {
+            for (const [key, value] of from) {
+                const parent = parentOf(key, value);
+                if (parent && !b.has(parent) && map.has(parent)) map.set(key, value);
+            }
+        }
+        return { data: fromMap(addParents(next, [d])), base: fromMap(addParents(origin, [k])) };
+    }
+
+    // 兩個分頁各自從不同的雲端版本改下來、不是接著對方改的：逐筆看誰有還沒上傳的修改。
+    // 只有一邊改 → 用改的那邊；都沒改 → 用雲端版本比較新的那邊 (newer：mine 比較新)；兩邊都改 → 以 mine 為準
+    function mergeCopies(mine, other, newer) {
+        const maps = [mine.data, mine.base, other.data, other.base].map(recordMap);
+        const out = new Map();
+        for (const key of new Set(maps.flatMap((map) => [...map.keys()]))) {
+            const [m, mBase, o, oBase] = maps.map((map) => map.get(key));
+            const mChanged = !sameRecord(m, mBase), oChanged = !sameRecord(o, oBase);
+            const latest = newer ? mBase : oBase;
+            let value = latest;
+            if (mChanged && oChanged) value = m || o;
+            else if (mChanged || oChanged) {
+                value = mChanged ? m : o;
+                if (!value && !sameRecord(latest, mChanged ? mBase : oBase)) value = latest;   // 刪掉的那筆在比較新的版本裡被改過
+            }
+            if (value) out.set(key, value);
+        }
+        for (const [key, value] of [...out]) {   // 一邊刪了玩家、另一邊替他加或改了遊戲帳號 → 玩家跟著留下
+            if (key.startsWith('m:')) addParents(out, maps.filter((map) => map.get(key) === value));
+        }
+        return fromMap(out);
+    }
+
+    // 接著上次看到的 last 改的：mine 裡就是雲端內容 (clean) 的那幾筆，自己沒改，theirs 剛改的為準。
+    // older：theirs 沒改過、而且來自比較舊的雲端版本 (theirsClean) 的那幾筆，仍用 mine
+    function mergeSeen(last, clean, mine, theirs, theirsClean, older) {
+        const [l, c, m, t, tc] = [last, clean, mine, theirs, theirsClean].map(recordMap);
+        for (const [key, value] of [...m]) {
+            if (!t.has(key) || !sameRecord(value, c.get(key)) || sameRecord(t.get(key), l.get(key))) continue;
+            if (older && sameRecord(t.get(key), tc.get(key))) continue;
+            if (l.has(key)) m.set(key, l.get(key)); else m.delete(key);
+        }
+        return mergeRecords(l, m, t);
+    }
+
     // 上傳快照優先；補上基準中快照沒有的紀錄。保留隊伍與歷史的鍵，待合併完成才去重。
     const mergeAfterCloudSave = (base, snapshot, local, remote) =>
         mergeRecords(new Map([...recordMap(base), ...recordMap(snapshot)]), recordMap(local), recordMap(remote));
@@ -1081,7 +1146,7 @@
         makeAccount, makeBond, makePlayer, makeMember, playerName, rosterMembers, findMember, socialKey, endBond, restoreBond, legacyPlayerId, partnerRefOf, sameRef, selectPartner, undoDoneToday, findPair, setPairProgress,
         emptyData, sanitizeData, normalizeData, mirrorOwnPairs, ownPairHasRoom,
         PARTY_SIZE, scheduleGames, planPlayTogether, planToFinish, recordPlayTogether, undoPlay,
-        cloudStampOf, sameStamp, stableStringify, mergeData, mergeAfterCloudSave, sameData, countChanges, conflictNote,
+        cloudStampOf, sameStamp, stableStringify, mergeData, mergeAfterCloudSave, rebaseEdits, mergeCopies, mergeSeen, sameData, countChanges, conflictNote,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.BondLogic = api;

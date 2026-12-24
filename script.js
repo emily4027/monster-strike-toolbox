@@ -119,14 +119,20 @@
         in: '已登入・資料存雲端',
         failed: '登入服務暫時無法使用，請重新整理頁面。',
         waiting: '登入服務載入中，好了會自動繼續…',
+        loggingOut: '還沒登出，正在等登入服務回應…',
+        notLoggedOut: '還沒登出：登入服務沒有回應',
     };
 
     // 登入區要顯示成什麼樣子。
     // status：'loading' 還沒收到 Firebase 的回報、'ready' 已回報、'failed' 登入服務載入逾時
     // user  ：Firebase 回報的使用者（ready 才看）
     // cached：sessionStorage 的快取（loading 時先照它顯示，開頁不閃）
+    // logout：{ uid 要登出誰，不知道是空字串 }，確認要登出了，但登入服務還沒回應；帳號要照樣顯示，不能看起來像已經登出
     function authView(state) {
-        const { status, user, cached } = state || {};
+        const { status, user, cached, logout } = state || {};
+        if (status === 'failed' && logout) {
+            return { loggedIn: true, loginDisabled: true, dot: 'is-error', error: true, text: AUTH_TEXT.notLoggedOut, name: cached?.displayName || '使用者', photoURL: cached?.photoURL || '' };
+        }
         if (status === 'failed') {
             return { loggedIn: false, loginDisabled: true, dot: 'is-error', error: true, text: AUTH_TEXT.failed, name: '', photoURL: '' };
         }
@@ -138,7 +144,7 @@
     }
 
     // 登入狀態快取（sessionStorage，關掉分頁就沒了）：下次開頁先照它顯示，Firebase 回報後以回報為準
-    const CACHE_KEYS = { flag: 'ms_toolbox_isLoggedIn', name: 'ms_toolbox_displayName', photo: 'ms_toolbox_photoURL' };
+    const CACHE_KEYS = { flag: 'ms_toolbox_isLoggedIn', name: 'ms_toolbox_displayName', photo: 'ms_toolbox_photoURL', uid: 'ms_toolbox_uid' };   // uid：晚到的登出要確認是同一個人
 
     function readCache(storage) {
         try {
@@ -146,9 +152,10 @@
                 isLoggedIn: storage.getItem(CACHE_KEYS.flag) === 'true',
                 displayName: storage.getItem(CACHE_KEYS.name) || '',
                 photoURL: storage.getItem(CACHE_KEYS.photo) || '',
+                uid: storage.getItem(CACHE_KEYS.uid) || '',
             };
         } catch (e) {
-            return { isLoggedIn: false, displayName: '', photoURL: '' };
+            return { isLoggedIn: false, displayName: '', photoURL: '', uid: '' };
         }
     }
 
@@ -158,6 +165,7 @@
                 storage.setItem(CACHE_KEYS.flag, 'true');
                 storage.setItem(CACHE_KEYS.name, user.displayName || '');
                 storage.setItem(CACHE_KEYS.photo, user.photoURL || '');
+                if (user.uid) storage.setItem(CACHE_KEYS.uid, user.uid); else storage.removeItem(CACHE_KEYS.uid);
             } else {
                 Object.values(CACHE_KEYS).forEach((key) => storage.removeItem(key));
             }
@@ -224,10 +232,25 @@
             if (waiting) return;
             if (state.status !== 'ready') {
                 waiting = true;
-                el.text.textContent = AUTH_TEXT.waiting;
+                state.logout = wantUser ? { uid: state.cached.uid } : null;
+                el.text.textContent = wantUser ? AUTH_TEXT.loggingOut : AUTH_TEXT.waiting;
                 const ready = await wait(() => state.status !== 'loading', { interval: 100, timeout: 35000 });
                 waiting = false;
-                if (!ready || state.status !== 'ready') return;
+                if (!ready || state.status !== 'ready') {
+                    if (!wantUser) return;
+                    render();
+                    win.alert('還沒登出：登入服務沒有回應，你的帳號仍是登入狀態，資料沒有更動。\n\n'
+                        + (state.logout.uid ? '這一頁先不要關，連上後會自動登出；也可以重新整理後再按一次「登出」。' : '請稍後或重新整理後再按一次「登出」。')
+                        + '用共用電腦時，請確認畫面顯示「未登入」再離開。');
+                    return;
+                }
+            }
+            const target = state.logout;   // 等到現在才連上的登出
+            state.logout = null;
+            if (target && state.user && (!target.uid || target.uid !== state.user.uid)) {
+                render();
+                win.alert(`還沒登出：現在登入的是「${state.user.displayName || '使用者'}」，和剛才要登出的不一定是同一個帳號。確定要登出，請再按一次「登出」。`);
+                return;
             }
             if (!action) { win.alert('頁面沒有載入完整，請重新整理後再試一次。'); return; }
             if (!!state.user !== wantUser) return;   // 等到後發現本來就登入（或已登出），不用再做
@@ -240,16 +263,25 @@
         const shared = win.MSShared;
         el.login.addEventListener('click', () => whenReady(false, shared?.signInWithGoogle));
         el.logout.addEventListener('click', () => {
-            if (win.confirm('登出後，其他工具也會一起登出。確定要登出嗎？')) whenReady(true, shared?.signOutOfGoogle);
+            const uid = win.firebaseAuth?.currentUser?.uid;   // 還在確認登入狀態時是空的：登出那一步再問
+            const note = shared?.unsyncedNote?.(uid, undefined, win);
+            if (win.confirm('登出後，其他工具也會一起登出。確定要登出嗎？' + (note ? `\n\n${note}` : ''))) {
+                logOut(!!uid);
+            }
         });
+        function logOut(asked = false) {
+            return whenReady(true, shared && ((sdk) => shared.signOutOfGoogle({ ...sdk, asked })));
+        }
 
         // Firebase 的回報才是準的：快取說已登入但其實過期了，這裡會改回未登入
         function listen() {
             win.onAuthStateChanged(win.firebaseAuth, (user) => {
                 state.status = 'ready';
-                state.user = user ? { displayName: user.displayName || '', photoURL: user.photoURL || '' } : null;
+                state.user = user ? { uid: user.uid || '', displayName: user.displayName || '', photoURL: user.photoURL || '' } : null;
                 writeCache(storage, state.user);
+                if (!user) shared?.clearSignedOutData?.(undefined, win);   // 在別的頁面登出，或登入失效
                 render();
+                if (state.logout && !waiting) logOut();   // 之前確認過要登出，等到現在才連上
             });
         }
 

@@ -4,6 +4,7 @@
 // =====================================================
 (function (root) {
     'use strict';
+    const Shared = typeof module !== 'undefined' && module.exports ? require('../shared/shared.js') : root.MSShared;
 
     // 雲端文件的版本：version 每次寫入加 1；lastUpdated 一併比對，
     // 這樣還開著舊版網頁 (不會更新 version) 的分頁存檔時也偵測得到
@@ -57,6 +58,14 @@
         const same = sent.filter((entry) => entry.print !== null && sameStamp(entry, stamp));
         return same.length > 0 && same.some(({ print }) => print === fingerprint(cloudRecords));
     }
+
+    // 記號的 tip 要對得上現在的紀錄，指紋才算數 (見 localTip)
+    const trustedSent = (raw, records) => {
+        let saved = null;
+        try { saved = JSON.parse(raw); } catch (e) { /* 壞掉的當作沒有 */ }
+        const list = saved && Array.isArray(saved.list) ? saved.list.filter((s) => s && Number.isInteger(s.version)) : [];
+        return saved && saved.tip === hashText(records || '') ? list : list.map((s) => ({ ...s, print: null }));
+    };
 
     // 本機相對於同步基準，改了幾筆 (新增 / 修改 / 刪除)
     function countChanges(base, local) {
@@ -135,6 +144,27 @@
             }),
             conflicts, conflictRecords, replaced
         };
+    }
+
+    // 兩個分頁各自從不同的雲端版本改下來、不是接著對方改的：逐筆看誰有還沒上傳的修改。
+    // 只有一邊改 → 用改的那邊；都沒改 → 用雲端版本比較新的那邊 (newer：mine 比較新)；兩邊都改 → 和 mergeRecords 相同，以 mine 為準
+    function mergeCopies(mine, other, newer) {
+        const maps = [mine.records, mine.base, other.records, other.base].map((list) => new Map(list.map((r) => [r.id, r])));
+        const out = [];
+        for (const id of new Set(maps.flatMap((map) => [...map.keys()]))) {
+            const [m, mBase, o, oBase] = maps.map((map) => map.get(id));
+            const mChanged = !sameRecord(m, mBase), oChanged = !sameRecord(o, oBase);
+            const latest = newer ? mBase : oBase;
+            let record = latest;
+            if (mChanged && oChanged) record = m && o ? mergeFields((newer ? oBase : mBase) || {}, m, o).record : m || o;
+            else if (mChanged || oChanged) {
+                record = mChanged ? m : o;
+                // 刪掉的那筆在比較新的雲端版本裡被改過：保留修改
+                if (!record && !sameRecord(latest, mChanged ? mBase : oBase)) record = latest;
+            }
+            if (record) out.push(record);
+        }
+        return out;
     }
 
     // 載入雲端時決定要用的紀錄 (script.js 與測試共用)：
@@ -235,8 +265,13 @@
     function createTabState({ store, sanitize, keys }) {
         const k = Object.assign({
             records: 'gachaRecords', lastUid: 'last_uid', unsynced: 'unsynced', emptied: 'emptied',
-            syncBase: 'sync_base.', syncStamp: 'sync_stamp.', sent: 'sent.'
+            syncBase: 'sync_base.', syncStamp: 'sync_stamp.', sent: 'sent.', signedEdit: 'signed_edit', line: 'line'
         }, keys);
+        // 共用檔用全名的鍵，store 會自己加前綴
+        const short = (key) => key.replace(/^ms\.gacha\./, '');
+        const parked = Shared?.parkedSlot?.('gacha', {
+            get: (key) => store.get(short(key)), set: (key, value, options) => store.set(short(key), value, options), remove: (key) => store.remove(short(key)),
+        }) || null;
         const clone = (v) => JSON.parse(JSON.stringify(v));
         const parseArray = (raw) => {
             if (typeof raw !== 'string') return null;
@@ -261,44 +296,66 @@
         let edited = false;        // 這個分頁修改過 (沒有 base 時判斷未上傳用)
         let emptied = false;       // 這個分頁的使用者把這個帳號的紀錄刪光、還沒上傳
         let exportedRaw = null;
+        let line = null;           // 這個分頁的資料是哪一批 (見 shared.js 的 parkedSlot)
+        let signed = null;         // 登入著、還沒載入到雲端就改了：{ uid, before, line }
+        let user;                  // 這一頁登入的是誰：localStorage 裡別人登入時改的不能拿來用
+        let source = null;         // 上次讀寫的是哪一份 (localStorage 的哪一批、收起來的哪一份)
+        let forgets = 0;           // 退回雲端內容幾次 (見 forgetSettled)；上傳期間變了，送出的那份就不是現在內容的起點
+        let stale = false;         // 畫面少了別的頁已上傳的內容，要再讀一次雲端
+        let lostAside = false;     // 收起來的那份寫不進去 (空間滿)：修改只在這個分頁的記憶體
+        let settled = false;       // 收起來的那份是這個分頁自己上傳完拿掉的
 
         const lsOwner = () => store.get(k.lastUid) || null;
-        const syncRaw = (uid) => ({ base: store.get(k.syncBase + uid), stamp: store.get(k.syncStamp + uid) });
+        const syncRaw = (uid) => ({ base: box().get(k.syncBase + uid), stamp: box().get(k.syncStamp + uid) });
         const combine = (r) => (r.base === null ? '' : r.base) + '\n' + (r.stamp === null ? '' : r.stamp);
-        const attached = () => lsOwner() === owner;
+        const attached = () => lsOwner() === owner && (signed ? editor()?.line === signed.line : !(user !== undefined && !owner && editor() && editor().uid !== user));
+
+        // 這個分頁還登入著，localStorage 卻被別的頁清掉、換人了：改成讀寫收起來的那一份 (同一批的分頁共用)，規則都一樣。
+        // 關掉再開、換人登入都還在；上傳成功就拿掉
+        const who = () => (owner !== null ? owner : signed && signed.uid);
+        const aside = () => !!parked && !!line && !!who() && !attached();
+        const here = () => attached() || aside();
+        const stored = () => attached() || (aside() && !lostAside);   // 修改有存在這台電腦
+        const fieldOf = (key) => ({ [k.records]: 'data', [k.unsynced]: 'unsynced', [k.emptied]: 'emptied',
+            [k.syncBase + who()]: 'base', [k.syncStamp + who()]: 'stamp', [k.sent + who()]: 'sent' })[key];
+        const side = {
+            get: (key) => parked.find(who(), line)?.[fieldOf(key)] ?? null,
+            set: (key, value) => parked.put(who(), line, { before: signed ? signed.before : null, [fieldOf(key)]: value }),
+            remove(key) { if (parked.find(who(), line)) parked.put(who(), line, { [fieldOf(key)]: null }); },
+        };
+        const box = () => (aside() ? side : store);
 
         // 送出但還沒確認的版本 (見 sentEntry)。只放 localStorage：和紀錄一起由各分頁共用，重新整理後也在。
         // 版本號不比同步基準大的已經有結果 (之後確認寫入過更新的版本，晚到的也寫不進去)
         // tip：記下時 localStorage 那份紀錄的指紋，每次寫紀錄都跟著換。對不上 (寫不進去、被舊版或別的程式換掉、壞掉)
         // 就不知道現在的紀錄是不是接著送出的那份改的，拿來當基準會把沒存到的當成「這台刪掉的」：
         // 指紋作廢，只當作還沒確認，照原本的三方合併 (寧可多留一筆，不可少一筆)
-        const localTip = () => hashText(store.get(k.records) || '');
+        const localTip = () => hashText(box().get(k.records) || '');
         function sentList() {
-            if (!owner || !attached()) return [];
-            let saved = null;
-            try { saved = JSON.parse(store.get(k.sent + owner)); } catch (e) { /* 壞掉的當作沒有 */ }
-            const list = (saved && Array.isArray(saved.list) ? saved.list : [])
+            if (!owner || !here()) return [];
+            return trustedSent(box().get(k.sent + owner), box().get(k.records))
                 .filter((s) => parseStamp(JSON.stringify(s)) && s.version > (stamp ? stamp.version : -1));
-            return list.length && saved.tip !== localTip() ? list.map((s) => ({ ...s, print: null })) : list;
         }
         function saveSent(list) {
-            if (list.length) store.set(k.sent + owner, JSON.stringify({ tip: localTip(), list: list.slice(-20) }), { silent: true });
-            else if (store.get(k.sent + owner) !== null) store.remove(k.sent + owner);
+            if (list.length) box().set(k.sent + owner, JSON.stringify({ tip: localTip(), list: list.slice(-20) }), { silent: true });
+            else if (box().get(k.sent + owner) !== null) box().remove(k.sent + owner);
         }
         // 紀錄一律從這裡寫，記號的 tip 才會跟著換。寫完紀錄、記號沒寫成：tip 對不上，指紋作廢
         function writeRecords(str) {
             const sent = sentList();
-            if (!store.set(k.records, str)) return false;
+            if (!box().set(k.records, str)) return false;
             saveSent(sent);
             return true;
         }
         // 這份紀錄是否已經存在 localStorage
-        const isSaved = (records) => sameRecordSet(parseArray(store.get(k.records)) || [], records);
+        const isSaved = (records) => sameRecordSet(parseArray(box().get(k.records)) || [], records);
         // saved：送出的那份在取快照時已經存在這台電腦；沒存到的不留指紋
-        const noteSent = (entry, saved) => { if (owner && attached()) saveSent([...sentList(), saved ? entry : { ...entry, print: null }]); };
+        const noteSent = (entry, saved) => { if (owner && here()) saveSent([...sentList(), saved ? entry : { ...entry, print: null }]); };
         const cloudMayHaveRecords = () => (!!base && base.length > 0) || sentList().length > 0;
 
         function open() {
+            signed = null;
+            settled = lostAside = stale = false;
             owner = lsOwner();
             const raw = store.get(k.records);
             // 有同步基準、紀錄卻不見或壞掉：不再算是這個帳號的紀錄，否則之後會被當成「相對於基準全部刪光」
@@ -313,40 +370,115 @@
                 base = parseArray(r.base);
                 stamp = parseStamp(r.stamp);
                 lastSyncRaw = combine(r);
-            }
+            } else signed = editor();
+            line = owner ? lineOf() : signed && signed.line;
+            source = 'l:' + line;
             detachedDirty = false;
             edited = false;
             emptied = false;
             return raw;
         }
 
+        // 這個帳號在 localStorage 裡的資料是哪一批；以前存的還沒有編號就補一個
+        function lineOf() {
+            const saved = store.get(k.line);
+            if (saved || !parked) return saved;
+            const next = parked.newLine();
+            return store.set(k.line, next, { silent: true }) ? next : null;
+        }
+
         // 別的分頁存了新的 base / stamp 就採用 (讀不到或壞掉的不採用)
-        function adoptSync() {
+        function adoptSync(keepNewer) {
             if (!owner) return;
             const r = syncRaw(owner);
             const c = combine(r);
             if (c === lastSyncRaw) return;
             lastSyncRaw = c;
             const b = parseArray(r.base), s = parseStamp(r.stamp);
+            if ((aside() || keepNewer) && isOlder(s)) return;
             if (b) base = b;
             if (s) stamp = s;
         }
 
+        // 拿掉自己的那一份。之後又出現就是別的分頁從它的起點重新建的，要當成沒看過
+        const dropOwn = () => { parked.drop(who(), line); settled = true; source = null; };
+        const isOlder = (other) => !!other && !!stamp && other.version < stamp.version;
+
+        const sourceId = (item) => (aside() ? item && 'p:' + item.born : 'l:' + (owner ? lineOf() : signed && signed.line));
+        // 上次那一批別的頁都處理好了 (上傳或併回)，而且現在那一份已經不是上次看到的
+        const handedOver = (id) => !!parked && !!line && id !== source && parked.finished(line);
+
+        // 這個分頁記過的都有人處理了，不能再拿舊內容上傳：退回上次的雲端內容，只留下還沒記進去的修改
+        function forgetSettled(records) {
+            const known = new Map(sanitize(parseArray(lastRaw) || []).map((r) => [r.id, r]));
+            const mine = new Map(records.map((r) => [r.id, r]));
+            const pending = [...new Set([...known.keys(), ...mine.keys()])].filter((id) => !sameRecord(known.get(id), mine.get(id)));
+            edited = emptied = false;
+            settled = true;
+            forgets++;
+            detachedDirty = pending.length > 0;
+            if (!owner || !base) {
+                if (owner) { base = [...known.values()]; stamp = null; }
+                else signed = { ...signed, before: lastRaw };
+                return records;
+            }
+            const next = new Map(base.map((r) => [r.id, r])), origin = new Map(next);
+            for (const id of pending) {
+                if (sameRecord(mine.get(id), next.get(id))) continue;
+                if (mine.has(id)) next.set(id, mine.get(id)); else next.delete(id);
+                if (known.has(id)) origin.set(id, known.get(id));   // 是接著記過的樣子改的
+            }
+            base = clone([...origin.values()]);
+            stale = true;
+            return [...next.values()];
+        }
+
         function pull(records) {
-            if (!attached()) return { records, changed: false };
-            let changed = false;
-            const raw = store.get(k.records);
-            if (raw !== null && raw !== lastRaw) {
+            if (!here()) return { records, changed: false };
+            const item = aside() ? parked.find(who(), line) : null;
+            const before = records;
+            const id = sourceId(item), handed = handedOver(id);
+            if (handed && !settled) records = forgetSettled(records);
+            source = id;
+            if (aside() && !item) return { records, changed: !sameRecordSet(records, before) };
+            settled = false;
+            if (aside()) { /* 編號不變 */ }
+            else if (owner) line = lineOf();
+            else if (!signed && user && editor()?.uid === user) {   // 同一個帳號的別的分頁先開始改的：算同一批
+                signed = editor();
+                line = signed.line;
+                source = 'l:' + line;
+            }
+            // 接著上次看到的那份改的。這個分頁手上如果就是雲端的內容 (自己沒改)，別的分頁剛改的為準
+            // 但對方沒改過、而且來自比較舊的雲端版本的那幾筆，仍用這個分頁的
+            const mergeSeen = (theirs) => {
+                const seen = parseArray(lastRaw) || [];
+                const other = owner ? syncRaw(owner) : {}, older = isOlder(parseStamp(other.stamp));
+                const [last, clean, next, nextClean] = [seen, base || [], theirs, sanitize(parseArray(other.base) || [])].map((list) => new Map(list.map((r) => [r.id, r])));
+                const mine = [];
+                for (const r of records) {
+                    const r2 = next.get(r.id), useTheirs = r2 && sameRecord(r, clean.get(r.id)) && !sameRecord(r2, last.get(r.id))
+                        && !(older && sameRecord(r2, nextClean.get(r.id)));
+                    if (!useTheirs) mine.push(r);
+                    else if (last.has(r.id)) mine.push(last.get(r.id));
+                }
+                return mergeRecords(seen, mine, theirs).records;
+            };
+            const raw = box().get(k.records);
+            if (raw !== null && (raw !== lastRaw || handed)) {
                 const parsed = parseArray(raw);
                 if (parsed) {
-                    const merged = mergeRecords(parseArray(lastRaw) || [], records, sanitize(parsed)).records;
-                    if (!sameRecordSet(merged, records)) { records = merged; changed = true; }
+                    const other = handed && owner ? syncRaw(owner) : null;
+                    const otherBase = other && parseArray(other.base), otherStamp = other && parseStamp(other.stamp);
+                    records = base && stamp && otherBase && otherStamp
+                        ? mergeCopies({ records, base }, { records: sanitize(parsed), base: sanitize(otherBase) }, isOlder(otherStamp))
+                        : mergeSeen(sanitize(parsed));
                     lastRaw = raw;
                     if (records.length > 0) emptied = false;
                 }
             }
-            adoptSync();
-            return { records, changed };
+            adoptSync(handed);
+            return { records, changed: !sameRecordSet(records, before) };
         }
 
         // base 先、stamp 後：失敗就停，「records 新 base 舊」「base 新 stamp 舊」無害，反過來會把紀錄當成被刪
@@ -355,26 +487,26 @@
             let ok = true;
             if (base !== null) {
                 const s = JSON.stringify(base);
-                if (store.get(k.syncBase + owner) !== s) ok = store.set(k.syncBase + owner, s);
+                if (box().get(k.syncBase + owner) !== s) ok = box().set(k.syncBase + owner, s);
             }
             if (ok && stamp) {
                 const s = JSON.stringify(stamp);
-                if (store.get(k.syncStamp + owner) !== s) store.set(k.syncStamp + owner, s);
+                if (box().get(k.syncStamp + owner) !== s) box().set(k.syncStamp + owner, s);
             }
             lastSyncRaw = combine(syncRaw(owner));
         }
 
-        const setUnsynced = (flag) => (flag ? store.set(k.unsynced, '1') : store.remove(k.unsynced));
+        const setUnsynced = (flag) => (flag ? box().set(k.unsynced, '1') : box().remove(k.unsynced));
         // 「刪光待同步」記號：只由使用者的刪除寫入，內容為帳號 uid + 當時的雲端版本。
         // 不能用「紀錄是空的 + 未上傳」推斷，資料壞掉或舊版留下的空清單也長這樣；
         // 版本對不上就不算數 (例如舊版分頁之後又同步過、卻不會清掉這個記號)
-        const emptiedMark = () => owner + '|' + (store.get(k.syncStamp + owner) || '');
-        const setEmptied = (flag) => (flag ? store.set(k.emptied, emptiedMark()) : store.remove(k.emptied));
+        const emptiedMark = () => owner + '|' + (box().get(k.syncStamp + owner) || '');
+        const setEmptied = (flag) => (flag ? box().set(k.emptied, emptiedMark()) : box().remove(k.emptied));
 
         // 使用者把紀錄刪光、還沒上傳到這個帳號的雲端
         function isPendingEmpty(records) {
             if (records.length > 0 || !owner || !base || !cloudMayHaveRecords()) return false;
-            return emptied || (attached() && store.get(k.emptied) === emptiedMark());
+            return emptied || (here() && box().get(k.emptied) === emptiedMark());
         }
 
         // 寫入順序：records → base → stamp → unsynced → emptied；records 寫失敗就不寫後面的
@@ -389,15 +521,43 @@
             return true;
         }
 
+        // 登入著、還沒載入到雲端就改了沒有主人的紀錄：記下是誰改的、改之前是什麼，登出時才知道要清掉、還原成什麼
+        function editor() {
+            if (lsOwner()) return null;
+            try {
+                const edit = JSON.parse(store.get(k.signedEdit));
+                return edit && typeof edit.uid === 'string' ? edit : null;
+            } catch (e) { return null; }
+        }
+        function noteEditor(uid) {
+            if (!uid || lsOwner()) return;
+            if (!editor()) {
+                const raw = store.get(k.records);
+                store.set(k.signedEdit, JSON.stringify({ uid, before: (parseArray(raw) || []).length ? raw : null, line: parked ? parked.newLine() : null }), { silent: true });
+            }
+            signed = editor();
+            line = signed && signed.line;
+        }
+
         function write(records, options) {
             // deleteAll：這次修改讓紀錄變成空的時，是否就是使用者要刪光
             const o = Object.assign({ unsynced: true, edited: true, deleteAll: true }, options);
             if (o.edited) edited = true;
             const markEmptied = () => { emptied = o.edited && o.deleteAll && records.length === 0 && !!base && cloudMayHaveRecords(); };
-            if (!attached()) { markEmptied(); detachedDirty = true; return records; }
+            // 還在等雲端，別的分頁已經換掉 localStorage 的內容：自己另外收一份，載入後併回
+            if (!here() && parked && o.uid && !owner) {
+                signed = { uid: o.uid, before: lastRaw, line: parked.newLine() };
+                line = signed.line;
+            }
+            if (!here()) { markEmptied(); detachedDirty = true; return records; }
+            if (o.edited && attached()) noteEditor(o.uid);
             records = pull(records).records;
             markEmptied();
-            persist(records, o.unsynced);
+            settled = false;
+            const saved = persist(records, o.unsynced);
+            source = sourceId(aside() ? parked.find(who(), line) : null);
+            lostAside = !saved && aside();
+            if (lostAside) detachedDirty = true;
             return records;
         }
 
@@ -405,6 +565,10 @@
         // keepSent：records 保留了本機的修改。改用雲端的就要忘掉送出過的版本，不然晚到的那一版會被當成「這台刪掉的」
         function replaceForCloud(uid, records, newBase, newStamp, unsynced, { keepSent = false } = {}) {
             const prevOwner = store.get(k.lastUid);
+            const other = prevOwner && prevOwner !== uid && store.get(k.unsynced) === '1' ? storedFields(prevOwner) : null;
+            const edit = editor(), oldLine = store.get(k.line);
+            signed = line = null;
+            settled = stale = false;
             owner = uid;
             base = clone(newBase);
             stamp = newStamp ? { version: newStamp.version, updatedAt: newStamp.updatedAt } : null;
@@ -413,11 +577,14 @@
             // 合併後是空的、雲端還有紀錄：刪光還沒上傳
             emptied = !!unsynced && records.length === 0 && base.length > 0;
             store.set(k.lastUid, uid);
+            if (prevOwner && prevOwner !== uid) [k.syncBase, k.syncStamp, k.sent].forEach((key) => store.remove(key + prevOwner));
             if (!keepSent || prevOwner !== uid) saveSent([]);   // 要在寫紀錄之前：寫不進去時也得忘掉
             const str = JSON.stringify(records);
             if (!writeRecords(str)) {
                 // 寫不進去：還原擁有者，避免 localStorage 裡「別人的紀錄掛這個帳號」
                 if (prevOwner === null) store.remove(k.lastUid); else store.set(k.lastUid, prevOwner);
+                line = prevOwner === uid ? lineOf() : parked && parked.newLine();
+                source = 'l:' + line;
                 detachedDirty = !!unsynced;
                 // 這個分頁的內容不是接著 localStorage 那份改的，兩份共同的起點是 localStorage 的同步基準：
                 // 用它併入，本機多的那筆會留著，這個分頁或別台刪掉的也不會跑回來
@@ -425,68 +592,125 @@
                 return;
             }
             lastRaw = str;
+            store.remove(k.signedEdit);
+            if (parked) {
+                if (other) parked.put(prevOwner, oldLine || parked.newLine(), other);   // 前一個帳號還沒上傳的，留給它下次登入
+                if (edit) parked.finish([edit.line]);
+                if (prevOwner !== uid) store.remove(k.line);
+                line = lineOf();
+                source = 'l:' + line;
+            }
             persistSync();
             setUnsynced(unsynced);
             setEmptied(emptied);
         }
 
-        function commitCloudSave({ uid, snapshot, written, stamp: newStamp, records }) {
-            const p = pull(records);
-            records = p.records;
-            const wasEmptied = isPendingEmpty(records);   // 要在換基準之前判斷
-            if (stamp && newStamp && stamp.version > newStamp.version) {
-                // 交易期間別的分頁已存更新的版本：不動 base / stamp
-            } else {
-                if (p.changed || !sameRecordSet(written, snapshot)) {
-                    const snapshotIds = new Set(snapshot.map((r) => r.id));
-                    const union = snapshot.concat((base || []).filter((r) => !snapshotIds.has(r.id)));
-                    records = mergeRecords(union, records, written).records;
-                }
+        function commitCloudSave({ uid, snapshot, written, stamp: newStamp, records, mark = forgets }) {
+            if (mark !== forgets) snapshot = [];
+            const adoptWritten = () => {
+                const snapshotIds = new Set(snapshot.map((r) => r.id));
+                const union = snapshot.concat((base || []).filter((r) => !snapshotIds.has(r.id)));
+                return mergeRecords(union, records, written).records;
+            };
+            // 上傳期間那一份已由別的頁接手：先算進這次的結果，再和別的頁的合併，才不會把剛上傳的當成被刪掉
+            const handed = here() && handedOver(sourceId(aside() ? parked.find(who(), line) : null)) && !(stamp && stamp.version > newStamp.version);
+            if (handed) {
+                records = adoptWritten();
                 base = clone(written);
                 stamp = { version: newStamp.version, updatedAt: newStamp.updatedAt };
             }
+            const p = pull(records);
+            records = p.records;
+            const wasEmptied = isPendingEmpty(records);   // 要在換基準之前判斷
+            if (handed) {
+                // 上面已經算進去了
+            } else if (stamp && newStamp && stamp.version > newStamp.version) {
+                // 交易期間別的分頁已存更新的版本：不動 base / stamp
+            } else {
+                if (p.changed || !sameRecordSet(written, snapshot)) records = adoptWritten();
+                base = clone(written);
+                stamp = { version: newStamp.version, updatedAt: newStamp.updatedAt };
+            }
+            stale = false;
             const dirty = !sameRecordSet(records, base);
             edited = dirty;
             // 上傳期間才刪光的留著 (記號跟著換成新版本)；已同步或還有紀錄就取消
             emptied = dirty && records.length === 0 && wasEmptied;
-            if (attached()) { persist(records, dirty); saveSent(sentList()); }
-            else detachedDirty = dirty;
+            if (here()) {
+                if (!persist(records, dirty) && aside()) detachedDirty = dirty;
+                saveSent(sentList());
+                source = sourceId(aside() ? parked.find(who(), line) : null);
+                if (aside() && !dirty && !sentList().length) dropOwn();
+            } else detachedDirty = dirty;
             return { records, dirty };
         }
 
         function isDirty(records) {
             if (base) return !sameRecordSet(records, base) || sentList().length > 0;   // 送出的還沒確認：雲端可能不是這樣
-            return edited || detachedDirty || (attached() && store.get(k.unsynced) === '1');
+            return edited || detachedDirty || (here() && box().get(k.unsynced) === '1');
         }
 
         // 載入雲端時，本機紀錄要不要合併：要有「未上傳」標記或這個分頁改過。
         // 不能只看內容和 base 不同：舊版兩分頁可能留下「已同步、但紀錄比 base 舊」的狀態，拿來合併會誤刪雲端
         function hasLocalEdits(records) {
             if (base && sameRecordSet(records, base) && !sentList().length) return false;
-            return edited || detachedDirty || (attached() && store.get(k.unsynced) === '1');
+            return edited || detachedDirty || (here() && box().get(k.unsynced) === '1');
         }
 
         // 別的帳號或未登入時的本機紀錄不可拿這個帳號的基準來合併
         const baseFor = (uid) => (owner !== null && owner === uid ? base : null);
 
+        const storedFields = (uid) => ({ data: store.get(k.records) || '[]', base: store.get(k.syncBase + uid), stamp: store.get(k.syncStamp + uid),
+            sent: store.get(k.sent + uid), emptied: store.get(k.emptied), unsynced: '1' });
+
+        // 登出、換帳號、重新讀取之前：把這個分頁還沒上傳的修改收起來，這個帳號下次載入雲端時併回。收好 (或不用收) 回傳 true
+        function park(records, uid = who()) {
+            if (!parked || !who() || who() !== uid || !line || !here()) return false;
+            records = pull(records).records;
+            if (!isDirty(records)) {
+                if (aside() && parked.find(who(), line)) parked.drop(who(), line);
+                return true;
+            }
+            if (isPendingEmpty(records)) emptied = true;
+            if (!persist(records, true)) return false;
+            settled = false;
+            source = sourceId(aside() ? parked.find(who(), line) : null);
+            return aside() || parked.put(who(), line, { ...storedFields(who()), before: signed ? signed.before : null });
+        }
+        // 使用者選了不要 (已下載備份)：自己的那一份也不留
+        const discard = (uid) => { if (parked && who() === uid && line) dropOwn(); };
+
         // 登出清除：只有 localStorage 還屬於這個帳號才清；之後從 localStorage 重讀
         function clear(uid) {
+            const edit = editor();
+            const gone = lsOwner() === uid ? store.get(k.line) : edit && edit.uid === uid && edit.line;
+            // 裡面是別的分頁改的、還沒收起來的：先收好再清
+            if (gone && gone !== line && parked && store.get(k.unsynced) === '1' && !parked.finished(gone) && !parked.find(uid, gone)) {
+                parked.put(uid, gone, { ...storedFields(uid), before: edit ? edit.before : null });
+            }
+            if (gone && parked && store.get(k.unsynced) !== '1') parked.finish([gone]);
             if (lsOwner() === uid) store.clearLocalRecords(uid);
+            else if (edit && edit.uid === uid) {
+                store.clearLocalRecords(uid);
+                if (edit.before) { store.set(k.records, edit.before); store.set(k.unsynced, '1'); }   // 登入前就在這台的，還給這台
+            }
             const raw = open();
             return parseArray(raw) || [];
         }
 
         return {
-            open, attached, pull, write, replaceForCloud, commitCloudSave, isDirty, hasLocalEdits, isPendingEmpty, baseFor, clear,
+            open, attached, stored, isStale: () => stale, mark: () => forgets, setUser: (uid) => { user = uid || null; }, park, discard, pull, write, replaceForCloud, commitCloudSave, isDirty, hasLocalEdits, isPendingEmpty, baseFor, clear,
             sentList, noteSent, isSaved,
             getStamp: () => stamp,
             getOwner: () => owner,
+            getHolder: who,
+            getEditor: () => editor()?.uid ?? null,
             markExported: (records) => { exportedRaw = JSON.stringify(records); },
             alreadyExported: (records) => exportedRaw !== null && exportedRaw === JSON.stringify(records),
         };
     }
 
-    const api = { cloudStampOf, sameStamp, stableStringify, recordKey, sameRecord, sameRecordSet, sentEntry, isOwnWrite, countChanges, mergeRecords, resolveCloudLoad, newDuplicateSlots, duplicateSlotsText, resolveCloudWrite, adoptLocalRecords, conflictText, createTabState };
+    const api = { cloudStampOf, sameStamp, stableStringify, recordKey, sameRecord, sameRecordSet, sentEntry, isOwnWrite, countChanges, mergeRecords, resolveCloudLoad, newDuplicateSlots, duplicateSlotsText, resolveCloudWrite, adoptLocalRecords, conflictText, trustedSent, createTabState };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.GachaSync = api;
 })(this);

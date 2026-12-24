@@ -1321,7 +1321,7 @@ test('其他工具同步改名後，已開啟的雲端抽卡頁會重讀紀錄�
     let records = initial;
     let channel;
     const context = vm.createContext({
-        document: { getElementById: () => ({ addEventListener() {} }) },
+        document: { getElementById: () => ({ addEventListener() {}, replaceChildren() {} }) },
         addEventListener() {}, navigator: {},
         MSOwned: { ...O, createCloudStore: () => ({ ...f.store, importLocal: f.store.read }) },
         GachaOwnedSync: require('../owned-sync.js'),
@@ -1435,4 +1435,22 @@ test('兩台各記同一筆、紀錄合併後：持有角色只留紀錄寫的�
     const untouched = [unit('u1', '42', 1)];
     const same = mergeSources({ accounts: [], units: { a: untouched } }, [{ from: 7, to: 42 }], [record('亞森')], 99);
     assert.equal(same.data.units.a, untouched);
+});
+
+test('一次加入的總數太多時整批不加，頁面也不會停住', async () => {
+    const f = fixture();
+    const many = Array.from({ length: 3000 }, (_, i) => `角${i}色*5000`).join('、');
+    await assert.rejects(f.sync.apply(f.store, { after: [record(many)] }), /超過 5,000 隻/);
+    await assert.rejects(f.sync.apply(f.store, { after: [record('亞森*3000、尼奧*2001')] }), /超過 5,000 隻/);
+    assert.deepEqual(f.store.read(), O.emptyRoster());
+    await f.sync.apply(f.store, { after: [record('亞森*2500、尼奧*2500')] });
+    assert.equal(units(f.store.read()).length, 5000);
+});
+
+test('合併兩筆紀錄時，來源序號再大也算得出能存的數字', () => {
+    const row = (id, rid, k) => ({ id, name: '亞森', cid: null, tags: [], state: 'owned', createdAt: 1, updatedAt: 1, from: { rid, name: '亞森', k } });
+    const data = { accounts: [], units: { a_1: [row('u_1', '1', Number.MAX_SAFE_INTEGER), row('u_2', '2', 1)] } };
+    const merged = mergeSources(data, [{ from: 2, to: 1 }], [{ id: 1, account: '主帳', notes: '亞森*2' }], 5).data;
+    assert.ok(units(merged).every(({ from }) => Number.isSafeInteger(from.k)));
+    assert.equal(units(merged)[1].from.rid, '1');
 });

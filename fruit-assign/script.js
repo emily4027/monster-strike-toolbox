@@ -98,12 +98,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const createDefaultState = () => ({
         characters: [],
-        fruitAssignments: {},
+        fruitAssignments: Object.create(null),
         fruitCategories: cloneDefaultFruits(),
-        fruitObtained: {},
+        fruitObtained: Object.create(null),
         bankAssignments: Array(BANK_SLOTS).fill(''),
         storageCharacters: [],
-        storageAssignments: {},
+        storageAssignments: Object.create(null),
         recordName: '',
         // 抽卡紀錄的匯入狀態：[{ rid: 紀錄 id, name: 抽卡角色名, linked: [{ n: 果實分配角色名, t: 'main'|'storage' }], trashed: 丟進垃圾桶的數量 }]
         gachaImports: [],
@@ -203,6 +203,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const asObject = (value, fallback) =>
         (value && typeof value === 'object') ? value : fallback;
+
+    // 用角色、果實、存檔的名稱當鍵的資料：不帶內建成員，名稱叫 constructor 之類也不會讀到別的東西
+    const nameKeyed = (value) => {
+        const map = Object.assign(Object.create(null), value);
+        delete map[''];
+        return map;
+    };
+    // 存檔編號 → 名稱：不是文字的名稱不採用
+    const slotNames = (value) => nameKeyed(Object.fromEntries(Object.entries(asObject(value, {})).filter(([, name]) => name && typeof name === 'string')));
 
 
     // =====================================================
@@ -455,14 +464,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const sharedCharactersPath = () => (sharedPaths() ? sharedPaths().sharedCharacters : CHARACTER_FIXES_DOC);
 
     // 存檔名稱：依目前清單來源讀寫 (雲端清單的名稱有變動時會寫回雲端)
-    const getSlotNameCache = () => (slotSource === 'cloud' ? { ...cloudSlotNames } : readJson(LOCAL_SLOT_NAMES_KEY, {}));
+    const getSlotNameCache = () => slotNames(slotSource === 'cloud' ? cloudSlotNames : readJson(LOCAL_SLOT_NAMES_KEY, {}));
     function setSlotNameCache(cache) {
         if (slotSource !== 'cloud') {
             store.set(LOCAL_SLOT_NAMES_KEY, JSON.stringify(cache));
             return;
         }
         if (JSON.stringify(cache) === JSON.stringify(cloudSlotNames)) return;
-        cloudSlotNames = { ...cache };
+        cloudSlotNames = slotNames(cache);
         persistSlotList();
     }
 
@@ -501,17 +510,26 @@ document.addEventListener('DOMContentLoaded', () => {
             const fields = pickFields(ownedSlot.validate(data));
             delete fields.ownedMigrationDeferred;
             return { ...fields, bankAssignments: normalizeBank(data.bankAssignments),
-                fruitCategories: asObject(data.fruitCategories, cloneDefaultFruits()),
+                fruitCategories: nameKeyed(asObject(data.fruitCategories, cloneDefaultFruits())),
                 recordName: typeof data.recordName === 'string' ? data.recordName : '' };
         }
         const defaults = createDefaultState();
         const out = {};
         DATA_FIELDS.forEach((field) => { out[field] = data[field] || defaults[field]; });
+        ['fruitAssignments', 'fruitObtained', 'storageAssignments', 'fruitCategories'].forEach((field) => { out[field] = nameKeyed(out[field]); });
+        if (typeof out.recordName !== 'string') out.recordName = '';
         out.bankAssignments = normalizeBank(out.bankAssignments);
         out.gachaImports = sanitizeGachaImports(out.gachaImports);
         if (typeof out.gachaAccount !== 'string') out.gachaAccount = '';
         if (data.ownedMigrationDeferred === true && window.MSOwnedMigrate.needsMigration(out)) out.ownedMigrationDeferred = true;
         return out;
+    }
+
+    // 多到會讓頁面停住的存檔不顯示：丟錯，走「存檔內容無法顯示」，其他存檔照常使用
+    function assertShowable(data) {
+        const problem = window.MSShared?.sizeProblem?.('fruit', data);
+        if (problem) throw new Error('存檔的' + problem);
+        return data;
     }
 
     const newerBlocked = () => ownedStorageError === ownedSlot.NEWER_FORMAT;
@@ -521,7 +539,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ownedStorageError = ownedSlot.NEWER_FORMAT;
             return;
         }
-        const normalized = normalizeData(data);
+        const normalized = normalizeData(assertShowable(data));
         state = ownedSlot.view(normalized);
         ownedStorageError = '';
         if (!keepHistory) resetHistory();
@@ -560,7 +578,7 @@ document.addEventListener('DOMContentLoaded', () => {
             else if (item) data[field] = JSON.parse(item);
         });
         const combined = { ...data, ...separate };
-        return raw ? combined : normalizeData(combined);
+        return raw ? combined : normalizeData(assertShowable(combined));
     }
 
     function loadFromLocalStorage() {
@@ -1188,7 +1206,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function useCloudSlotList(ids, names) {
         slotSource = 'cloud';
         slotList = ids.includes('default') ? [...ids] : ['default', ...ids];
-        cloudSlotNames = { ...names };
+        cloudSlotNames = slotNames(names);
         cacheCloudSlotList();
     }
 
@@ -1204,8 +1222,8 @@ document.addEventListener('DOMContentLoaded', () => {
         })();
         if (!cached || !Array.isArray(cached.ids)) return;
         slotSource = 'cloud';
-        slotList = cached.ids;
-        cloudSlotNames = asObject(cached.names, {});
+        slotList = cached.ids.filter((id) => typeof id === 'string');
+        cloudSlotNames = slotNames(cached.names);
     }
 
     // 切換到上次使用的存檔 (不在目前清單中時改用預設存檔)
@@ -1219,9 +1237,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function parseSlotListDoc(data) {
         const slots = data && Array.isArray(data.slots) ? data.slots.filter((s) => s && typeof s.id === 'string') : [];
-        const names = {};
-        slots.forEach((s) => { if (s.name) names[s.id] = s.name; });
-        return { ...versionOf(data), ids: slots.map((s) => s.id), names };
+        return { ...versionOf(data), ids: slots.map((s) => s.id), names: slotNames(Object.fromEntries(slots.map((s) => [s.id, s.name]))) };
     }
 
     // 三方合併：以雲端最新清單為底，套上這台相對於 base 做的新增、刪除、改名
@@ -1234,7 +1250,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (mine.ids.includes(currentSlot) && !ids.includes(currentSlot)) ids.push(currentSlot);
         if (!ids.includes('default')) ids.unshift('default');
 
-        const names = {};
+        const names = Object.create(null);
         ids.forEach((id) => {
             const renamedHere = mine.ids.includes(id) && (mine.names[id] || '') !== (base.names[id] || '');
             const name = renamedHere || !cloud.ids.includes(id) ? mine.names[id] : cloud.names[id];
@@ -1251,7 +1267,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const stale = () => epoch !== authEpoch;
         const ref = getSlotListDocRef(currentUser.uid);
         const base = slotListBase;
-        const mine = { ids: [...slotList], names: { ...cloudSlotNames } };
+        const mine = { ids: [...slotList], names: slotNames(cloudSlotNames) };
         cacheCloudSlotList();
 
         const result = await transact(stale, async (tx) => {
@@ -1270,14 +1286,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const { merged } = result;
         slotListBase = { exists: true, version: result.version, stamp: result.stamp, ...merged };
         // 寫的過程中這台又改了清單：把新的修改疊到寫好的那份上，再寫一次
-        const now = { ids: [...slotList], names: { ...cloudSlotNames } };
+        const now = { ids: [...slotList], names: slotNames(cloudSlotNames) };
         slotListDirty = !sameSlotList(now, mine);
         const next = slotListDirty ? mergeSlotLists(mine, now, merged) : merged;
         if (sameSlotList(next, now)) return;
 
         // 合併進了其他裝置的修改：更新畫面上的清單
         slotList = [...next.ids];
-        cloudSlotNames = { ...next.names };
+        cloudSlotNames = slotNames(next.names);
         cacheCloudSlotList();
         renderSlotOptions();
         customAlert(`${CONFLICT_PREFIX}已自動合併兩邊的存檔清單修改。`, '雲端資料已更新');
@@ -1305,7 +1321,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // 登入時同步存檔清單：雲端還沒有清單就上傳本機清單，已有清單則以雲端為準
     // 過期 (期間登入狀態又變了) 就停手並回傳 false，不能把甲的清單或資料寫到乙
     async function syncSlotListOnLogin(uid, isStale) {
-        const localNames = readJson(LOCAL_SLOT_NAMES_KEY, {});
+        const localNames = slotNames(readJson(LOCAL_SLOT_NAMES_KEY, {}));
         const snap = await readDoc(getSlotListDocRef(uid));
         if (isStale()) return false;
         const cloudSlots = snap.exists() && Array.isArray(snap.data().slots)
@@ -1315,7 +1331,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (!cloudSlots) {
             const ids = readLocalSlotList();
-            const names = {};
+            const names = Object.create(null);
             ids.forEach((id) => { if (localNames[id]) names[id] = localNames[id]; });
             // 先留住預設存檔與舊版清單。另有持有欄位的存檔要驗證後才加入雲端清單。
             useCloudSlotList(ids.filter((id) => id === 'default' || store.get(localKeyFor(id, OWNED_SLOT_KEY)) === null), names);
@@ -1325,9 +1341,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const uploaded = await uploadLocalSlotData(uid, ids, names, isStale);
             if (!isStale()) rememberAnswered(uid, uploaded);
         } else {
-            const names = {};
-            cloudSlots.forEach((s) => { if (s.name) names[s.id] = s.name; });
-            useCloudSlotList(cloudSlots.map((s) => s.id), names);
+            useCloudSlotList(slotListBase.ids, slotListBase.names);
             cloudSlotListSynced = true;
             await offerUploadLocalOnlySlots(uid, localNames, isStale);
         }
@@ -1388,7 +1402,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (addName === undefined || bindings.list.ids.includes(id)) return { created: !saved.exists() };
             const { snap, list } = bindings;
             const ids = [...list.ids, id];
-            const names = { ...list.names, [id]: addName };
+            const names = slotNames({ ...list.names, [id]: addName });
             const version = nextVersion(snap);
             tx.set(getSlotListDocRef(uid), {
                 slots: ids.map((slotId) => ({ id: slotId, name: names[slotId] || '' })), version, lastUpdated
@@ -1587,7 +1601,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const draft = takeSlotDraft(uid, slot, cloudData);
             if (draft) {
                 rememberSlotDoc(slot, cloudData);
+                slotBroken = true;
                 applyData(draft.data);
+                slotBroken = false;
                 opened();
                 slotAttempts = [...draft.attempts];
                 if (cloudData) cacheCloudData(uid, cloudData);
@@ -2054,6 +2070,8 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (e) {
             console.warn('[Cache] 快取解析失敗，清除快取', e);
             sessionStorage.removeItem(USER_CACHE_KEY);
+            clearCloudDataCache();
+            clearMemoryData();   // 可能已經套用了一半：不能變成沒有主人的內容，接著登入的人會看到、存走
             bootContext = null;
             dataOwnerUid = null;
         }
@@ -2150,7 +2168,9 @@ document.addEventListener('DOMContentLoaded', () => {
             let retainedEdits = false;   // 載入期間的修改還留在畫面上 (沒被取代)
             if (decision === 'apply') {
                 // 草稿的基底是雲端現在的版本 (或雲端是這份草稿自己送出的)：套用草稿並補存
+                slotBroken = true;
                 applyData(chosen.data);
+                slotBroken = false;
                 opened();
                 slotAttempts = [...chosen.attempts];
                 editRev++;
@@ -2304,8 +2324,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const epoch = ++authEpoch;
             window.MSShared?.cancelLocalDataAsk?.();
             ownedContext = null;
-            closeSlotModals();
-            toggleModal($('ownedUpgradeModal'), false);
+            clearAccountModals();
             if (user) {
                 const userData = { uid: user.uid, displayName: user.displayName, photoURL: user.photoURL };
                 safeSessionSet(USER_CACHE_KEY, JSON.stringify(userData));
@@ -2313,6 +2332,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 await handleUserLogin(user);
             } else {
                 sessionStorage.removeItem(USER_CACHE_KEY);
+                window.MSShared?.clearSignedOutData?.('fruit');
                 renderAuthUI(null);
                 handleUserLogout();
             }
@@ -2440,6 +2460,22 @@ document.addEventListener('DOMContentLoaded', () => {
         for (const modal of [DOM.gachaImportModal, DOM.fruitTransferModal, DOM.pullFruitModal, $('ownedJoinModal')]) {
             toggleModal(modal, false);
         }
+    }
+
+    // 登入的人變了：視窗裡還是前一個人的紀錄、角色與帳號名稱，關掉之外也要清空 (打開時都會重新產生)
+    function clearAccountModals() {
+        closeSlotModals();
+        toggleModal($('ownedUpgradeModal'), false);
+        Object.assign(gachaImport, { records: [], account: '', previousAccount: '', locked: false, otherAccounts: new Map(), pending: [], imported: [], trashed: [], openMonths: null });
+        gachaImport.checkedRids.clear();
+        currentTransfer = { sourceType: '', sourceIndex: -1, fruitName: '' };
+        for (const id of ['gachaImportList', 'gachaAccountSelect', 'storageSourceSlotSelect', 'transferTargetSelect', 'pullSourceSelect', 'ownedJoinList', 'ownedUpgradePreview', 'ownedBackupLink']) {
+            $(id).replaceChildren();
+        }
+        for (const id of ['gachaImportSource', 'gachaImportTarget', 'transferSourceMessage', 'pullFruitMessage', 'ownedJoinTitle', 'ownedJoinAccount', 'ownedUpgradeStatus']) {
+            $(id).textContent = '';
+        }
+        $('ownedJoinSearch').value = '';
     }
 
     // 提示視窗已開著時 (例如自動合併的通知後緊接著其他提示)，新訊息接在後面，不會蓋掉前一則
@@ -2598,7 +2634,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 各果實的「分配數 / 已獲得數」(只計算仍存在於角色清單的角色)
     function getFruitUsageData() {
-        const usageMap = {};
+        const usageMap = Object.create(null);
         state.characters.forEach((char) => {
             const assigned = state.fruitAssignments[char] || [];
             const obtained = state.fruitObtained[char] || [];
@@ -2614,7 +2650,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 總庫存 = 英雄 BANK + 倉庫角色
     function getTotalStockCounts() {
-        const stockCounts = {};
+        const stockCounts = Object.create(null);
         state.bankAssignments.forEach((fruitName) => {
             if (fruitName) stockCounts[fruitName] = (stockCounts[fruitName] || 0) + 1;
         });
@@ -2969,6 +3005,19 @@ document.addEventListener('DOMContentLoaded', () => {
     // GACHA_PARSE_BEGIN
     const GACHA_NOT_CHARACTER = /^(?:[\d?？]+\s*抽|\d+\s*[顆連石]?|[NnＮｎ]連|[?？]+[.…‥。]*|保底|石|無|沒有|没有|-|－)$/;   // 和抽卡統計 notes.js 的 NOT_CHARACTER 一致
     const parseCount = (text) => Math.min(parseInt(text, 10), Number.MAX_SAFE_INTEGER);   // 數量照實讀，不截斷
+    // 結尾的數量「亞森*2」「亞森x2」「亞森2隻」→ [名稱, 數量文字]，沒寫數量時只有名稱。
+    // x 只認一個：「赫拉X*2」是「赫拉X」×2，名字結尾的 X 不能當成乘號。從尾端往前找，內容很長也只看一遍
+    function splitTrailingCount(p) {
+        const end = /[隻體]$/.test(p) ? p.length - 1 : p.length;
+        let digits = end;
+        while (digits > 0 && p[digits - 1] >= '0' && p[digits - 1] <= '9') digits--;
+        let cut = digits;
+        while (cut > 0 && /[*×]/.test(p[cut - 1])) cut--;
+        if (cut === digits && /[xX]/.test(p[cut - 1] || '')) cut--;
+        cut = Math.max(cut, 1);   // 名稱至少一個字
+        if (digits === end || cut >= end || (cut >= digits && end === p.length)) return [p];
+        return [p.slice(0, cut), p.slice(Math.max(cut, digits), end)];
+    }
     function parseGachaCharacters(notes) {
         const counts = new Map();
         let last = '';
@@ -2987,13 +3036,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            // x 只認一個：「赫拉X*2」是「赫拉X」×2，名字結尾的 X 不能當成乘號
-            const m = p.match(/^(.+?)(?:(?:[*×]+|[xX])(\d+)[隻體]?|(\d+)[隻體])?$/);
-            if (!m) return;
-            let name = m[1].trim();
-            let count = parseCount(m[2] || m[3] || '1');
+            const [rawName, quantity] = splitTrailingCount(p);
+            let name = rawName.trim();
+            let count = parseCount(quantity || '1');
             // 數字在前：「2新春」= 新春 ×2 (「8號」這種一個字的不算)
-            const lead = !m[2] && !m[3] && name.match(/^(\d+)(\D{2,}.*)$/);
+            const lead = !quantity && name.match(/^(\d+)(\D{2,}.*)$/);
             if (lead) {
                 count = parseCount(lead[1]);
                 name = lead[2].trim();
@@ -4048,7 +4095,7 @@ document.addEventListener('DOMContentLoaded', () => {
             'readyList', 'readyMore', 'readyMoreList', 'readyMoreCount'];
         if (!required.every((id) => $(id))) return;
         const usage = getFruitUsageData();
-        const neededSlots = {};
+        const neededSlots = Object.create(null);
         Object.keys(usage).forEach((fruit) => { neededSlots[fruit] = getNeededCharacterSlots(fruit); });
         const summary = fruitOverview.summarize({ usage, stock: getTotalStockCounts(), neededSlots, order: getAllFruits() });
         stockSummaryCache = summary;
@@ -4876,6 +4923,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 const outcome = await ensureSaved('登出');
                 if (outcome === 'cancelled') return;
                 if (slotListDirty) await waitForSave(sync.flush());   // 還沒寫成的存檔名稱、清單再送一次
+                const note = window.MSShared?.unsyncedNote?.(uid, 'fruit');
+                if (note && !(await customConfirm(note, '登出'))) return;
                 const discard = outcome === 'discard';
                 const discardRev = editRev;
 
@@ -4903,10 +4952,16 @@ document.addEventListener('DOMContentLoaded', () => {
                     downloadJson(pickData(), `${state.recordName || '果實分配'}_未上傳備份_${dateStamp(true)}.json`);
                 }
 
+                if ((currentUser?.uid ?? null) !== uid) return;   // 詢問期間登入的人變了：不登出後來的人
                 const ownSlot = currentSlot;
                 logoutIntent = { uid, discard };
                 try {
-                    await signOut(auth);
+                    const shared = window.MSShared;
+                    if (!shared?.signOutInTime) await signOut(auth);
+                    else if (!(await shared.signOutInTime(auth, signOut))) {
+                        logoutIntent = null;
+                        return customAlert(shared.NOT_SIGNED_OUT + '你的修改沒有被丟掉。', '登出');
+                    }
                 } catch (error) {
                     // 登出失敗：什麼都不丟 (草稿與未存標記都還在)
                     logoutIntent = null;
@@ -5049,6 +5104,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return accepted;
             },
             onInvalidLocal: () => { context.warning = '本機持有清單格式錯誤，未併入雲端。'; },
+            onImportFailed: () => { context.warning = '這台裝置的本機持有清單太大或內容不正確，雲端沒有收下。本機清單還留著，雲端的清單照常使用。'; },
             backup: (data) => downloadJson(data, `持有清單_雲端備份_${dateStamp(true)}.json`)
         });
     }
@@ -5305,7 +5361,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ownedSlot.resolveBinding(data, await readCloudOwnedRoster(tx, uid, data.ownedAccountId));
                 checkOwnedContext(context);
                 const ids = [...new Set(['default', ...list.ids, id])];
-                const names = { ...list.names, ...(data.recordName ? { [id]: data.recordName } : {}) };
+                const names = slotNames({ ...list.names, ...(data.recordName ? { [id]: data.recordName } : {}) });
                 const lastUpdated = new Date();
                 const version = nextVersion(snap);
                 tx.set(ref, { ...data, version: 1, lastUpdated });
@@ -6155,12 +6211,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (ownedSlot.isOwned(d)) return { ...normalizeData(d), ownedSnapshot: d.ownedSnapshot };
         const data = createDefaultState();
         data.characters = Array.isArray(d.characters) ? d.characters : [];
-        data.fruitAssignments = asObject(d.fruitAssignments, {});
+        data.fruitAssignments = nameKeyed(d.fruitAssignments);
         data.bankAssignments = normalizeBank(d.bankAssignments);
-        data.fruitCategories = asObject(d.fruitCategories, cloneDefaultFruits());
-        data.fruitObtained = asObject(d.fruitObtained, {});
+        data.fruitCategories = nameKeyed(asObject(d.fruitCategories, cloneDefaultFruits()));
+        data.fruitObtained = nameKeyed(d.fruitObtained);
         data.storageCharacters = Array.isArray(d.storageCharacters) ? d.storageCharacters : [];
-        data.storageAssignments = asObject(d.storageAssignments, {});
+        data.storageAssignments = nameKeyed(d.storageAssignments);
         data.recordName = typeof d.recordName === 'string' ? d.recordName : '';
         data.gachaImports = sanitizeGachaImports(d.gachaImports);
         data.gachaAccount = typeof d.gachaAccount === 'string' ? d.gachaAccount : '';
@@ -6245,6 +6301,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (d.type === ALL_SLOTS_TYPE) {
             const slots = (Array.isArray(d.slots) ? d.slots : []).filter((s) => s && s.data && typeof s.data === 'object');
             if (slots.length === 0) return customAlert('載入失敗：備份檔裡沒有存檔資料。');
+            const limit = window.MSShared?.LIMITS?.saves ?? Infinity;
+            if (slots.length > limit) return customAlert(`載入失敗：備份檔的存檔太多（${slots.length}，上限 ${limit}），沒有載入任何資料。`);
+            if (slots.some((s) => s.name != null && typeof s.name !== 'string')) return customAlert('載入失敗：備份檔的存檔名稱格式不正確，沒有載入任何資料。');
             const choices = slots.map((s, i) => ({ value: String(i), label: s.name || `存檔 ${i + 1}`, cls: 'btn-blue' }));
             if (slots.length > 1) choices.push({ value: 'all', label: `全部另存成新存檔（${slots.length} 個）`, cls: 'btn-green' });
             const choice = await customChoice(`「${fileName}」裡有 ${slots.length} 個存檔，要載入哪一個？`, '載入備份', choices);
@@ -6253,8 +6312,14 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         // 全部檢查過才開始寫入，不會載到一半才發現壞掉
         for (const { name, data } of chosen) {
+            const snapshot = data.ownedSnapshot;
+            if (snapshot && window.MSShared?.repairOwnedAccounts) {
+                data.ownedSnapshot = { ...snapshot, account: window.MSShared.repairOwnedAccounts([snapshot.account])[0], units: window.MSShared.repairOwnedUnits(snapshot.units) };
+            }
             try {
                 ownedSlot.assertBackup(data);
+                const problem = window.MSShared?.importProblem?.('fruit', data);
+                if (problem) throw new Error(`備份檔${problem}，沒有載入任何資料。`);
             } catch (error) {
                 throw new Error((name ? `【${name}】` : '') + error.message);
             }
@@ -6440,8 +6505,8 @@ document.addEventListener('DOMContentLoaded', () => {
         $('resetCharacterList').onclick = async () => {
             if (await confirmEdit(`清空主力名單？\n這個存檔的 ${state.characters.length} 隻主力角色與分配都會清除。${UNDO_HINT}`, '清空主力名單', { danger: true })) {
                 state.characters = [];
-                state.fruitAssignments = {};
-                state.fruitObtained = {};
+                state.fruitAssignments = Object.create(null);
+                state.fruitObtained = Object.create(null);
                 commit();
             }
         };
@@ -6560,8 +6625,8 @@ document.addEventListener('DOMContentLoaded', () => {
         $('resetAssignments').onclick = async () => {
             if (await confirmEdit(`重置所有主力角色的分配？\n全部主力角色的果實與已獲得標記都會清除，角色會留著。${UNDO_HINT}`, '重置全部角色的分配', { danger: true })) {
                 const before = { ...state.fruitAssignments };
-                state.fruitAssignments = {};
-                state.fruitObtained = {};
+                state.fruitAssignments = Object.create(null);
+                state.fruitObtained = Object.create(null);
                 commit();
                 retagChanged(before);
             }

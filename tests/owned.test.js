@@ -85,7 +85,7 @@ function fixture({ locks } = {}) {
             transact: (work) => transact(uid, work), backup, now: () => 5, ...options
         });
     };
-    return { storage, local, cloud, docs: docsFor('first'), docsFor, calls };
+    return { storage, local, cloud, docs: docsFor('first'), docsFor, calls, transact: (work) => transact('first', work) };
 }
 
 test('三方合併：不同欄位的修改都保留，依 id 配對', () => {
@@ -601,4 +601,71 @@ test('firestoreTransact：每一步都確認登入者，中途換帳號就不提
         await assert.rejects(f.transact(async (tx) => { await tx.get('accounts'); tx.set('accounts', {}); }), /登入狀態已變更/);
         assert.ok(!f.log.some((line) => line.startsWith('提交')), `第 ${stop} 次檢查`);
     }
+});
+
+test('排序值大得不正常時，新增帳號會重新編號，清單照樣讀得出來', async () => {
+    const f = fixture();
+    const big = { ...account(), accounts: [{ ...account().accounts[0], order: Number.MAX_SAFE_INTEGER }] };
+    f.docs.set('accounts', { accounts: big.accounts, version: 1 });
+    const cloud = f.cloud();
+    await cloud.update((data) => O.addAccount(data, { id: 'a_two', name: '第二個', now: 5 }));
+    assert.deepEqual((await cloud.read()).accounts.map(({ id, order }) => [id, order]), [[accountId, 0], ['a_two', 1]]);
+});
+
+test('以前存進去的排序值或來源序號超出範圍：照樣讀得到，下次儲存改好', async () => {
+    const f = fixture();
+    const bad = JSON.parse(JSON.stringify(roster()));
+    bad.accounts[0].order = 2 ** 53;
+    unit(bad).from = { rid: '1', name: '角色', k: 2 ** 53 };
+    f.docs.set('accounts', { accounts: bad.accounts, version: 1 });
+    f.docs.set(accountId, { units: bad.units[accountId], version: 1 });
+    f.storage.setItem(O.LOCAL_KEY, JSON.stringify(bad));
+    for (const store of [f.cloud(), f.local]) {
+        assert.equal((await store.read()).accounts.length, 1);
+        const saved = await store.update((data) => O.addAccount(data, { id: 'a_two', name: '第二個', now: 5 }));
+        assert.ok(saved.accounts.every(({ order }) => Number.isSafeInteger(order)));
+        assert.deepEqual(await store.read(), saved);
+    }
+});
+
+test('識別字太長的帳號不會讓整份雲端清單讀不出來，也不會再存進新的', async () => {
+    const f = fixture();
+    const long = 'a_' + 'x'.repeat(1600);
+    const row = { ...account().accounts[0], id: long };
+    f.docs.set('accounts', { accounts: [...roster().accounts, row], version: 1 });
+    f.docs.set(accountId, { units: roster().units[accountId], version: 1 });
+    const strict = f.cloud(undefined, { transact: (work) => f.transact((tx) => work({ set: tx.set, get: (key) => {
+        if (key.length > 1488) throw new Error('文件名稱太長');
+        return tx.get(key);
+    } })) });
+    assert.equal((await strict.read()).units[accountId].length, 1);
+    f.docs.set('accounts', { accounts: roster().accounts, version: 1 });
+    await assert.rejects(f.cloud().update((data) => ({ ...data, accounts: [...data.accounts, row] })), /識別字太長/);
+    assert.equal(f.docs.get('accounts').accounts.length, 1);
+});
+
+test('寫入前先檢查：存進去會讀不出來的清單不儲存', async () => {
+    const f = fixture();
+    await f.local.save(O.emptyRoster(), roster());
+    const broken = (data) => ({ ...data, accounts: data.accounts.map((row) => ({ ...row, order: 1.5 })) });
+    await assert.rejects(async () => f.local.update(broken), /沒有儲存/);
+    await assert.rejects(f.cloud().update(() => broken(roster())), /沒有儲存/);
+    assert.deepEqual(f.local.read(), roster());
+});
+
+test('雲端不收本機清單時照常使用雲端清單，本機清單留著並通知；網路錯誤仍然回報', async () => {
+    const f = fixture();
+    await f.local.save(O.emptyRoster(), roster());
+    let failed = 0;
+    const refused = (code) => f.cloud(undefined, { onImportFailed: () => { failed++; }, transact: (work) => f.transact(async (tx) => {
+        let wrote = false;
+        const result = await work({ get: tx.get, set: () => { wrote = true; } });
+        if (wrote) throw Object.assign(new Error('雲端拒絕'), { code });
+        return result;
+    }) });
+    assert.deepEqual(await refused('invalid-argument').importLocal(), O.emptyRoster());
+    assert.equal(failed, 1);
+    assert.deepEqual(f.local.read(), roster());
+    await assert.rejects(refused('unavailable').importLocal(), /雲端拒絕/);
+    assert.equal(failed, 1);
 });

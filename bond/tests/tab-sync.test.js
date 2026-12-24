@@ -961,6 +961,7 @@ test('脫鉤的分頁離線修改：存不進雲端與本機時下載備份並�
     await page.signIn('u');
     w.storage.delete(keys.lastUid);
     w.failSave = true;
+    w.fail = 'bond_parked_v1_u';   // 這台電腦也存不進去
     const input = page.element('globalStaminaPerGame');
     input.value = 90;
     input.listeners.get('change')({ target: input });

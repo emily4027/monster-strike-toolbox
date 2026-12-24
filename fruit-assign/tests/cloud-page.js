@@ -135,7 +135,7 @@ function compile(file) {
     const source = read(file);
     if (!BOOT.test(source)) throw new Error('找不到啟動程式');
     return new vm.Script(source.replace(BOOT, `
-        renderAll = () => { __log.renders++; syncOwnedNames(); updateTitle(); settleHistoryBase(); };
+        renderAll = () => { __log.renders++; __tab.onRender?.(); syncOwnedNames(); updateTitle(); settleHistoryBase(); };
         renderTable = renderOwnedControls = closeSlotModals = lockEditing = renderAuthUI = () => {};
         toggleModal = () => {};
         customAlert = (text) => { __log.alerts.push(text); };
@@ -153,6 +153,7 @@ function compile(file) {
             edit(change) { change(state); commit(); },
             reset: () => document.getElementById('resetAllData').onclick(),   // 全部初始化
             async createLegacy(id) { slotOpBusy = true; try { return await createSlot(id); } finally { slotOpBusy = false; } },   // 和載入備份「另存成新存檔」一樣鎖住存檔操作
+            gachaImport, clearAccountModals, getFruitUsageData, getTotalStockCounts, isCharacterCompleted, renderSlotOptions,
             rename(name) { state.recordName = name; recordHistory(); saveData(); updateTitle(); },
         };
         initApp();
@@ -166,11 +167,11 @@ const scriptOf = (file, make = (f) => new vm.Script(read(f), { filename: f })) =
 let ids = 0;
 
 // ask：登入時詢問的答案 'add'／'cloud'，或回傳 Promise 的函式；登入狀態變了會像頁面一樣收掉 (null)。session：重新整理時帶上一頁的 sessionStorage
-function openTab({ clock, world, device, ask = () => 'add', session = new Map(),
+function openTab({ clock, world, device, ask = () => 'add', session = new Map(), onRender,
     scriptFile = path.join(__dirname, '../script.js'), syncFile = path.join(__dirname, '../../shared/sync-doc.js') }) {
     const events = new Map(), elements = new Map();
     const log = { renders: 0, asks: 0, alerts: [], downloads: [], errors: [], warnings: [], reads: [] };
-    const tab = { device, log, session, closed: false, auth: { currentUser: null }, confirm: () => true, choice: () => null, input: () => null };
+    const tab = { device, log, session, onRender, closed: false, auth: { currentUser: null }, confirm: () => true, choice: () => null, input: () => null };
     let onAuth = () => {}, cancelAsk = () => {};
     const element = (tag) => {
         const classes = new Set();
@@ -209,12 +210,15 @@ function openTab({ clock, world, device, ask = () => 'add', session = new Map(),
         FruitStorage: require('../storage.js'), FruitDrafts: require('../drafts.js'), FruitOwnedSlot: require('../owned-slot.js'),
         MSOwned: O, MSOwnedMigrate: require('../owned-migrate.js'),
         MSShared: {
+            ...(({ LIMITS, contentProblem, sizeProblem, importProblem, repairOwnedAccounts, repairOwnedUnits }) => ({ LIMITS, contentProblem, sizeProblem, importProblem, repairOwnedAccounts, repairOwnedUnits }))(require('../../shared/shared.js')),
+            NOT_SIGNED_OUT: require('../../shared/shared.js').NOT_SIGNED_OUT,
+            signOutInTime: (auth, signOut) => Promise.race([signOut(auth).then(() => true), clock.sleep(15000).then(() => false)]),
             waitFor: async () => true, cancelLocalDataAsk: () => cancelAsk(), loadToolboxMenu() {},
             askLocalData: () => { log.asks++; return Promise.race([new Promise((resolve) => { cancelAsk = () => resolve(null); }), Promise.resolve().then(ask)]); },
         },
         firebaseApp: {}, firebaseAuth: tab.auth, firebaseDb: {}, envAppId: 'test',
         onAuthStateChanged: (_, fn) => { onAuth = fn; if (tab.signed) timer(() => fn(tab.auth.currentUser), 0); },
-        firebaseModules: { ...cloudFor(world, clock, tab), signOut: async () => tab.signIn(null) },
+        firebaseModules: { ...cloudFor(world, clock, tab), signOut: async () => (tab.stuckSignOut ? new Promise(() => {}) : tab.signIn(null)) },
     });
     context.window = context;
     vm.runInContext('Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super(__now()); } static now() { return __now(); } };', context);
@@ -223,6 +227,7 @@ function openTab({ clock, world, device, ask = () => 'add', session = new Map(),
         fire: (name, event) => { if (!tab.closed) (events.get(name) || []).forEach((fn) => fn(event)); },
         signIn(uid) { tab.signed = true; tab.auth.currentUser = uid ? { uid, displayName: uid } : null; return onAuth(tab.auth.currentUser); },
         focus: () => tab.fire('focus'),
+        byId,
         hide() { document.visibilityState = 'hidden'; tab.fire('visibilitychange'); document.visibilityState = 'visible'; },
         logout: () => byId('logout-btn').onclick(),
         status: () => byId('cloudStatusText').textContent,

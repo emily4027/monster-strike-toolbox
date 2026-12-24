@@ -5,6 +5,8 @@
     const { getCleanNotes, parseCharacterList, NOT_CHARACTER } = typeof module !== 'undefined' && module.exports
         ? require('./notes.js') : root.GachaNotes;
     const identity = (name) => name;
+    const SOURCE_K_MAX = 1000000;      // 來源序號實際是同一筆紀錄裡的第幾隻
+    const ACCOUNT_UNITS_MAX = 5000;    // 一個帳號的角色數 (雲端一份文件約放得下 5,800 隻)
 
     function counts(record, renameName) {
         const result = new Map();
@@ -177,7 +179,8 @@
                     .sort((a, b) => (b.unit.tags?.length || 0) - (a.unit.tags?.length || 0));
                 // 留下那筆裡使用者自己丟掉的不補回來
                 const limit = Math.max(0, count - kept.filter(({ unit }) => unit.state !== 'owned').length);
-                let k = kept.reduce((max, { unit }) => Math.max(max, unit.from.k), 0);
+                // 序號大得不正常的不拿來接續，免得算出存不進去的數字
+                let k = kept.reduce((max, { unit }) => (unit.from.k > SOURCE_K_MAX ? max : Math.max(max, unit.from.k)), 0);
                 owned.forEach(({ unit }, i) => {
                     const moved = unit.from.rid === to ? {} : { from: { ...unit.from, rid: to, k: ++k } };
                     if (i < limit) { if (moved.from) updates.set(unit.id, { ...unit, ...moved, updatedAt: now }); return; }
@@ -356,11 +359,16 @@
                             ? { ...entry, gachaNames: [...new Set([...entry.gachaNames, name])], updatedAt: stamp } : entry) };
                     }
 
+                    // 先看總數再產生，數量不正常時頁面不會停住
+                    const total = missing.reduce((sum, group) => sum + group.missing, 0) + (latest.units[account.id]?.length || 0);
+                    if (missing.length && !(total <= ACCOUNT_UNITS_MAX)) {
+                        throw new Error(`加入後「${account.name}」會超過 ${ACCOUNT_UNITS_MAX.toLocaleString()} 隻角色，角色數量過大，沒有加入。請先檢查抽卡紀錄。`);
+                    }
                     const inputs = [];
                     for (const { rid, name: character, count, missing: quantity, seen } of missing) {
                         const maxK = seen.reduce((max, { unit }) => Math.max(max, unit.from.k), 0);
-                        // 防止異常數量卡住頁面，或讓來源序號超出安全整數。
-                        if (quantity > 5000 || !Number.isSafeInteger(count) || !Number.isSafeInteger(maxK + quantity)) {
+                        // 防止來源序號超出安全整數。
+                        if (!Number.isSafeInteger(count) || !Number.isSafeInteger(maxK + quantity)) {
                             throw new Error('單筆紀錄的角色數量過大，請修正抽卡紀錄後再加入。');
                         }
                         const cid = lookupCid(character);

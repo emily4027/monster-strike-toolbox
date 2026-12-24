@@ -54,6 +54,7 @@ module.exports = function screen(initial, members, saved = {}, colorsFull = fals
         localStorage: { setItem(key, value) { if (colorsFull) throw new Error('空間滿'); writes.push(key); saved[key] = value; } },
         // 存檔流程 (shared/sync-doc.js) 的狀態：測試直接改 syncState / cloudSaving
         syncState: 'off', cloudSaving: false, sync: { state: () => context.syncState, saving: () => context.cloudSaving },
+        tabState: { getProblem: () => '' }, cloudProblem: null,
         awaitingAuth: false, currentUser: null, currentAccountId: initial.accounts[0]?.id,
         CURRENT_ACCOUNT_KEY: 'current', PLATFORM_ICONS: {},
         showToast(message, type, toast) { Object.assign(context, { message, toast }); },
@@ -71,7 +72,7 @@ module.exports = function screen(initial, members, saved = {}, colorsFull = fals
             window: { firebaseAuth: {}, onAuthStateChanged(_, fn) { callback = fn; } },
             currentUser: null, awaitingAuth: true,
             USER_CACHE_KEY: 'user', renderAuthUI() {}, updateCloudStatus() {},
-            tabState: { getOwner: () => null, isDirty: () => false }, clearLocalCopy(uid) { context.cleared = uid; },
+            tabState: { getOwner: () => null, isDirty: () => false }, clearLocalCopy(uid) { context.cleared = uid; }, hideLeftover() {}, resetModals() { context.modalsReset = true; },
             sync: { ...context.sync, detach() { context.syncState = 'off'; }, attach() { context.syncState = 'ready'; run('render()'); } },
         });
         await run(part('const waitForFirebase =', 'function fixCurrentAccount()') + '\ninitFirebaseAuth()');

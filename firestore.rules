@@ -1,25 +1,148 @@
-// Firestore 安全規則（ms-toolbox-web）
-// 正本在 Firebase 主控台；本檔是 2026-11-28 從主控台抄下的副本，改規則時兩邊同步更新。
+// Firestore 安全規則。主控台是正式環境的正本，本檔供審查與模擬器測試。
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // 既有：每位使用者只能讀寫自己的資料
-    match /artifacts/{appId}/users/{userId}/{document=**} {
-      allow read, write: if request.auth != null
-                         && request.auth.uid == userId;
+    function self(uid) {
+      return request.auth != null && request.auth.uid == uid;
     }
 
-    // 新增：活動清單，所有人可讀，只有管理員可寫
-    match /shared/{docId} {
-      allow read: if true;
-      allow write: if request.auth != null
-                   && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    function admin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
-    // 新增：管理員名單，只能讀自己的那一份，前端不能寫
+    function listWithin(value, limit) {
+      return value is list && value.size() <= limit;
+    }
+
+    function mapWithin(value, limit) {
+      return value is map && value.size() <= limit;
+    }
+
+    function textWithin(value, limit) {
+      return value is string && value.size() <= limit;
+    }
+
+    // 欄位都是選填：舊版資料可能缺欄位，這裡只檢查有寫的欄位型別對、大小在範圍內。
+    // 舊文件裡不認得的欄位可以原樣保留，不能新增或改寫。
+    function userFields(d, fields) {
+      let allowed = fields.concat(['version', 'lastUpdated']);
+      return (d.keys().hasOnly(allowed)
+          || (resource != null && d.diff(resource.data).affectedKeys().hasOnly(allowed)))
+        && d.get('version', 0) is number
+        && (d.get('lastUpdated', 0) is number || d.lastUpdated is timestamp);
+    }
+
+    function validBond(d) {
+      return userFields(d, ['settings', 'roster', 'accounts'])
+        && mapWithin(d.get('settings', {}), 20)
+        && listWithin(d.get('roster', []), 10000)
+        && listWithin(d.get('accounts', []), 1024);
+    }
+
+    function validFruit(d) {
+      return userFields(d, [
+          'characters', 'storageCharacters', 'fruitAssignments', 'fruitObtained',
+          'storageAssignments', 'fruitInventory', 'fruitCategories', 'bankAssignments',
+          'recordName', 'gachaImports', 'gachaAccount', 'ownedMigrationDeferred',
+          'schema', 'ownedAccountId', 'units', 'storageUnits',
+          'unitFruits', 'unitObtained', 'storageUnitFruits'
+        ])
+        && textWithin(d.get('recordName', ''), 1024)
+        && textWithin(d.get('gachaAccount', ''), 1024)
+        && textWithin(d.get('ownedAccountId', ''), 1400)
+        && d.get('schema', 0) is number
+        && d.get('ownedMigrationDeferred', false) is bool
+        && listWithin(d.get('bankAssignments', []), 100)
+        && mapWithin(d.get('fruitCategories', {}), 1024)
+        && mapWithin(d.get('fruitInventory', {}), 10000)
+        && listWithin(d.get('characters', []), 20000)
+        && listWithin(d.get('storageCharacters', []), 20000)
+        && listWithin(d.get('gachaImports', []), 20000)
+        && mapWithin(d.get('fruitAssignments', {}), 20000)
+        && mapWithin(d.get('fruitObtained', {}), 20000)
+        && mapWithin(d.get('storageAssignments', {}), 20000)
+        && listWithin(d.get('units', []), 20000)
+        && listWithin(d.get('storageUnits', []), 20000)
+        && mapWithin(d.get('unitFruits', {}), 20000)
+        && mapWithin(d.get('unitObtained', {}), 20000)
+        && mapWithin(d.get('storageUnitFruits', {}), 20000);
+    }
+
+    // 使用者資料：只能讀寫自己的，而且只限網站真的會用到的文件。
+    match /artifacts/default-app-id/users/{uid} {
+      match /data/gacha_records {
+        allow get: if self(uid);
+        allow create, update: if self(uid)
+          && userFields(request.resource.data, ['records'])
+          && listWithin(request.resource.data.get('records', []), 20000);
+      }
+
+      match /bond_data/bond_tracker {
+        allow get: if self(uid);
+        allow create, update: if self(uid) && validBond(request.resource.data);
+      }
+
+      match /owned_data/owned_accounts {
+        allow get: if self(uid);
+        allow create, update: if self(uid)
+          && userFields(request.resource.data, ['accounts'])
+          && listWithin(request.resource.data.get('accounts', []), 1000);
+      }
+
+      match /owned_data/{name} {
+        function shard() {
+          // 果實升級存檔產生的帳號編號可以有好幾百字，上限和 shared/owned.js 一致。
+          return name.size() <= 1412 && name.matches('owned_units_[A-Za-z0-9_-]+');
+        }
+
+        allow get: if self(uid) && shard();
+        allow create, update: if self(uid) && shard()
+          && userFields(request.resource.data, ['units'])
+          && listWithin(request.resource.data.get('units', []), 20000);
+      }
+
+      match /fruit_data/fruit_slots {
+        allow get: if self(uid);
+        allow create, update: if self(uid)
+          && userFields(request.resource.data, ['slots'])
+          && listWithin(request.resource.data.get('slots', []), 1000);
+      }
+
+      match /fruit_data/{name} {
+        function save() {
+          return name.matches('fruit_assign(_[A-Za-z0-9_-]{1,80})?');
+        }
+
+        allow get: if self(uid) && save();
+        allow create, update: if self(uid) && save() && validFruit(request.resource.data);
+        allow delete: if self(uid) && save() && name != 'fruit_assign';
+      }
+    }
+
+    function validShared(name, d) {
+      return d.get('updatedAt', request.time) is timestamp && (
+        (name == 'events' && d.keys().hasOnly(['events', 'updatedAt'])
+          && listWithin(d.get('events', []), 10000))
+        || (name == 'characters' && d.keys().hasOnly(['renames', 'distinct', 'updatedAt'])
+          && listWithin(d.get('renames', []), 10000) && listWithin(d.get('distinct', []), 10000))
+        || (name == 'roster'
+          && d.keys().hasOnly(['chars', 'merged', 'adds', 'distinct', 'pools', 'unpools', 'regulars', 'undos', 'dropped', 'updatedAt'])
+          && mapWithin(d.get('chars', {}), 10000) && mapWithin(d.get('merged', {}), 10000)
+          && listWithin(d.get('adds', []), 10000) && listWithin(d.get('distinct', []), 10000)
+          && listWithin(d.get('pools', []), 10000) && listWithin(d.get('unpools', []), 10000)
+          && listWithin(d.get('regulars', []), 10000) && listWithin(d.get('undos', []), 10000) && listWithin(d.get('dropped', []), 10000))
+      );
+    }
+
+    match /shared/{name} {
+      allow get: if name in ['events', 'characters', 'roster'];
+      allow create, update: if name in ['events', 'characters', 'roster']
+        && admin() && validShared(name, request.resource.data);
+    }
+
     match /admins/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid;
+      allow read: if self(uid);
       allow write: if false;
     }
   }

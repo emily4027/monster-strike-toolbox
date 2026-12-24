@@ -329,28 +329,57 @@ test('在別的頁面登出後才打開：清掉已上傳過的別人資料，�
     }
 });
 
-test('連點「打完這場」只記一場；「復原這場」回到打之前，之後又改過就不提供', () => {
-    const ui = screen(fixture(), members);
-    const before = structuredClone(ui.context.data.accounts);
-    ui.click('recordPlayBtn');
-    const once = structuredClone(ui.context.data.accounts);
+// 每場耗體力調低，同一天要打的場數變多，才測得到連點
+const longFixture = () => { const data = fixture(); data.settings.staminaPerGame = 20; return data; };
+
+test('「打完這場」可以連點，每一下都記；連點落在「復原這場」上不算', () => {
+    const ui = screen(longFixture(), members);
+    const copy = () => structuredClone(ui.context.data.accounts);
     ui.clock.step = 0;
-    ui.click('recordPlayBtn');
-    assert.deepEqual(structuredClone(ui.context.data.accounts), once);
+    let last = copy();
+    for (let i = 0; i < 3; i++) {
+        ui.click('recordPlayBtn');
+        assert.notDeepEqual(copy(), last, `第 ${i + 1} 下要記`);
+        last = copy();
+    }
     ui.click('undoPlayBtn');
-    assert.deepEqual(structuredClone(ui.context.data.accounts), once, '連點的第二下落在復原鈕上不算');
-    ui.clock.step = 1000;
+    assert.deepEqual(copy(), last);
+});
+
+test('「復原這場」可以一場一場退回最前面；正在上傳或之後又改過就不提供', () => {
+    const ui = screen(longFixture(), members);
+    const copy = () => structuredClone(ui.context.data.accounts);
+    const steps = [copy()];
+    for (let i = 0; i < 3; i++) { ui.click('recordPlayBtn'); steps.push(copy()); }
     ui.context.cloudSaving = true;
     ui.click('undoPlayBtn');
-    assert.deepEqual(structuredClone(ui.context.data.accounts), once, '正在上傳時先不復原');
+    assert.deepEqual(copy(), steps[3], '正在上傳時先不復原');
     assert.match(ui.context.message, /請等一下/);
     ui.context.cloudSaving = false;
-    ui.click('undoPlayBtn');
-    assert.deepEqual(structuredClone(ui.context.data.accounts), before);
+    for (let i = 2; i >= 0; i--) { ui.click('undoPlayBtn'); assert.deepEqual(copy(), steps[i]); }
     assert.equal(ui.get('undoPlayBtn'), undefined);
     ui.click('recordPlayBtn');
+    ui.click('recordPlayBtn');
+    ui.click('undoPlayBtn');
     ui.context.commit(() => { ui.context.data.accounts[0].level += 1; });
+    assert.equal(ui.get('undoPlayBtn'), undefined, '復原到一半改過資料就不再提供');
+});
+
+test('兩場之間改過資料：只能復原後面那場，不會說還能再退', () => {
+    const ui = screen(longFixture(), members);
+    ui.click('recordPlayBtn');
+    ui.context.commit(() => { ui.context.data.accounts[0].name = '新名字'; });
+    ui.click('recordPlayBtn');
+    ui.click('undoPlayBtn');
     assert.equal(ui.get('undoPlayBtn'), undefined);
+    assert.equal(ui.run('lastResult'), null);
+});
+
+test('記錄前先併入別的分頁的修改：復原時不會把它退掉', () => {
+    const ui = screen(longFixture(), members);
+    ui.context.otherTab = () => { ui.context.data.accounts[0].name = '別的分頁改的'; ui.context.otherTab = null; };
+    ui.click('recordPlayBtn', 'undoPlayBtn');
+    assert.equal(ui.context.data.accounts[0].name, '別的分頁改的');
 });
 
 test('復原讓隊友羈完的那場：自動取消的隊友會勾回來，再打一場不漏記', () => {

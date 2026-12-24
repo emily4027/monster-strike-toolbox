@@ -578,6 +578,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const message = tabState.isPendingWipe(data) ? WIPE_BACKUP_NOTE : '清除本機資料時還有修改沒上傳到雲端，已自動下載備份' + (kept ? '；用原本的帳號登入也會自動補存。' : '。');
         const backedUp = backupLocalIfNeeded(message);
         data = tabState.clear(uid);
+        // 前一個帳號的場次副本也不留
+        lastPlay = lastResult = null;
+        lastPlayed = [];
+        autoRemoved.clear();
         fixCurrentAccount();
         render();
         return backedUp ? message : '';
@@ -644,7 +648,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const userChanged = !awaitingAuth && previous?.uid !== user?.uid;
             awaitingAuth = false;
             if (userChanged) {
-                lastResult = null;
+                lastPlay = lastResult = null;
                 finishedMembers = [];
                 setupOpen = null;
                 actualPickerOpen = scheduleOpen = joinOpen = false;
@@ -943,8 +947,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const pillsJoined = (ids) => ids.flatMap((id, i) => (i ? [h('span', { class: 'acc-plus', text: '+' }), accPill(id)] : [accPill(id)]));
 
     let setupOpen = null, actualPickerOpen = false, scheduleOpen = false, joinOpen = false;
-    const DOUBLE_CLICK_MS = 700;   // 連點「打完這場」只記一場
-    let lastPlay = null;           // 剛記的那場 { before, after, members, at }，給「復原這場」用
+    const UNDO_GUARD_MS = 700;   // 剛記完一場的這段時間，不算按到「復原這場」
+    let lastPlay = null;           // 剛記的那場 { before, after, members, at, prev }，prev 是再前一場，「復原這場」可以一場一場往回退
     let finishedMembers = [], lastResult = null, lastPlayed = [];
     const autoRemoved = new Set();   // 全部羈完而自動取消的同行隊友，按「還沒羈完」時一起選回來
     const action = (label, onclick, props = {}) => h('button', { type: 'button', class: 'text-action', onclick, ...props }, label);
@@ -1128,7 +1132,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function undoLastPlay() {
-        if (lastPlay && Date.now() - lastPlay.at < DOUBLE_CLICK_MS) return;   // 連點「打完這場」時版面上移，第二下可能落在這顆
+        if (lastPlay && Date.now() - lastPlay.at < UNDO_GUARD_MS) return;   // 連點「打完這場」時版面上移，第二下可能落在這顆
         // 正在上傳時復原一場，合併會把放回隊伍的羈絆當成雲端刪掉的
         if (sync.saving()) { showToast('正在存到雲端，請等一下再按', 'info'); return; }
         const restored = lastPlay && L.undoPlay(data, lastPlay.before, lastPlay.after);
@@ -1139,8 +1143,10 @@ document.addEventListener('DOMContentLoaded', () => {
             store.set(PLAY_MEMBERS_KEY, JSON.stringify(playMembers));
             commit(() => { data = restored; });
         }
-        lastPlay = null;
-        lastResult = null;
+        const prev = restored && lastPlay.prev;
+        lastPlay = prev && L.undoPlay(data, prev.before, prev.after) ? prev : null;   // 中間改過資料就到此為止
+        if (lastPlay) lastPlay.at = 0;   // 連續復原不用等
+        lastResult = lastPlay ? '已復原一場，再按可以退回更前一場' : null;
         playNext = null;
         finishedMembers = [];
         renderPlay('recordPlayBtn');
@@ -1250,7 +1256,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function recordPlay(accountIds, memberIds) {
         const t = today();
-        if (lastPlay && Date.now() - lastPlay.at < DOUBLE_CLICK_MS) return;
+        pullFromOtherTabs();   // 先併入別的分頁剛改的，才不會少記一場，復原時也不會退掉別人的修改
         const copy = () => JSON.parse(JSON.stringify(data));   // 其他修改會直接改到 data，快照要存副本
         const before = copy();
         const members = [...memberIds];
@@ -1259,7 +1265,7 @@ document.addEventListener('DOMContentLoaded', () => {
             r = L.recordPlayTogether(data, accountIds, memberIds, t);
             data = r.data;
         });
-        lastPlay = { before, after: copy(), members, at: Date.now() };
+        lastPlay = { before, after: copy(), members, at: Date.now(), prev: lastPlay };
         playNext = null;
         lastPlayed = accountIds;
         actualPickerOpen = joinOpen = false;

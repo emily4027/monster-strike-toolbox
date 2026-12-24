@@ -54,7 +54,7 @@ module.exports = function screen(initial, members, saved = {}, colorsFull = fals
         localStorage: { setItem(key, value) { if (colorsFull) throw new Error('空間滿'); writes.push(key); saved[key] = value; } },
         // 存檔流程 (shared/sync-doc.js) 的狀態：測試直接改 syncState / cloudSaving
         syncState: 'off', cloudSaving: false, sync: { state: () => context.syncState, saving: () => context.cloudSaving },
-        tabState: { getProblem: () => '' }, cloudProblem: null,
+        tabState: { getProblem: () => '' }, cloudProblem: null, pullFromOtherTabs() { context.otherTab?.(); },
         awaitingAuth: false, currentUser: null, currentAccountId: initial.accounts[0]?.id,
         CURRENT_ACCOUNT_KEY: 'current', PLATFORM_ICONS: {},
         showToast(message, type, toast) { Object.assign(context, { message, toast }); },

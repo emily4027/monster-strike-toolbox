@@ -1,7 +1,7 @@
-# gacha-data 轉蛋資料庫交接（2026-12-24，由主對話 local_025e33b4 更新）
+# gacha-data 轉蛋資料庫交接（2026-12-24，由專屬對話 local_17dcd299 更新）
 
 ## 現況
-- 線上 1.30.0，tag v1.30.0，沒有改到一半的檔案。repo：`E:\Computer Science\Github\Monster-Strike\monster-strike-gacha-data`。
+- 線上 1.30.1，tag v1.30.1，沒有改到一半的檔案。repo：`E:\Computer Science\Github\Monster-Strike\monster-strike-gacha-data`。
 - 12-24 上線三版：1.28.1 妲己篇、1.29.0 爬蟲讀解禁公告、1.30.0 編輯名冊改版。筆記在該 repo 的 `docs/notes/gacha-data/2026-12-24-*.md`，使用說明在 README「編輯模式」。
 - 爬蟲一天三次（約 12:17、18:17、23:17），GitHub 常晚幾小時（晚 7 小時也遇過），沒準時不代表壞掉。
 

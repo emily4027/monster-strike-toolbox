@@ -6,7 +6,6 @@
 
 ## 進行中（2026-12-24，local_025e33b4）
 - 編輯名冊改版（使用者選「清單直接勾選合併」）：Opus 子代理在 worktree `E:\Computer Science\Github\_worktrees\Monster-Strike\roster-editor`（分支 roster-editor，未提交）做；截圖在 `E:\Computer Science\Data\Monster-Strike\outputs\2026-12-24-編輯名冊改版\`。下一步：驗收、Codex 審、給使用者看改前改後，同意才併入上線，再移除 worktree。
-- gacha-data 1.29.0 已上線：看 Actions 第一次跑「讀取解禁公告並補上角色形態」有沒有成功；REPORT 和完成紀錄還沒寫。
 - 雲端環境：設定檔在上層資料夾 `雲端環境\`（不進 repo），等使用者建立環境並貼回測試結果；兩件上線後才搬。
 
 ## 下一步

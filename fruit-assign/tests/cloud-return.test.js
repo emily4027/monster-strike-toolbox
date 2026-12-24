@@ -600,3 +600,57 @@ test('全部初始化送出後一直沒回應、或前一次儲存卡住時換�
         assert.deepEqual([chars(world, 'v'), chars(world, 'v', 'b')], [['v一'], ['v二']]);
     }
 });
+
+test('工作列的目前帳號：切換、改名、新增、刪除後跟著變；沒取名時用綁定帳號名稱', async () => {
+    const { clock, tab } = await setup();
+    const name = () => tab.byId('wbAccountName').textContent;
+    const bar = tab.byId('wbSlotSelect');
+    const same = () => assert.deepEqual(bar.options.map((o) => [o.value, o.text]), tab.byId('saveSlotSelect').options.map((o) => [o.value, o.text]));
+    assert.equal(name(), 'default');
+
+    tab.page.renderSlotOptions();
+    bar.onchange({ target: { value: 'b' } });
+    for (let i = 0; i < 50 && tab.page.slot !== 'b'; i++) await clock.advance(1);
+    assert.equal(name(), 'b', '載入完成前就顯示新的存檔');
+    await clock.advance(5000);
+    assert.deepEqual([tab.page.slot, name(), bar.value], ['b', 'b', 'b']);
+
+    tab.page.rename('<b>小號</b>');
+    assert.equal(name(), '<b>小號</b>', '原樣當文字顯示');
+    same();
+
+    const binding = tab.byId('slotBinding');
+    binding.dataset.state = 'bound';
+    tab.byId('slotBindingName').textContent = '主帳';
+    tab.page.rename('');
+    assert.equal(name(), '主帳');
+    binding.dataset.state = 'none';
+    tab.page.renderSlotOptions();
+    assert.equal(name(), '存檔 2');
+
+    const created = tab.page.createLegacy('c');
+    await clock.advance(5000);
+    assert.equal(await created, 'ok');
+    assert.deepEqual([name(), bar.value], ['存檔 3', 'c']);
+    same();
+
+    tab.page.deleteSlot();
+    await clock.advance(10000);
+    assert.deepEqual([tab.page.slot, name(), bar.value], ['default', 'default', 'default']);
+    same();
+    noBugs(tab);
+});
+
+test('工作列切換存檔被擋下：選單回到目前的存檔', async () => {
+    const { clock, device, tab } = await setup();
+    const bar = tab.byId('wbSlotSelect');
+    device.line.offline = true;
+    add(tab, '甲');
+    tab.page.changeSlot('b');   // 正在切換 (等存檔)，這時再切會被擋下
+    bar.value = 'b';
+    bar.onchange({ target: { value: 'b' } });
+    assert.equal(bar.value, 'default', '等待期間也不能先變');
+    await clock.advance(1);
+    assert.deepEqual([tab.page.slot, bar.value, tab.byId('wbAccountName').textContent], ['default', 'default', 'default']);
+    noBugs(tab);
+});

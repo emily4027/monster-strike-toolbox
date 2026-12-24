@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="application-version" content="2.15.0">
+    <meta name="application-version" content="2.16.0">
     <title>果實分配－怪物彈珠工具箱</title>
     <!-- 載入 Noto Sans TC 字體 -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,7 +16,7 @@
     <!-- 外觀（深色／淺色／跟隨系統）：載入樣式前先套用，開頁不閃。由懸浮工具箱選單切換，5 個工具共用 ms.shared.theme -->
     <script>(function () { try { var t = localStorage.getItem('ms.shared.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();</script>
     <link rel="stylesheet" href="/monster-strike-toolbox/theme.css?v=1.24.0">
-    <link rel="stylesheet" href="style.css?v=2.15.0">
+    <link rel="stylesheet" href="style.css?v=2.16.0">
 </head>
 <!-- hide-fruit4：預設不顯示果實 4，由「顯示果實 4」勾選切換 (script.js) -->
 <body class="ms-page ms-compact hide-fruit4" data-mtab="assign">
@@ -127,7 +127,7 @@
                 </li>
                 <li>
                     <p>按錯了，按工作列右邊的「復原」退回上一步，「重做」再做一次。</p>
-                    <img src="help/fruit-6-undo.webp" width="367" height="76" loading="lazy" alt="工作列：角色、庫存、分配三顆分頁，右邊是復原與重做按鈕">
+                    <img src="help/fruit-6-undo.webp" width="367" height="76" loading="lazy" alt="工作列：角色、庫存、分配三顆分頁，中間是目前帳號，右邊是復原與重做按鈕">
                 </li>
             </ol>
             <p class="ms-howto-more"><a href="../help.html">工具箱使用說明（首頁與其他工具）</a></p>
@@ -161,6 +161,12 @@
                     <span class="wb-sub" id="wbAssignSub" data-tone="muted">未完成 <span id="mobileAssignCount">0</span></span>
                 </button>
             </nav>
+            <!-- 目前帳號：捲到哪裡都看得到；透明的選單蓋在名稱上，點下去就是切換存檔 -->
+            <div class="wb-account" id="wbAccount">
+                <span class="wb-account-label" aria-hidden="true"><i class="bi bi-person" aria-hidden="true"></i> 帳號</span>
+                <span class="wb-account-name" id="wbAccountName"></span>
+                <select id="wbSlotSelect" aria-label="切換存檔" aria-describedby="wbAccountName"></select>
+            </div>
             <div class="history-controls" role="group" aria-label="復原與重做">
                 <button type="button" id="undoBtn" class="history-btn" disabled><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><span class="history-text">復原</span></button>
                 <button type="button" id="redoBtn" class="history-btn" disabled><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span class="history-text">重做</span></button>
@@ -646,12 +652,12 @@
     <script src="/monster-strike-toolbox/shared/sync-doc.js?v=1.23.0"></script>
     <script src="/monster-strike-toolbox/gacha/notes.js?v=1.27.0"></script>
     <script src="/monster-strike-toolbox/gacha/owned-sync.js?v=1.27.0"></script>
-    <script src="owned-migrate.js?v=2.15.0"></script>
-    <script src="owned-slot.js?v=2.15.0"></script>
-    <script src="storage.js?v=2.15.0"></script>
-    <script src="drafts.js?v=2.15.0"></script>
-    <script src="display.js?v=2.15.0"></script>
-    <script src="overview.js?v=2.15.0"></script>
-    <script src="script.js?v=2.15.0"></script>
+    <script src="owned-migrate.js?v=2.16.0"></script>
+    <script src="owned-slot.js?v=2.16.0"></script>
+    <script src="storage.js?v=2.16.0"></script>
+    <script src="drafts.js?v=2.16.0"></script>
+    <script src="display.js?v=2.16.0"></script>
+    <script src="overview.js?v=2.16.0"></script>
+    <script src="script.js?v=2.16.0"></script>
 </body>
 </html>

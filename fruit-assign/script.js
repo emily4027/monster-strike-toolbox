@@ -1184,14 +1184,30 @@ document.addEventListener('DOMContentLoaded', () => {
     // ---- 存檔槽位 ----
     function renderSlotOptions() {
         const cache = getSlotNameCache();
+        const barSelect = $('wbSlotSelect');
         DOM.saveSlotSelect.innerHTML = '';
+        if (barSelect) barSelect.innerHTML = '';
 
         slotList.forEach((slotId, index) => {
             const savedName = cache[slotId];
             const fallbackName = slotId === 'default' ? '存檔 1 (預設)' : `存檔 ${index + 1}`;
             addOption(DOM.saveSlotSelect, slotId, savedName || fallbackName);
+            if (barSelect) addOption(barSelect, slotId, savedName || fallbackName);
         });
         DOM.saveSlotSelect.value = currentSlot;
+        renderWorkbarAccount();
+    }
+
+    // 工作列的目前帳號：取過名字的用存檔名稱 (和存檔選單一致)；沒取名就用綁定帳號的名稱，也沒綁定才是「存檔 N」
+    function renderWorkbarAccount() {
+        const box = $('wbAccount');
+        const barSelect = $('wbSlotSelect');
+        if (!box || !barSelect) return;
+        const slotName = slotLabelOf(currentSlot);
+        const bound = $('slotBinding')?.dataset.state === 'bound' ? $('slotBindingName').textContent : '';
+        $('wbAccountName').textContent = (!getSlotNameCache()[currentSlot] && bound) || slotName;
+        barSelect.title = `存檔：${slotName}` + (bound ? `\n綁定帳號：${bound}` : '');
+        barSelect.value = currentSlot;
     }
 
     // ---- 存檔清單 (本機 / 雲端) ----
@@ -1669,6 +1685,7 @@ document.addEventListener('DOMContentLoaded', () => {
         DOM.saveSlotSelect.value = newSlot;
         store.set(LAST_SELECTED_SLOT_KEY, currentSlot);
         clearMemoryData();
+        renderSlotBinding();   // 雲端載入要幾秒：先顯示新存檔的名稱，不留前一個帳號
         savedRev = editRev;
         slotAttempts = [];
 
@@ -4897,6 +4914,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // =====================================================
     function bindSlotEvents() {
         DOM.saveSlotSelect.onchange = (e) => changeSlot(e.target.value);
+        // 等待、被擋下或取消切換時，選單都要和目前的存檔一致
+        const barSelect = $('wbSlotSelect');
+        if (barSelect) barSelect.onchange = (e) => {
+            const change = changeSlot(e.target.value).finally(renderWorkbarAccount);
+            renderWorkbarAccount();   // 等存檔期間還沒真的切過去
+            return change;
+        };
         DOM.addSlotBtn.onclick = addSlot;
         DOM.deleteSlotBtn.onclick = deleteSlot;
 
@@ -5272,6 +5296,7 @@ document.addEventListener('DOMContentLoaded', () => {
         box.title = tip;
         label.textContent = text;
         box.hidden = false;
+        renderWorkbarAccount();
     }
 
     function renderOwnedControls() {

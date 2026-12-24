@@ -1,8 +1,9 @@
 # gacha-data 轉蛋資料庫交接（2026-12-24，由專屬對話 local_17dcd299 更新）
 
 ## 現況
-- 線上 1.30.2，tag v1.30.2，沒有改到一半的檔案。repo：`E:\Computer Science\Github\Monster-Strike\monster-strike-gacha-data`。
+- 線上 1.31.0，tag v1.31.0，沒有改到一半的檔案。repo：`E:\Computer Science\Github\Monster-Strike\monster-strike-gacha-data`。
 - 12-24 上線三版：1.28.1 妲己篇、1.29.0 爬蟲讀解禁公告、1.30.0 編輯名冊改版。筆記在該 repo 的 `docs/notes/gacha-data/2026-12-24-*.md`，使用說明在 README「編輯模式」。
+- 同日再上三版：1.30.1 備註很長時不停住、1.30.2 登出與換帳號、1.31.0 頂端固定列與目前帳號（主對話發版，[筆記](../notes/toolbox/2026-12-24-固定頂列.md)）。目前引用工具箱 1.25.0、抽卡 1.28.0 的共用檔。
 - 爬蟲一天三次（約 12:17、18:17、23:17），GitHub 常晚幾小時（晚 7 小時也遇過），沒準時不代表壞掉。
 
 ## 下一步
@@ -31,3 +32,4 @@
 - 改 `roster.js` 要跑 `tests/roster-keep.test.js` 的隨機測試；原則是「管理員拿掉的照他的，他沒看到就會少掉的才補回」。
 - 改版面先給使用者改前改後截圖，同意才上線。發版時三頁 `?v=` 一起換，只換帶前綴的字串，發版後用真瀏覽器查 404。
 - 工具箱的 `shared.js`、`theme.css` 有改時，這裡引用的 `?v=` 也要換，由主對話通知。
+- 頁內黏在頂端的元素要排在 `--ms-bar-h`（固定列高度）下面。

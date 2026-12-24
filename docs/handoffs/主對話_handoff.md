@@ -2,11 +2,10 @@
 
 ## 已完成（全部已提交、已推送、已打 tag；沒有改到一半的檔案）
 - 使用者的交辦「審查完修好就上線，一直做到清單完成」做完了；正本 `docs/reports/全面審查修正清單_2026-12-22.md`，剩的都是緩做、不做或等使用者。
-- 線上版本：toolbox 1.23.1、gacha 1.26.1、fruit 2.14.1、bond 1.9.2、gacha-data 1.29.0。
+- 線上版本：toolbox 1.23.1、gacha 1.26.1、fruit 2.14.1、bond 1.9.2、gacha-data 1.30.0（12-24 起交給 Gacha-data 對話，見 [交接](gacha-data_handoff.md)）。
 
 ## 進行中（2026-12-24，local_025e33b4）
-- 編輯名冊改版（使用者選「清單直接勾選合併」）：Opus 子代理在 worktree `E:\Computer Science\Github\_worktrees\Monster-Strike\roster-editor`（分支 roster-editor，未提交）做；截圖在 `E:\Computer Science\Data\Monster-Strike\outputs\2026-12-24-編輯名冊改版\`。下一步：驗收、Codex 審、給使用者看改前改後，同意才併入上線，再移除 worktree。
-- 雲端環境：設定檔在上層資料夾 `雲端環境\`（不進 repo），等使用者建立環境並貼回測試結果；兩件上線後才搬。
+- 雲端環境：設定檔在上層資料夾 `雲端環境\`（不進 repo），等使用者建立環境並貼回測試結果；使用者建好再搬。
 
 ## 下一步
 1. 看 gacha-data 的 Actions：一天三次（約 12:17、18:17、23:17，GitHub 常晚幾小時）有沒有都跑。12-23 01:33 那次成功。

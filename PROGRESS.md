@@ -11,7 +11,7 @@
 | toolbox 工具箱 | 1.23.1 | 上線 | 無（有事才開） | 登入時問我、共用存檔流程（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；較早的筆記在 `docs/notes/toolbox/`；1.22.0 共用存檔流程加 `refresh`／`run`（[筆記](docs/notes/gacha/2026-12-23-改用共用存檔流程.md)）；1.23.0 加 `withTimeout`（[筆記](docs/notes/fruit-assign/2026-12-23-改用共用存檔流程.md)）；1.23.1 外觀小統一（[筆記](docs/notes/toolbox/2026-12-23-外觀小差異統一.md)）；真手機、真登入、兩分頁競寫未測 | `git revert` 後 push；對照 tag | 2026-12-23 |
 | gacha 抽蛋統計 | 1.26.1 | 上線 | 無（有事才開） | 登入時問我（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；1.26.0 改用共用存檔流程、斷線自動補傳（[筆記](docs/notes/gacha/2026-12-23-改用共用存檔流程.md)、[交接](docs/handoffs/gacha_handoff.md)）；1.26.1 網路卡住時的刪除與登出（[筆記](docs/notes/gacha/2026-12-23-網路卡住時的登出與刪除.md)）；較早的筆記在 `docs/notes/gacha/`；真登入、Firestore 交易重試、真手機未測 | 程式同上；資料：JSON 備份還原（先問） | 2026-12-23 |
 | fruit-assign 果實分配 | 2.14.1 | 上線 | 無（有事才開） | 登入時問我（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；2.14.0 改用共用存檔流程、切回分頁 60 秒內不重讀（[筆記](docs/notes/fruit-assign/2026-12-23-改用共用存檔流程.md)、[交接](docs/handoffs/fruit-assign_handoff.md)）；canTrashUnit 未做；較早的筆記在 `docs/notes/fruit-assign/`；真登入、真手機未測 | 程式：`git revert`；資料：升級前備份還原（先問） | 2026-12-23 |
-| gacha-data 轉蛋資料庫 | 1.29.0 | 上線 | 無（有事才開；前任 local_a113a4a9 已封存） | 公用資料改讀檔案（[筆記](docs/notes/toolbox/2026-12-22-公用資料改讀檔案與清單包裝合一.md)）；1.27.2 外觀小統一（[筆記](docs/notes/toolbox/2026-12-23-外觀小差異統一.md)）；1.28.0 帳號改名連動抽卡紀錄（[筆記](../monster-strike-gacha-data/docs/notes/gacha-data/2026-12-23-帳號改名連動抽卡紀錄.md)）；1.29.0 爬蟲讀解禁公告（[筆記](../monster-strike-gacha-data/docs/notes/gacha-data/2026-12-24-爬蟲讀解禁公告.md)）；1.28.1 妲己篇卡池與真獸神化名稱（[筆記](../monster-strike-gacha-data/docs/notes/gacha-data/2026-12-24-妲己篇卡池與真獸神化名稱.md)）；較早的筆記在 gacha-data repo 的 `docs/notes/gacha-data/`；真帳號、真手機未測 | 程式：`git revert`；資料：Firestore 還原（先問）；新增的 8 場活動在管理員介面手動刪 | 2026-12-24 |
+| gacha-data 轉蛋資料庫 | 1.30.0 | 上線 | 待開專屬對話（12-24 使用者定，開好後自己填 ID） | 見 [交接](docs/handoffs/gacha-data_handoff.md)；1.30.0 編輯名冊改版（[筆記](../monster-strike-gacha-data/docs/notes/gacha-data/2026-12-24-編輯名冊改版.md)）；公用資料改讀檔案（[筆記](docs/notes/toolbox/2026-12-22-公用資料改讀檔案與清單包裝合一.md)）；1.27.2 外觀小統一（[筆記](docs/notes/toolbox/2026-12-23-外觀小差異統一.md)）；1.28.0 帳號改名連動抽卡紀錄（[筆記](../monster-strike-gacha-data/docs/notes/gacha-data/2026-12-23-帳號改名連動抽卡紀錄.md)）；1.29.0 爬蟲讀解禁公告（[筆記](../monster-strike-gacha-data/docs/notes/gacha-data/2026-12-24-爬蟲讀解禁公告.md)）；1.28.1 妲己篇卡池與真獸神化名稱（[筆記](../monster-strike-gacha-data/docs/notes/gacha-data/2026-12-24-妲己篇卡池與真獸神化名稱.md)）；較早的筆記在 gacha-data repo 的 `docs/notes/gacha-data/`；真帳號、真手機未測 | 程式：`git revert`；資料：Firestore 還原（先問）；新增的 8 場活動在管理員介面手動刪 | 2026-12-24 |
 | bond 羈絆場次 | 1.9.2 | 上線 | 無（有事才開） | 自動補傳、登入時問我、隊友與場次表版面（[筆記](docs/notes/toolbox/2026-12-22-登入時問我與共用存檔流程.md)）；1.9.1 雲端沒回應自動再試（[筆記](docs/notes/gacha/2026-12-23-網路卡住時的登出與刪除.md)）；1.9.2 帳號顏色固定、用詞統一（[筆記](docs/notes/bond/2026-12-23-帳號顏色固定與用詞統一.md)）；較早的筆記在 `docs/notes/bond/`；真帳號、Firebase、真手機未測 | 程式：`git revert`；資料：JSON 載入還原（先問） | 2026-12-23 |
 
 ## 待決事項
@@ -26,11 +26,11 @@
 
 | 日期 | 內容 | 支柱 |
 |---|---|---|
+| 2026-12-24 | 編輯名冊可勾選合併、疑似重複、一次確認多隻：gacha-data 1.30.0（[回報](REPORT/gacha-data/2026-12-24_編輯名冊改版.md)；410 測試過；Codex 審一輪、Sonnet 審兩輪全修；使用者看改前改後同意）；真帳號、真手機未測 | 2、3 |
 | 2026-12-24 | 爬蟲讀解禁公告自動補形態名稱、補三個正式名稱：gacha-data 1.29.0（[回報](REPORT/gacha-data/2026-12-24_爬蟲讀解禁公告.md)；369 測試過；90 頁舊公告試跑；GitHub 實跑一次成功；Codex 寫、主對話審） | 2 |
 | 2026-12-24 | 補妲己篇卡池與三個真獸神化名稱、修爬蟲讀錯表頭：gacha-data 1.28.1（[回報](REPORT/gacha-data/2026-12-24_妲己真獸神化與卡池.md)；330 測試過；222 篇舊公告比對；Codex 寫、主對話審）；真手機未測 | 2 |
 | 2026-12-23 | 帳號改名時抽卡紀錄可以一起改：gacha-data 1.28.0（[回報](REPORT/gacha-data/2026-12-23_帳號改名連動.md)；328 測試過；Sonnet 審兩輪、無必修；假雲端真頁面 22 項；使用者看圖同意）；真帳號、真手機未測 | 1、3 |
 | 2026-12-23 | 羈絆帳號顏色固定、用詞統一叫羈完：bond 1.9.2（[回報](REPORT/bond/2026-12-23_帳號顏色與用詞.md)；794 測試過；Codex 審兩輪、必修 3 項全修；使用者看改前改後同意）；真帳號、真手機未測 | 2、3 |
-| 2026-12-23 | 網路卡住時的刪除與登出、外觀小統一：toolbox 1.23.1、gacha 1.26.1、bond 1.9.1、fruit 2.14.1、gacha-data 1.27.2（[回報](REPORT/主對話/2026-12-23_網路卡住修正與外觀統一.md)；1115 測試過；審查兩輪全修；隨機 850 輪缺 0；使用者看改前改後同意）；真帳號、真手機未測 | 1、3、4 |
 
 ## 專案規則
 - **介面約定**：全表在 [docs/INTERFACES.md](docs/INTERFACES.md)；改共用介面先經主對話。

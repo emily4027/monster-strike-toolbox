@@ -1014,7 +1014,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // 登入確認前、畫面上又沒有快取內容時先鎖住編輯區：這時改的東西存不了，還可能蓋掉本機存檔
     function lockEditing(locked) {
         document.querySelector('.fruit-main').inert = locked;
-        $('workbar').inert = locked;
+        ($('workbarMain') || $('workbar')).inert = locked;   // 快取的舊 index.html 沒有內層那一塊
     }
     function settleAuth() {
         authSettled = true;
@@ -5323,7 +5323,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // 連上次的內容都沒有：只留說明與重試，不顯示一整頁的「還沒有角色」
         const nothing = !!cloudReadFailed?.empty;
         document.querySelector('.fruit-main').hidden = nothing;
-        $('workbar').hidden = nothing;
+        ($('workbarMain') || $('workbar')).hidden = nothing;
         const retry = $('retryCloudBtn');
         retry.hidden = !cloudReadFailed;
         retry.disabled = isCloudLoading();

@@ -104,7 +104,7 @@ test('自己與共用的程式、樣式都帶版本號，更新後不會新舊�
 test('應用版本和最新發布條目一致，並註明回滾版本', () => {
     const [latest, previous] = read('CHANGELOG.md').split(/^## /m).slice(1);
     const version = entry => entry.match(/^\[([\d.]+)\]/)[1];
-    assert.equal(version(latest), '2.16.0');
+    assert.equal(version(latest), '2.17.0');
     assert.ok(html.includes(`name="application-version" content="${version(latest)}"`));
     assert.ok(latest.includes(`回滾到上一版 ${version(previous)}`));
 });

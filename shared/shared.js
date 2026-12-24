@@ -193,6 +193,135 @@
     }
 
     // =====================================================
+    // 固定頂列（.page-bar-fixed）：捲動後加 is-stuck（外觀在 theme.css）；
+    // 捲到下面時按「怎麼用」，說明在頁面上方看不到，所以帶過去（已經展開的不收起來）。
+    // data-account-source="選單 id"：原本的帳號選單捲出上緣後，在列上顯示目前帳號（initBarAccount）。
+    // =====================================================
+    function initFixedBar(doc) {
+        doc = doc || (root && root.document);
+        const bar = doc && doc.querySelector && doc.querySelector('.page-bar-fixed');
+        if (!bar) return false;
+        if (root.IntersectionObserver) {
+            const top = doc.createElement('div');   // 頁面最頂端的記號：看不到它就是捲下去了
+            top.setAttribute('aria-hidden', 'true');
+            top.style.cssText = 'position:absolute;top:0;left:0;width:1px;height:4px;pointer-events:none';
+            doc.body.prepend(top);
+            new root.IntersectionObserver(([entry]) => bar.classList.toggle('is-stuck', !entry.isIntersecting)).observe(top);
+        }
+
+        const howto = doc.getElementById('howto');
+        const toggle = doc.getElementById('howto-toggle');
+        if (howto && toggle) {
+            const isOpen = () => toggle.getAttribute('aria-expanded') === 'true';
+            const isAbove = () => howto.getBoundingClientRect().top < 0;
+            bar.addEventListener('click', (e) => {
+                if (!toggle.contains(e.target) || !isOpen() || !isAbove()) return;
+                e.stopPropagation();
+                howto.scrollIntoView({ block: 'start' });
+            }, true);
+            bar.addEventListener('click', (e) => {
+                if (toggle.contains(e.target) && isOpen() && isAbove()) howto.scrollIntoView({ block: 'start' });
+            });
+        }
+        const source = doc.getElementById(bar.getAttribute('data-account-source') || '');
+        if (source) initBarAccount({ source }, doc);
+        return true;
+    }
+
+    // 頂列的帳號小選單。原本的選擇器還看得到時不出現；捲出畫面上方才出現，操作它等於操作原本的。
+    // source  原本的選擇器（內容一變就重讀）
+    // scope   選填：這個帳號管到的區塊，整塊捲過去後就收起來
+    // read()  選填：回傳 { names, index, disabled }；choose(index) 選填：切換。沒給就當 source 是 <select>
+    // 以第幾個選項對應，不用 value：帳號可能剛好取名叫 all。停用或還沒有帳號時不出現。
+    function initBarAccount({ source, scope, read, choose }, doc) {
+        doc = doc || (root && root.document);
+        const bar = doc && doc.querySelector('.page-bar-fixed');
+        if (!bar || !source || !root.IntersectionObserver || bar.querySelector('.wb-account')) return false;
+        read = read || (() => ({ names: Array.from(source.options, (o) => o.text), index: source.selectedIndex, disabled: source.disabled }));
+        choose = choose || ((index) => {
+            source.selectedIndex = index;
+            source.dispatchEvent(new root.Event('change', { bubbles: true }));
+        });
+
+        const box = doc.createElement('div');
+        box.className = 'wb-account';
+        box.hidden = true;
+        box.innerHTML = '<span class="wb-account-label" aria-hidden="true"><i class="bi bi-person" aria-hidden="true"></i> 帳號</span>'
+            + '<span class="wb-account-name" aria-hidden="true"></span><select aria-label="切換帳號"></select>';
+        const name = box.querySelector('.wb-account-name');
+        const select = box.querySelector('select');
+        bar.querySelector('.page-tools').after(box);
+
+        let shown = '', usable = false;
+        const passed = new Map();
+        const show = () => {
+            // 沒顯示的選擇器（例如編輯模式藏起來）也算「看不到」，但不是捲過去
+            const rendered = source.getClientRects().length > 0;
+            const visible = !!(usable && passed.get(source) && rendered && !(scope && passed.get(scope)));
+            if (visible !== box.hidden) return;
+            // 要收起來的控制項還有焦點時，交給看得見的對應控制項，鍵盤操作才不會從頭來過
+            const nameMode = bar.querySelector('.name-mode-group');
+            const inNameMode = !!nameMode && nameMode.contains(doc.activeElement);
+            const inBox = doc.activeElement === select;
+            box.hidden = !visible;
+            if (visible && inNameMode && !nameMode.getClientRects().length) select.focus({ preventScroll: true });
+            if (!visible && inBox) {
+                const own = source.options ? source : source.querySelector('[aria-pressed="true"]');
+                const usableOwn = own && !own.disabled && rendered && !passed.get(source);
+                (usableOwn ? own : bar.querySelector('.toolbox-main-btn')).focus({ preventScroll: true });
+            }
+        };
+        const sync = () => {
+            const { names, index, disabled } = read();
+            const key = JSON.stringify(names);
+            if (key !== shown) {   // 沒變就不重建，免得把打開中的選單關掉
+                shown = key;
+                select.replaceChildren(...names.map((text, i) => {
+                    const option = doc.createElement('option');
+                    option.value = String(i);
+                    option.textContent = text;
+                    return option;
+                }));
+            }
+            select.selectedIndex = index;
+            name.textContent = select.title = names[index] || '';
+            usable = !disabled && !!names[index];
+            show();
+        };
+        select.addEventListener('change', () => {
+            choose(select.selectedIndex);
+            sync();   // 沒切成就回到目前的帳號
+            if (!box.hidden && doc.activeElement !== select) select.focus({ preventScroll: true });
+        });
+        source.addEventListener('change', sync);
+        new root.MutationObserver(sync).observe(source, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['disabled', 'aria-pressed'] });
+
+        // 只看有沒有越過固定列下緣：下方範圍放到極大，從很下面直接跳過去也會通知
+        let watcher = null, height = -1;
+        const watch = () => {
+            if (bar.offsetHeight === height) return show();
+            height = bar.offsetHeight;
+            if (watcher) watcher.disconnect();
+            watcher = new root.IntersectionObserver((entries) => {
+                entries.forEach((entry) => passed.set(entry.target, !entry.isIntersecting));
+                show();
+            }, { rootMargin: `-${height}px 0px 1000000px 0px` });
+            watcher.observe(source);
+            if (scope) watcher.observe(scope);
+        };
+        if (root.ResizeObserver) {   // 列高變了、選擇器被藏起來或放回來
+            const sizes = new root.ResizeObserver(watch);
+            sizes.observe(bar);
+            sizes.observe(source);
+        } else {
+            watch();
+            root.addEventListener('resize', watch);
+        }
+        sync();
+        return true;
+    }
+
+    // =====================================================
     // 外觀：深色／淺色／跟隨系統（5 個工具共用，存在 localStorage 'ms.shared.theme'）
     // 值為純字串 'light'／'dark'；跟隨系統就刪掉這個 key。
     // 套用方式：html[data-theme="light"|"dark"]，跟隨系統就移除屬性（theme.css 自己看系統設定）。
@@ -669,7 +798,7 @@
 
     if (root && root.document) {
         ['click', 'input', 'keydown'].forEach((type) => root.addEventListener(type, () => { pageTouched = true; }, { capture: true, once: true }));
-        const boot = () => { initToolboxFloat(); initThemeSwitch(); };
+        const boot = () => { initToolboxFloat(); initThemeSwitch(); initFixedBar(); };
         if (root.document.readyState === 'loading') {
             root.document.addEventListener('DOMContentLoaded', boot);
         } else {
@@ -682,7 +811,7 @@
     const api = {
         PATHS, waitFor, readsLiveShared, setLiveShared, loadSharedDoc, recoverLateLogin, loginErrorMessage, signInWithGoogle, signOutOfGoogle, signOutInTime, NOT_SIGNED_OUT, unsyncedTools, unsyncedNote, leaveAccountData, parkedSlot, parkedOutdated, readParked, dropParked, clearSignedOutData, LIMITS, contentProblem, sizeProblem, importProblem, repairOwnedAccounts, repairOwnedUnits, bindLogin, askLocalData, cancelLocalDataAsk, TOOLS_URL, escapeHtml,
         filterValidTools, buildToolboxMenuHtml, renderToolboxMenu, loadToolboxMenu,
-        initToolboxFloat,
+        initToolboxFloat, initFixedBar, initBarAccount,
         THEME_KEY, normalizeTheme, getThemePref, applyTheme, setThemePref, buildThemeSwitchHtml, initThemeSwitch,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

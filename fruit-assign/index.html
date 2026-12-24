@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="application-version" content="2.16.0">
+    <meta name="application-version" content="2.17.0">
     <title>果實分配－怪物彈珠工具箱</title>
     <!-- 載入 Noto Sans TC 字體 -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,27 +15,14 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <!-- 外觀（深色／淺色／跟隨系統）：載入樣式前先套用，開頁不閃。由懸浮工具箱選單切換，5 個工具共用 ms.shared.theme -->
     <script>(function () { try { var t = localStorage.getItem('ms.shared.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();</script>
-    <link rel="stylesheet" href="/monster-strike-toolbox/theme.css?v=1.24.0">
-    <link rel="stylesheet" href="style.css?v=2.16.0">
+    <link rel="stylesheet" href="/monster-strike-toolbox/theme.css?v=1.25.0">
+    <link rel="stylesheet" href="style.css?v=2.17.0">
 </head>
 <!-- hide-fruit4：預設不顯示果實 4，由「顯示果實 4」勾選切換 (script.js) -->
 <body class="ms-page ms-compact hide-fruit4" data-mtab="assign">
 
     <!-- A 頂列 -->
     <div class="page-bar">
-        <nav class="ms-float page-tools" aria-label="其他工具與連結">
-            <!-- 工具連結會改用工具箱 tools.js 的清單；讀不到時使用下面的連結 -->
-            <div class="toolbox-menu-wrapper">
-                <div class="toolbox-items-list">
-                    <a href="https://emily4027.github.io/monster-strike-toolbox/" class="toolbox-item toolbox-home"><i class="bi bi-house" aria-hidden="true"></i> 工具箱首頁</a>
-                    <a href="https://emily4027.github.io/monster-strike-toolbox/gacha/" class="toolbox-item"><i class="bi bi-bar-chart-line" aria-hidden="true"></i> 抽卡統計</a>
-                    <a href="https://emily4027.github.io/monster-strike-gacha-data/" class="toolbox-item toolbox-sub"><i class="bi bi-archive" aria-hidden="true"></i> 轉蛋資料庫</a>
-                    <a href="https://emily4027.github.io/monster-strike-toolbox/fruit-assign/" class="toolbox-item active"><i class="bi bi-apple" aria-hidden="true"></i> 果實分配 (現行)</a>
-                    <a href="https://emily4027.github.io/monster-strike-toolbox/bond/" class="toolbox-item"><i class="bi bi-people" aria-hidden="true"></i> 羈絆場次</a>
-                </div>
-                <button type="button" class="toolbox-main-btn" aria-haspopup="true" aria-expanded="false"><i class="bi bi-tools" aria-hidden="true"></i> 工具箱</button>
-            </div>
-        </nav>
         <!-- 角色名稱顯示 (各工具共用的設定)：名冊讀到後由 JS 填選項並顯示 -->
         <label id="nameModeGroup" class="name-mode-group" hidden>名稱顯示
             <select id="nameModeSelect"></select>
@@ -127,7 +114,7 @@
                 </li>
                 <li>
                     <p>按錯了，按工作列右邊的「復原」退回上一步，「重做」再做一次。</p>
-                    <img src="help/fruit-6-undo.webp" width="367" height="76" loading="lazy" alt="工作列：角色、庫存、分配三顆分頁，中間是目前帳號，右邊是復原與重做按鈕">
+                    <img src="help/fruit-6-undo.webp" width="367" height="76" loading="lazy" alt="工作列：左邊是工具箱，接著是角色、庫存、分配三顆分頁，中間是目前帳號，右邊是復原與重做按鈕">
                 </li>
             </ol>
             <p class="ms-howto-more"><a href="../help.html">工具箱使用說明（首頁與其他工具）</a></p>
@@ -147,6 +134,21 @@
     <div id="workbarAnchor" aria-hidden="true"></div>
     <div class="workbar" id="workbar">
         <div class="workbar-tray">
+            <nav class="ms-float page-tools" aria-label="其他工具與連結">
+                <!-- 工具連結會改用工具箱 tools.js 的清單；讀不到時使用下面的連結 -->
+                <div class="toolbox-menu-wrapper">
+                    <div class="toolbox-items-list">
+                        <a href="https://emily4027.github.io/monster-strike-toolbox/" class="toolbox-item toolbox-home"><i class="bi bi-house" aria-hidden="true"></i> 工具箱首頁</a>
+                        <a href="https://emily4027.github.io/monster-strike-toolbox/gacha/" class="toolbox-item"><i class="bi bi-bar-chart-line" aria-hidden="true"></i> 抽卡統計</a>
+                        <a href="https://emily4027.github.io/monster-strike-gacha-data/" class="toolbox-item toolbox-sub"><i class="bi bi-archive" aria-hidden="true"></i> 轉蛋資料庫</a>
+                        <a href="https://emily4027.github.io/monster-strike-toolbox/fruit-assign/" class="toolbox-item active"><i class="bi bi-apple" aria-hidden="true"></i> 果實分配 (現行)</a>
+                        <a href="https://emily4027.github.io/monster-strike-toolbox/bond/" class="toolbox-item"><i class="bi bi-people" aria-hidden="true"></i> 羈絆場次</a>
+                    </div>
+                    <button type="button" class="toolbox-main-btn" aria-label="工具箱" aria-haspopup="true" aria-expanded="false"><i class="bi bi-tools" aria-hidden="true"></i><span class="toolbox-text">工具箱</span></button>
+                </div>
+            </nav>
+            <!-- 登入確認前、讀不到存檔時只鎖這一段，工具箱照樣能用 -->
+            <div class="workbar-main" id="workbarMain">
             <nav class="mobile-tabs" id="mobileTabs" aria-label="切換區塊">
                 <button type="button" data-mtab="character" aria-controls="panelCharacter">
                     <span class="wb-label"><i class="bi bi-people" aria-hidden="true"></i> 角色</span>
@@ -170,6 +172,7 @@
             <div class="history-controls" role="group" aria-label="復原與重做">
                 <button type="button" id="undoBtn" class="history-btn" disabled><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><span class="history-text">復原</span></button>
                 <button type="button" id="redoBtn" class="history-btn" disabled><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span class="history-text">重做</span></button>
+            </div>
             </div>
         </div>
     </div>
@@ -647,17 +650,17 @@
     </script>
 
     <script src="/monster-strike-gacha-data/pools.js"></script>
-    <script src="/monster-strike-toolbox/shared/shared.js?v=1.24.0"></script>
-    <script src="/monster-strike-toolbox/shared/owned.js?v=1.24.0"></script>
+    <script src="/monster-strike-toolbox/shared/shared.js?v=1.25.0"></script>
+    <script src="/monster-strike-toolbox/shared/owned.js?v=1.25.0"></script>
     <script src="/monster-strike-toolbox/shared/sync-doc.js?v=1.23.0"></script>
-    <script src="/monster-strike-toolbox/gacha/notes.js?v=1.27.0"></script>
-    <script src="/monster-strike-toolbox/gacha/owned-sync.js?v=1.27.0"></script>
-    <script src="owned-migrate.js?v=2.16.0"></script>
-    <script src="owned-slot.js?v=2.16.0"></script>
-    <script src="storage.js?v=2.16.0"></script>
-    <script src="drafts.js?v=2.16.0"></script>
-    <script src="display.js?v=2.16.0"></script>
-    <script src="overview.js?v=2.16.0"></script>
-    <script src="script.js?v=2.16.0"></script>
+    <script src="/monster-strike-toolbox/gacha/notes.js?v=1.28.0"></script>
+    <script src="/monster-strike-toolbox/gacha/owned-sync.js?v=1.28.0"></script>
+    <script src="owned-migrate.js?v=2.17.0"></script>
+    <script src="owned-slot.js?v=2.17.0"></script>
+    <script src="storage.js?v=2.17.0"></script>
+    <script src="drafts.js?v=2.17.0"></script>
+    <script src="display.js?v=2.17.0"></script>
+    <script src="overview.js?v=2.17.0"></script>
+    <script src="script.js?v=2.17.0"></script>
 </body>
 </html>

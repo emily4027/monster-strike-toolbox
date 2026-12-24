@@ -713,6 +713,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ---------------- 畫面 ----------------
+    // 固定頂列的帳號：帳號分頁捲過去後出現，捲到隊友名單（不分帳號）就收起來
+    // 只是方便用的小選單：出錯就不顯示，不能擋住下面載入資料
+    try {
+        window.MSShared?.initBarAccount?.({
+            source: $('accountTabs'),
+            scope: $('accountsSection'),
+            read: () => ({ names: data.accounts.map((a) => a.name), index: data.accounts.findIndex((a) => a.id === currentAccountId) }),
+            choose: (index) => { if (data.accounts[index]) selectAccount(data.accounts[index].id); },
+        });
+    } catch (e) { console.warn('[羈絆] 固定列的帳號選單沒有啟用', e); }
+
     function fixCurrentAccount() {
         if (!data.accounts.some((a) => a.id === currentAccountId)) currentAccountId = (data.accounts[0] || {}).id || null;
     }

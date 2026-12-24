@@ -41,7 +41,7 @@
 /* 3. 頂列 */
 .shown-name { overflow-wrap: anywhere; }
 .orig-name { display: block; font-size: var(--ms-fs-xs); font-weight: 400; opacity: 0.75; overflow-wrap: anywhere; }
-.page-bar { position: relative; z-index: 30; }   /* 工具箱選單要蓋過工作列 */
+.page-bar { justify-content: flex-end; }   /* 工具箱在工作列上，這裡只剩名稱顯示和怎麼用 */
 .name-tr-badge { white-space: nowrap; }
 
 /* 4. 存檔列 */
@@ -114,9 +114,12 @@ input[type="text"]:focus, input[type="search"]:focus, select:focus { border-colo
 #ownedSlotNotice { flex: 1 0 100%; margin: 0; padding: 10px 14px; border-left: 3px solid var(--fruit-warn-text); border-radius: 8px; background: var(--fruit-warn-soft); color: var(--fruit-warn-text); font-size: var(--ms-fs-base); }
 #ownedSlotNotice:has(+ #retryCloudBtn:not([hidden])) { flex: 1 1 320px; }
 
-/* 7. 工作列 */
+/* 7. 工作列（目前帳號 .wb-account 的外觀在 theme.css） */
+:root { --ms-bar-h: 64px; }
 .workbar { position: sticky; top: 0; z-index: 20; padding: 6px 0; margin-bottom: 16px; background: var(--ms-bg); }
 .workbar-tray { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 5px 8px; border: 1px solid var(--ms-border); border-radius: 14px; background: var(--ms-surface); }
+.workbar-main { display: contents; }
+.workbar .page-tools { flex: none; margin-right: 0; }
 .mobile-tabs { display: flex; flex-shrink: 0; gap: 4px; margin-right: auto; }
 .mobile-tabs button { display: inline-flex; align-items: center; gap: 8px; min-height: var(--ms-control-h); padding: 0 12px; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--ms-text); font: 600 var(--ms-fs-base) / 1.2 var(--ms-font); cursor: pointer; }
 .mobile-tabs button:hover { background: var(--ms-surface-2); }
@@ -127,20 +130,12 @@ input[type="text"]:focus, input[type="search"]:focus, select:focus { border-colo
 .wb-sub[data-tone="accent"] { color: var(--ms-accent-text); }
 .mobile-tabs button[aria-pressed="true"] { background: var(--ms-accent-soft); border-color: var(--ms-accent); }
 .mobile-tabs button[aria-pressed="true"] .wb-sub[data-tone="accent"] { color: var(--fruit-ok-text); }
-/* 目前帳號：名稱太長就截斷；選單透明蓋滿整塊 */
-.wb-account { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--ms-control-h); padding: 0 28px 0 12px; border: 1px solid transparent; border-radius: 10px;
-    background: var(--ms-surface-2) var(--ms-select-arrow) no-repeat right 10px center / 12px; }
-.wb-account:hover { border-color: var(--ms-border-strong); }
-.wb-account:has(select:focus-visible) { outline: 2px solid var(--ms-accent); outline-offset: 2px; }
-.wb-account-label { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; font-size: var(--ms-fs-sm); color: var(--ms-text-muted); white-space: nowrap; }
-.wb-account-name { min-width: 0; max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ms-fs-base); font-weight: 600; }
-#wbSlotSelect { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; opacity: 0; cursor: pointer; }
 .history-controls { display: flex; gap: 4px; }
 .history-btn { display: inline-flex; align-items: center; gap: 6px; min-height: var(--ms-control-h); padding: 0 12px; border: 1px solid var(--ms-border); border-radius: 10px; background: var(--ms-surface-2); color: var(--ms-text); font: 500 var(--ms-fs-base) / 1.2 var(--ms-font); cursor: pointer; white-space: nowrap; }
 .history-btn:hover:not(:disabled) { background: var(--ms-surface); border-color: var(--ms-border-strong); }
 
 /* 8. 區塊卡 */
-.section-card { margin-bottom: 20px; padding: 20px 24px 24px; scroll-margin-top: 72px; }
+.section-card { margin-bottom: 20px; padding: 20px 24px 24px; }
 .card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 14px; }
 .card-head h2 { font-size: var(--ms-fs-lg); }
 .card-sub { font-size: var(--ms-fs-base); color: var(--ms-text-muted); }
@@ -454,10 +449,7 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
     .mobile-tabs { flex: 1 0 auto; gap: 2px; margin-right: 0; }   /* 分頁文字先放好，剩下的寬度給帳號名稱 */
     .mobile-tabs button { flex: 1 1 auto; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; min-height: 44px; padding: 0 4px; }
     .wb-sub { font-size: var(--ms-fs-xs); white-space: nowrap; }
-    .wb-account { flex: 0 1 auto; flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; min-height: 44px; padding: 0 6px; background-position: right 6px top 9px; background-size: 10px; }
-    .wb-account-label { font-size: var(--ms-fs-xs); padding-right: 14px; }
-    .wb-account-label .bi { display: none; }
-    .wb-account-name { max-width: 6em; font-size: var(--ms-fs-sm); }
+    .wb-account { flex: 0 1 auto; }
     .history-controls { gap: 2px; padding-left: 4px; border-left: 1px solid var(--ms-border); }
     .history-btn { width: 44px; padding: 0; justify-content: center; border-color: transparent; background: none; }
     .history-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -554,11 +546,15 @@ label.gi-group-title { display: flex; align-items: center; gap: 6px; cursor: poi
 @media (max-width: 400px) {
     .ms-page .name-mode-group { font-size: 0; gap: 0; }
 }
-@media (max-width: 389px) {
-    .mobile-tabs .bi { display: none; }   /* 省下的寬度給帳號名稱 */
+/* 固定列放不下：工具箱只留圖示、分頁收起圖示、復原重做縮窄，省下的寬度給帳號名稱 */
+@media (max-width: 479px) {
+    .workbar .toolbox-text, .workbar .page-tools .toolbox-main-btn::after, .mobile-tabs .bi { display: none; }
+    .workbar .page-tools .toolbox-main-btn { width: 40px; padding: 0; }
+    .workbar-tray .history-btn { width: 36px; }
+    .workbar-tray .history-controls { padding-left: 2px; gap: 0; }
+    .mobile-tabs button { padding: 0 3px; }
 }
 @media (max-width: 359px) {
-    .history-btn { width: 36px; }
     .page-bar { gap: 6px; }
     .chip { padding: 0 4px; font-size: var(--ms-fs-xs); }
     .slot-state .btn-pull, .got-check { gap: 4px; padding-inline: 6px; }

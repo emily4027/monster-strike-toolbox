@@ -71,7 +71,7 @@ const SHOTS = [
 ];
 
 // 截局部時不要讓黏頂分頁、底部工具列蓋到內容
-const HIDE_CHROME = '.mobile-tabs { position: static !important; } .ms-float { display: none !important; } .workbar { position: static !important; }';
+const HIDE_CHROME = '.mobile-tabs { position: static !important; } .ms-float:not(.workbar *) { display: none !important; } .workbar { position: static !important; }';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

@@ -15,12 +15,12 @@
     <!-- 外觀（深色／淺色／跟隨系統）：載入樣式前先套用，開頁不閃。由懸浮工具箱選單切換，5 個工具共用 ms.shared.theme -->
     <script>(function () { try { var t = localStorage.getItem('ms.shared.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();</script>
     <!-- 工具組共用風格（由工具箱提供，改一處五個工具一起變） -->
-    <link rel="stylesheet" href="/monster-strike-toolbox/theme.css?v=1.24.0">
-    <link rel="stylesheet" href="style.css?v=1.27.0">
+    <link rel="stylesheet" href="/monster-strike-toolbox/theme.css?v=1.25.0">
+    <link rel="stylesheet" href="style.css?v=1.28.0">
 </head>
 <body class="ms-page ms-has-dock ms-compact">
     <main class="container main-container ms-shell">
-        <div class="page-bar">
+        <div class="page-bar page-bar-fixed" data-account-source="account-filter">
             <nav class="ms-float page-tools" aria-label="其他工具與連結">
                 <!-- 懸浮工具箱菜單 (工具連結會改用工具箱 tools.js 的清單；讀不到時使用下面的連結) -->
                 <div class="toolbox-menu-wrapper">
@@ -534,20 +534,20 @@
 
     <!-- 引入 JavaScript 檔案 -->
     <!-- 工具箱共用檔 (同網域，非 defer：要在 script.js 之前就緒)；讀不到時 script.js 會退回內建做法 -->
-    <script src="/monster-strike-toolbox/shared/shared.js?v=1.24.0"></script>
+    <script src="/monster-strike-toolbox/shared/shared.js?v=1.25.0"></script>
     <script src="/monster-strike-toolbox/shared/sync-doc.js?v=1.23.0" defer></script>
-    <script src="storage.js?v=1.27.0" defer></script>
-    <script src="sync.js?v=1.27.0" defer></script>
-    <script src="notes.js?v=1.27.0" defer></script>
+    <script src="storage.js?v=1.28.0" defer></script>
+    <script src="sync.js?v=1.28.0" defer></script>
+    <script src="notes.js?v=1.28.0" defer></script>
     <!-- 轉蛋資料庫的卡池 (同網域)；讀不到時只是不顯示角色按鈕 -->
     <script src="/monster-strike-gacha-data/pools.js" defer></script>
     <!-- 角色名稱顯示 -->
-    <script src="display.js?v=1.27.0" defer></script>
-    <script src="/monster-strike-toolbox/shared/owned.js?v=1.24.0" defer></script>
-    <script src="owned-sync.js?v=1.27.0" defer></script>
-    <script src="undo-delete.js?v=1.27.0" defer></script>
-    <script src="owned-page.js?v=1.27.0" defer></script>
-    <script src="script.js?v=1.27.0" defer></script>
+    <script src="display.js?v=1.28.0" defer></script>
+    <script src="/monster-strike-toolbox/shared/owned.js?v=1.25.0" defer></script>
+    <script src="owned-sync.js?v=1.28.0" defer></script>
+    <script src="undo-delete.js?v=1.28.0" defer></script>
+    <script src="owned-page.js?v=1.28.0" defer></script>
+    <script src="script.js?v=1.28.0" defer></script>
     <!-- 引入 Bootstrap JS (for Modal) -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
 </body>

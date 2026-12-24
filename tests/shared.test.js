@@ -461,3 +461,171 @@ test('setLiveShared：只有剛變成管理員時回傳 true；儲存被停用�
     const broken = { localStorage: { getItem() { throw new Error('停用'); }, setItem() { throw new Error('停用'); }, removeItem() { throw new Error('停用'); } } };
     assert.deepEqual([MSShared.setLiveShared(true, broken), MSShared.readsLiveShared(broken)], [false, false]);
 });
+
+// ---- 固定頂列的帳號小選單 ----
+// 假頁面：只有 initBarAccount 用到的部分；io／mo／ro 由測試觸發
+// 在假的 window 下重新載入 shared.js（它在載入時就決定 root）
+function sharedWith(win) {
+    const file = require.resolve('../shared/shared.js');
+    const cached = require.cache[file];
+    delete require.cache[file];
+    global.window = win;
+    try { return require(file); } finally {
+        delete global.window;
+        require.cache[file] = cached;
+    }
+}
+function barPage(names, extra = {}, missing = []) {
+    const node = () => {
+        const on = {};
+        return {
+            on, options: [], selectedIndex: -1, disabled: false, textContent: '', rects: 1,
+            addEventListener: (type, fn) => { (on[type] ||= []).push(fn); },
+            dispatchEvent(event) { (on[event.type] || []).forEach((fn) => fn(event)); },
+            replaceChildren(...list) { this.options = list; this.rebuilt = (this.rebuilt || 0) + 1; },
+            getClientRects() { return { length: this.rects }; },
+            setAttribute() {}, focus(options) { assert.equal(options.preventScroll, true); doc.activeElement = this; },
+        };
+    };
+    const source = Object.assign(node(), { options: names.map((text) => ({ text })), selectedIndex: 0 });
+    const label = node(), select = node(), scope = node();
+    const box = { hidden: false, querySelector: (q) => (q === 'select' ? select : label) };
+    const toolbox = node(), nameMode = { rects: 1, inside: null, contains(el) { return !!el && el === this.inside; }, getClientRects() { return { length: this.rects }; } };
+    const parts = { '.page-tools': { after() {} }, '.toolbox-main-btn': toolbox, '.name-mode-group': nameMode };
+    const bar = { offsetHeight: 52, querySelector: (q) => parts[q] || null };
+    const doc = { activeElement: null, querySelector: () => bar, createElement: (tag) => (tag === 'div' ? box : node()) };
+    const fire = {};
+    const watcher = (key) => class { constructor(fn) { fire[key] = fn; } observe() {} disconnect() {} };
+    const win = { IntersectionObserver: watcher('io'), MutationObserver: watcher('mo'), ResizeObserver: watcher('ro'), addEventListener() {}, Event: class { constructor(type) { this.type = type; } } };
+    missing.forEach((key) => delete win[key]);
+    const made = sharedWith(win).initBarAccount({ source, scope, ...extra }, doc);
+    if (!made) return { made };
+    fire.ro?.();
+    const pass = (target, gone) => fire.io([{ target, isIntersecting: !gone }]);
+    const pick = (index) => { select.selectedIndex = index; select.dispatchEvent({ type: 'change' }); };
+    return { made, doc, source, scope, select, label, box, toolbox, nameMode, fire, pass, pick };
+}
+
+test('固定列帳號：原選擇器捲過上緣才出現，藏起來、停用、沒有帳號時不出現', () => {
+    const p = barPage(['全部帳號', '大號']);
+    assert.equal(p.box.hidden, true, '還沒捲動');
+    p.pass(p.source, true);
+    assert.equal(p.box.hidden, false);
+    p.source.rects = 0; p.fire.ro();
+    assert.equal(p.box.hidden, true, '編輯模式把原選擇器藏起來');
+    p.source.rects = 1; p.fire.ro();
+    p.pass(p.scope, true);
+    assert.equal(p.box.hidden, true, '這個帳號管的區塊也捲過去了');
+    p.pass(p.scope, false);
+    p.source.disabled = true; p.fire.mo();
+    assert.equal(p.box.hidden, true);
+    p.source.disabled = false; p.source.options = []; p.source.selectedIndex = -1; p.fire.mo();
+    assert.equal(p.box.hidden, true);
+    p.source.options = [{ text: '大號' }]; p.source.selectedIndex = 0; p.fire.mo();
+    assert.equal(p.box.hidden, false);
+    p.pass(p.source, false);
+    assert.equal(p.box.hidden, true, '捲回來就收起');
+});
+
+test('固定列帳號：兩邊同步、改名跟著變、名稱當文字、清單沒變不重建', () => {
+    const p = barPage(['全部帳號', 'all', '<b>小號</b>']);
+    let changes = 0;
+    p.source.addEventListener('change', () => { changes++; });
+    p.pick(1);
+    assert.deepEqual([p.source.selectedIndex, changes, p.label.textContent], [1, 1, 'all'], '帳號剛好叫 all 也分得出來');
+    p.source.selectedIndex = 2;
+    p.source.dispatchEvent({ type: 'change' });
+    assert.deepEqual([p.select.selectedIndex, p.label.textContent, p.select.rebuilt], [2, '<b>小號</b>', 1]);
+    p.source.options = [{ text: '全部帳號' }, { text: '主帳' }, { text: '小號' }, { text: '新帳號' }];
+    p.fire.mo();
+    assert.deepEqual([p.select.options.map((o) => o.textContent), p.label.textContent], [['全部帳號', '主帳', '小號', '新帳號'], '小號']);
+});
+
+test('固定列帳號：自訂讀取與切換（羈絆的帳號分頁），沒切成就回到目前的帳號', () => {
+    let index = 0, locked = false;
+    const p = barPage([], { read: () => ({ names: ['甲', '乙'], index }), choose: (i) => { if (!locked) index = i; } });
+    p.pick(1);
+    assert.deepEqual([index, p.label.textContent], [1, '乙']);
+    locked = true;
+    p.pick(0);
+    assert.deepEqual([index, p.select.selectedIndex, p.label.textContent], [1, 1, '乙']);
+});
+
+test('固定列帳號：瀏覽器沒有 ResizeObserver 照樣能用，沒有 IntersectionObserver 就不放', () => {
+    const p = barPage(['全部帳號', '大號'], {}, ['ResizeObserver']);
+    p.pass(p.source, true);
+    assert.equal(p.box.hidden, false);
+    p.pick(1);
+    assert.equal(p.source.selectedIndex, 1);
+    assert.equal(barPage(['大號'], {}, ['IntersectionObserver']).made, false);
+});
+
+test('固定列帳號：收起來的控制項有焦點時，交給看得見的那一個', () => {
+    const p = barPage(['全部帳號', '大號']);
+    const nameSelect = {};
+    p.nameMode.inside = p.doc.activeElement = nameSelect;
+    p.pass(p.source, true);
+    assert.equal(p.doc.activeElement, nameSelect, '電腦上名稱顯示還在，焦點不動');
+    p.pass(p.source, false);
+    p.nameMode.rects = 0;
+    p.pass(p.source, true);
+    assert.equal(p.doc.activeElement, p.select, '手機的名稱顯示收起，交給帳號');
+    p.pass(p.source, false);
+    assert.equal(p.doc.activeElement, p.source, '帳號收起，交給原本的選單');
+    p.pass(p.source, true);
+    p.doc.activeElement = p.select;
+    p.pass(p.scope, true);
+    assert.equal(p.doc.activeElement, p.toolbox, '原本的也看不到，交給工具箱');
+});
+
+// ---- 固定頂列本身 ----
+function fixedBar(missing = []) {
+    const clicks = [], classes = new Set();
+    const toggle = { open: false, getAttribute() { return String(this.open); }, contains: (el) => el === toggle };
+    const howto = { top: 100, scrolled: 0, getBoundingClientRect() { return { top: this.top }; }, scrollIntoView() { this.scrolled++; } };
+    const bar = {
+        classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) },
+        addEventListener: (type, fn, capture) => clicks.push({ fn, capture: !!capture }), getAttribute: () => null,
+    };
+    let stuck = null;
+    const win = { IntersectionObserver: class { constructor(fn) { stuck = fn; } observe() {} } };
+    missing.forEach((key) => delete win[key]);
+    const doc = {
+        querySelector: () => bar, getElementById: (id) => ({ howto, 'howto-toggle': toggle })[id] || null,
+        createElement: () => ({ style: {}, setAttribute() {} }), body: { prepend() {} },
+    };
+    const made = sharedWith(win).initFixedBar(doc);
+    // 照瀏覽器的順序：先攔截，沒被擋下才輪到頁面自己的開關，最後是冒泡
+    const click = () => {
+        let stopped = false;
+        const event = { target: toggle, stopPropagation() { stopped = true; } };
+        clicks.filter((c) => c.capture).forEach((c) => c.fn(event));
+        if (stopped) return;
+        toggle.open = !toggle.open;
+        clicks.filter((c) => !c.capture).forEach((c) => c.fn(event));
+    };
+    return { made, classes, toggle, howto, click, scroll: (down) => stuck([{ isIntersecting: !down }]) };
+}
+
+test('固定頂列：捲下去才加外框；說明在上方時按「怎麼用」會帶過去，已展開的不收起', () => {
+    const p = fixedBar();
+    assert.equal(p.made, true);
+    p.scroll(true);
+    assert.ok(p.classes.has('is-stuck'));
+    p.scroll(false);
+    assert.ok(!p.classes.has('is-stuck'));
+    p.click(); p.click();
+    assert.deepEqual([p.toggle.open, p.howto.scrolled], [false, 0], '在最上面：照常開關，不捲動');
+    p.howto.top = -500;
+    p.click();
+    assert.deepEqual([p.toggle.open, p.howto.scrolled], [true, 1]);
+    p.click();
+    assert.deepEqual([p.toggle.open, p.howto.scrolled], [true, 2], '已展開：再帶過去，不收起');
+});
+
+test('固定頂列：沒有 IntersectionObserver 時，「怎麼用」照樣帶到說明', () => {
+    const p = fixedBar(['IntersectionObserver']);
+    p.howto.top = -500;
+    p.click();
+    assert.deepEqual([p.made, p.toggle.open, p.howto.scrolled], [true, true, 1]);
+});

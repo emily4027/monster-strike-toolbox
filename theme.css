@@ -57,6 +57,7 @@
     --ms-select-arrow: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23788599' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m3 6 5 5 5-5'/%3e%3c/svg%3e");   /* 下拉選單的細箭頭，五個工具共用 */
     --ms-control-h: 40px;
     --ms-content-width: 1216px;
+    --ms-bar-h: 52px;   /* 固定在頂端那一列的高度 */
 
     /* 間距（4 的倍數） */
     --ms-sp-1: 4px;
@@ -904,6 +905,53 @@
 }
 .page-link:hover { text-decoration: underline; }
 
+/* 固定頂列（抽卡、羈絆、轉蛋資料庫）：捲動時黏在頂端；底色平時和頁面同色，黏住後才浮出白底圓角框。
+   外擴的邊距都用負 margin 抵掉，頁面在最上面時版面不變。果實分配的 .workbar 是同一種外觀。 */
+.page-bar-fixed {
+    --bar-pad: 6px;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    min-height: var(--ms-bar-h);
+    margin: calc(-1 * var(--bar-pad)) -8px calc(8px - var(--bar-pad));
+    padding: var(--bar-pad) 8px;
+    background: var(--ms-bg);
+}
+.page-bar-fixed::before {
+    content: "";
+    position: absolute;
+    inset: 2px 0;
+    z-index: -1;
+    border: 1px solid var(--ms-border);
+    border-radius: 14px;
+    background: var(--ms-surface);
+    opacity: 0;
+}
+.page-bar-fixed.is-stuck::before { opacity: 1; }
+/* 跳到錨點、鍵盤切換焦點時，目標不會被固定列蓋住 */
+html:has(:is(.page-bar-fixed, .workbar)) { scroll-padding-top: calc(var(--ms-bar-h) + 8px); }
+/* 固定列自己的按鈕永遠看得到：抵掉上面那段，拿到焦點時頁面才不會往回捲 */
+:is(.page-bar-fixed, .workbar) :is(a, button, select) { scroll-margin-top: calc(-8px - var(--ms-bar-h)); }
+
+/* 固定列上的目前帳號：名稱太長就截斷；原生選單透明蓋滿整塊 */
+.wb-account {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: var(--ms-control-h);
+    padding: 0 28px 0 12px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: var(--ms-surface-2) var(--ms-select-arrow) no-repeat right 10px center / 12px;
+}
+.wb-account:hover { border-color: var(--ms-border-strong); }
+.wb-account:has(select:focus-visible) { outline: 2px solid var(--ms-accent); outline-offset: 2px; }
+.wb-account-label { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; font-size: var(--ms-fs-sm); color: var(--ms-text-muted); white-space: nowrap; }
+.wb-account-name { min-width: 0; max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ms-fs-base); font-weight: 600; }
+.wb-account > select { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; opacity: 0; cursor: pointer; }
+
 /* 角色名稱與翻譯標記 */
 .name-mode-group { display: flex; align-items: center; gap: 8px; color: var(--ms-text-muted); font-size: var(--ms-fs-base); white-space: nowrap; }
 .name-mode-group select { width: auto; min-height: var(--ms-control-h); }
@@ -942,11 +990,18 @@
 @media (max-width: 767.98px) {
     :root { --ms-control-h: 44px; --ms-fs-page: var(--ms-fs-h2); }
     .page-bar { margin-bottom: 4px; }
+    .page-bar-fixed { --bar-pad: 4px; margin-bottom: 0; }
     .page-bar:where(:has(.name-mode-group)) { gap: 10px; }
     .ms-compact :where(.page-bar:has(.name-mode-group)) .page-tools .toolbox-main-btn,
     :where(.page-bar:has(.name-mode-group)) #howto-toggle { gap: 4px; padding: 0; }
     .name-mode-group { font-size: var(--ms-fs-sm); gap: 5px; }
     .name-mode-group select { max-width: 114px; padding-left: 6px; padding-right: 28px; background-position: right 7px center; }
+    /* 放不下三樣：帳號出現時先收起名稱顯示，捲回上面就回來 */
+    .page-bar-fixed:has(.wb-account:not([hidden])) .name-mode-group { display: none; }
+    .wb-account { flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; padding: 0 6px; background-position: right 6px top 9px; background-size: 10px; }
+    .wb-account-label { font-size: var(--ms-fs-xs); padding-right: 14px; line-height: 1.3; }
+    .wb-account-label .bi { display: none; }
+    .wb-account-name { max-width: 9em; font-size: var(--ms-fs-sm); line-height: 1.3; }
 }
 @media (max-width: 374.98px) {
     .ms-page .name-mode-group { font-size: 0; gap: 0; }

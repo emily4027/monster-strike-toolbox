@@ -1,0 +1,2 @@
+# Windows 換行會讓 hook 跑不起來
+pre-push text eol=lf

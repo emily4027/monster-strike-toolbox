@@ -1,0 +1,49 @@
+# 每次推送跑全部測試；公開 repo 的 main 要這個過了才能更新。說明見 docs/notes/toolbox/2026-12-27-私人beta與公開流程.md
+name: 測試
+on:
+  push:
+    branches: ['**']
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: monster-strike-toolbox
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: monster-strike-toolbox
+          persist-credentials: false
+      # 果實與抽蛋的測試會讀隔壁的轉蛋資料庫
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: emily4027/monster-strike-gacha-data
+          path: monster-strike-gacha-data
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: 公開 repo 不收測試版
+        if: ${{ !github.event.repository.private }}
+        run: node .githooks/check-public.js --head
+      - name: 工具箱
+        run: node --test tests/
+      - name: 抽蛋統計
+        if: ${{ !cancelled() }}
+        working-directory: monster-strike-toolbox/gacha
+        run: node --test tests/
+      - name: 果實分配
+        if: ${{ !cancelled() }}
+        working-directory: monster-strike-toolbox/fruit-assign
+        run: node --test tests/
+      - name: 羈絆場次
+        if: ${{ !cancelled() }}
+        working-directory: monster-strike-toolbox/bond
+        run: node --test tests/
